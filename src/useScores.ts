@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
 import { RULES } from './rules';
 
-export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
+export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & {
+  id?: string;
+  expectedUpdatedAt?: string;
+  expectedVersion?: string;
+};
 export type ScoreDraft = Pick<ScoreEntry, 'studentId' | 'score' | 'status' | 'comment'>;
 export type ScoreEnrollment = {
   studentId: string;
@@ -13,8 +17,52 @@ export type ScoreEnrollment = {
   endDate: string;
   status: string;
 };
+export type ScoreRosterMap = Record<string, string[]>;
+export type ScoreVersionMap = Record<string, string>;
 
-const CACHE_KEY = 'ltn-scores-cache-v2';
+type ScoreApiError = Error & { code?: string; details?: unknown };
+
+const SCORE_CONTRACT = 'scores-v2';
+const CACHE_KEY = 'ltn-scores-cache-v3';
+
+type ScoreCachePayload = {
+  assessments: Assessment[];
+  scores: ScoreEntry[];
+  enrollments: ScoreEnrollment[];
+  rosters: ScoreRosterMap;
+  versions: ScoreVersionMap;
+  contractVersion: string;
+  cachedAt: string;
+};
+
+function readScoreCache(): ScoreCachePayload | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed.assessments) || !Array.isArray(parsed.scores) || !Array.isArray(parsed.enrollments)) return null;
+    return {
+      assessments: parsed.assessments,
+      scores: parsed.scores,
+      enrollments: parsed.enrollments,
+      rosters: parsed.rosters && typeof parsed.rosters === 'object' && !Array.isArray(parsed.rosters) ? parsed.rosters : {},
+      versions: parsed.versions && typeof parsed.versions === 'object' && !Array.isArray(parsed.versions) ? parsed.versions : {},
+      contractVersion: String(parsed.contractVersion || ''),
+      cachedAt: String(parsed.cachedAt || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isSafeScoreResponse(data: any, assessments: Assessment[]) {
+  if (String(data?.contractVersion || '') !== SCORE_CONTRACT) return false;
+  if (!data?.rosters || typeof data.rosters !== 'object' || Array.isArray(data.rosters)) return false;
+  if (!data?.versions || typeof data.versions !== 'object' || Array.isArray(data.versions)) return false;
+  return assessments.every(assessment =>
+    Array.isArray(data.rosters[assessment.id]) && typeof data.versions[assessment.id] === 'string' && Boolean(data.versions[assessment.id])
+  );
+}
 
 function txAssessment(raw: any): Assessment {
   return {
@@ -59,24 +107,61 @@ function txEnrollment(raw: any): ScoreEnrollment {
   };
 }
 
+function txRosters(raw: unknown): ScoreRosterMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([assessmentId, ids]) => [
+    assessmentId,
+    Array.isArray(ids) ? [...new Set(ids.map(String).filter(Boolean))] : [],
+  ]));
+}
+
+function txVersions(raw: unknown): ScoreVersionMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([assessmentId, version]) => [assessmentId, String(version || '')]));
+}
+
 function requestId(action: string) {
   const random = Math.random().toString(36).slice(2, 8).toUpperCase();
   return `REQ_${Date.now()}_${action.toUpperCase()}_${random}`;
 }
 
 export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl: string; adminToken: string; enabled?: boolean }) {
-  const readCache = () => {
-    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); } catch { return {}; }
-  };
-  const initial = readCache();
-  const [assessments, setAssessments] = useState<Assessment[]>(() => initial.assessments || []);
-  const [scores, setScores] = useState<ScoreEntry[]>(() => initial.scores || []);
-  const [enrollments, setEnrollments] = useState<ScoreEnrollment[]>(() => initial.enrollments || []);
-  const [loading, setLoading] = useState(false);
+  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache());
+  const initial = initialCacheRef.current;
+  const hasInitialSnapshot = Boolean(initial);
+  const snapshotReadyRef = useRef(hasInitialSnapshot);
+  const loadingRef = useRef(false);
+  const liveContractReadyRef = useRef(false);
+  const [assessments, setAssessments] = useState<Assessment[]>(() => initial?.assessments || []);
+  const [scores, setScores] = useState<ScoreEntry[]>(() => initial?.scores || []);
+  const [enrollments, setEnrollments] = useState<ScoreEnrollment[]>(() => initial?.enrollments || []);
+  const [rosters, setRosters] = useState<ScoreRosterMap>(() => initial?.rosters || {});
+  const [versions, setVersions] = useState<ScoreVersionMap>(() => initial?.versions || {});
+  // Cache is display-only. Mutations unlock only after this browser session verifies live scores-v2.
+  const [contractReady, setContractReady] = useState(false);
+  const [loading, setLoading] = useState(enabled && !hasInitialSnapshot);
+  const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const persist = useCallback((nextAssessments: Assessment[], nextScores: ScoreEntry[], nextEnrollments: ScoreEnrollment[]) => {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ assessments: nextAssessments, scores: nextScores, enrollments: nextEnrollments })); } catch {}
+  const persist = useCallback((
+    nextAssessments: Assessment[],
+    nextScores: ScoreEntry[],
+    nextEnrollments: ScoreEnrollment[],
+    nextRosters: ScoreRosterMap,
+    nextVersions: ScoreVersionMap,
+    contractVersion: string,
+  ) => {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        assessments: nextAssessments,
+        scores: nextScores,
+        enrollments: nextEnrollments,
+        rosters: nextRosters,
+        versions: nextVersions,
+        contractVersion,
+        cachedAt: new Date().toISOString(),
+      }));
+    } catch {}
   }, []);
 
   const request = useCallback(async (body: Record<string, unknown>) => {
@@ -90,26 +175,50 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
     });
     if (!res.ok) throw new Error(`Server lỗi HTTP ${res.status}`);
     const data = await res.json();
-    if (data?.ok === false) throw new Error(data.error || 'Không thể xử lý dữ liệu điểm số');
+    if (data?.ok === false) {
+      const error = new Error(data.error || 'Không thể xử lý dữ liệu điểm số') as ScoreApiError;
+      error.code = String(data.code || '');
+      error.details = data.details;
+      throw error;
+    }
     return data;
   }, [adminToken, scriptUrl]);
 
   const load = useCallback(async () => {
-    if (!scriptUrl || !adminToken) return;
-    setLoading(true);
+    if (!scriptUrl || !adminToken) return null;
+    if (loadingRef.current) return null;
+    loadingRef.current = true;
+    const foreground = !snapshotReadyRef.current;
+    if (foreground) setLoading(true);
+    setSyncing(true);
+    liveContractReadyRef.current = false;
+    setContractReady(false);
     try {
       const data = await request({ action: 'getScores' });
       const nextAssessments = (data.assessments || []).map(txAssessment);
       const nextScores = (data.scores || []).map(txScore);
       const nextEnrollments = (data.enrollments || []).map(txEnrollment);
+      const nextRosters = txRosters(data.rosters);
+      const nextVersions = txVersions(data.versions);
+      const nextContract = String(data.contractVersion || '');
       setAssessments(nextAssessments);
       setScores(nextScores);
       setEnrollments(nextEnrollments);
-      persist(nextAssessments, nextScores, nextEnrollments);
+      setRosters(nextRosters);
+      setVersions(nextVersions);
+      snapshotReadyRef.current = true;
+      const safeContract = isSafeScoreResponse(data, nextAssessments);
+      liveContractReadyRef.current = safeContract;
+      setContractReady(safeContract);
+      persist(nextAssessments, nextScores, nextEnrollments, nextRosters, nextVersions, nextContract);
+      return { assessments: nextAssessments, scores: nextScores, rosters: nextRosters, versions: nextVersions };
     } catch (err: any) {
-      toast.error(err.message || 'Chưa tải được dữ liệu điểm số');
+      if (!snapshotReadyRef.current) toast.error(err.message || 'Chưa tải được dữ liệu điểm số');
+      return null;
     } finally {
       setLoading(false);
+      setSyncing(false);
+      loadingRef.current = false;
     }
   }, [adminToken, persist, request, scriptUrl]);
 
@@ -117,53 +226,108 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
     if (enabled) void load();
   }, [enabled, load]);
 
+  const handleMutationFailure = useCallback(async (err: ScoreApiError) => {
+    if (err.code === 'SCORE_CONFLICT' || err.code === 'ROSTER_CHANGED') await load();
+    toast.error(err.message || 'Không thể cập nhật dữ liệu điểm số');
+  }, [load]);
+
+  const requireLiveContract = useCallback(() => {
+    if (liveContractReadyRef.current) return;
+    const error = new Error('Đang xác minh roster an toàn. Chưa thể ghi hoặc chốt điểm.') as ScoreApiError;
+    error.code = 'SCORE_CONTRACT_REQUIRED';
+    toast.error(error.message);
+    throw error;
+  }, []);
+
   const saveAssessment = useCallback(async (input: AssessmentInput) => {
+    requireLiveContract();
     setSaving(true);
     try {
       const data = await request({ action: input.id ? 'updateAssessment' : 'saveAssessment', ...input });
+      const saved = data.assessment
+        ? txAssessment(data.assessment)
+        : ({ ...input, id: String(data.id || input.id || ''), createdAt: '', updatedAt: '' } as Assessment);
       await load();
       toast.success(input.id ? 'Đã cập nhật bài kiểm tra' : 'Đã tạo bài kiểm tra');
-      return String(data.id || input.id || '');
+      return saved;
+    } catch (err: any) {
+      await handleMutationFailure(err);
+      throw err;
     } finally {
       setSaving(false);
     }
-  }, [load, request]);
+  }, [handleMutationFailure, load, request, requireLiveContract]);
 
-  const saveScoreDraft = useCallback(async (assessmentId: string, entries: ScoreDraft[], expectedStudentIds: string[], finalize = false) => {
+  const saveScoreDraft = useCallback(async (
+    assessmentId: string,
+    entries: ScoreDraft[],
+    expectedStudentIds: string[],
+    expectedUpdatedAt: string,
+    expectedVersion: string,
+    finalize = false,
+  ) => {
+    requireLiveContract();
     setSaving(true);
     try {
-      await request({ action: 'saveScores', assessmentId, entries, expectedStudentIds, finalize });
+      const data = await request({ action: 'saveScores', assessmentId, entries, expectedStudentIds, expectedUpdatedAt, expectedVersion, finalize });
+      const updated = data.assessment ? txAssessment(data.assessment) : null;
       await load();
       toast.success(finalize ? 'Đã chốt điểm' : 'Đã lưu nháp điểm');
+      return updated;
+    } catch (err: any) {
+      await handleMutationFailure(err);
+      throw err;
     } finally {
       setSaving(false);
     }
-  }, [load, request]);
+  }, [handleMutationFailure, load, request, requireLiveContract]);
 
-  const reopenAssessment = useCallback(async (id: string) => {
+  const reopenAssessment = useCallback(async (id: string, expectedUpdatedAt: string, expectedVersion: string, reason = 'Mở lại từ giao diện quản trị') => {
+    requireLiveContract();
     setSaving(true);
     try {
-      await request({ action: 'reopenAssessment', id });
+      const data = await request({ action: 'reopenAssessment', id, expectedUpdatedAt, expectedVersion, reason });
+      const updated = data.assessment ? txAssessment(data.assessment) : null;
       await load();
       toast.success('Đã mở lại bài kiểm tra');
+      return updated;
+    } catch (err: any) {
+      await handleMutationFailure(err);
+      throw err;
     } finally {
       setSaving(false);
     }
-  }, [load, request]);
+  }, [handleMutationFailure, load, request, requireLiveContract]);
 
-  const deleteAssessment = useCallback(async (id: string) => {
+  const deleteAssessment = useCallback(async (id: string, expectedUpdatedAt: string, expectedVersion: string) => {
+    requireLiveContract();
     setSaving(true);
     try {
-      await request({ action: 'deleteAssessment', id });
+      await request({ action: 'deleteAssessment', id, expectedUpdatedAt, expectedVersion });
       await load();
       toast.success('Đã xóa bài kiểm tra');
+    } catch (err: any) {
+      await handleMutationFailure(err);
+      throw err;
     } finally {
       setSaving(false);
     }
-  }, [load, request]);
+  }, [handleMutationFailure, load, request, requireLiveContract]);
 
   return useMemo(() => ({
-    assessments, scores, enrollments, loading, saving,
-    saveAssessment, saveScoreDraft, reopenAssessment, deleteAssessment, reload: load,
-  }), [assessments, deleteAssessment, enrollments, load, loading, reopenAssessment, saveAssessment, saveScoreDraft, saving, scores]);
+    assessments,
+    scores,
+    enrollments,
+    rosters,
+    versions,
+    contractReady,
+    loading,
+    syncing,
+    saving,
+    saveAssessment,
+    saveScoreDraft,
+    reopenAssessment,
+    deleteAssessment,
+    reload: load,
+  }), [assessments, contractReady, deleteAssessment, enrollments, load, loading, reopenAssessment, rosters, saveAssessment, saveScoreDraft, saving, scores, syncing, versions]);
 }

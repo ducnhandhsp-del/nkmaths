@@ -2,7 +2,6 @@ import React, { memo, useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
-  Building2,
   Calendar,
   ClipboardCheck,
   ChevronLeft,
@@ -29,13 +28,12 @@ export const NAV_ITEMS: {
   { id: 'training', label: 'Đào tạo', shortLabel: 'Đào tạo', icon: GraduationCap, color: 'text-sky-400' },
   { id: 'operations', label: 'Vận hành', shortLabel: 'Vận hành', icon: Activity, color: 'text-violet-400' },
   { id: 'scores', label: 'Điểm số', shortLabel: 'Điểm số', icon: ClipboardCheck, color: 'text-rose-400' },
-  { id: 'room-rental', label: 'Thuê phòng', shortLabel: 'Thuê phòng', icon: Building2, color: 'text-cyan-400' },
   { id: 'finance', label: 'Tài chính', shortLabel: 'Tài chính', icon: Wallet, color: 'text-orange-400' },
   { id: 'reports', label: 'Báo cáo', shortLabel: 'Báo cáo', icon: BarChart3, color: 'text-emerald-400' },
   { id: 'settings', label: 'Cài đặt', shortLabel: 'Cài đặt', icon: Settings, color: 'text-slate-400' },
 ];
 
-export const BOTTOM_NAV_IDS: Screen[] = ['overview', 'training', 'operations', 'room-rental', 'finance', 'reports'];
+export const BOTTOM_NAV_IDS: Screen[] = ['overview', 'training', 'scores', 'operations', 'finance', 'reports'];
 
 export function useIsDesktop() {
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -82,7 +80,6 @@ const SIDEBAR_ITEMS: FlatNavItem[] = [
   { key: 'training', screen: 'training', sub: 'students', label: 'Đào tạo', icon: GraduationCap },
   { key: 'scores', screen: 'scores', label: 'Điểm số', icon: ClipboardCheck },
   { key: 'operations', screen: 'operations', sub: 'schedule', label: 'Vận hành', icon: Calendar },
-  { key: 'room-rental', screen: 'room-rental', label: 'Thuê phòng', icon: Building2 },
   { key: 'finance', screen: 'finance', sub: 'debt', label: 'Học phí', icon: Wallet },
   { key: 'reports', screen: 'reports', sub: 'finance', label: 'Báo cáo', icon: BarChart3 },
   { key: 'settings', screen: 'settings', label: 'Cài đặt', icon: Settings },
@@ -298,7 +295,7 @@ export const MobileHeader = memo(({ active, set, centerName, isDesktop, ...navPr
   );
 });
 
-const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter(n => BOTTOM_NAV_IDS.includes(n.id));
+const BOTTOM_NAV_ITEMS = BOTTOM_NAV_IDS.flatMap(id => NAV_ITEMS.filter(item => item.id === id));
 
 export const BottomNav = memo(({ active, set, isDesktop }: {
   active: Screen; set: (s: Screen) => void; isDesktop: boolean;

@@ -911,6 +911,7 @@ export default function OperationsTab({
     { id: 'schedule', label: 'Lịch dạy' },
     { id: 'lessons', label: 'Buổi học' },
     { id: 'attendance', label: 'Chuyên cần' },
+    { id: 'rental', label: 'Thuê phòng' },
   ];
   const currentMonth = monthKey(new Date());
   const [scheduleMonthNumber, scheduleYear] = scheduleMonth.split('/');

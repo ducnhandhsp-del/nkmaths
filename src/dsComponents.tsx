@@ -55,7 +55,7 @@ export function IconButton({icon,label,intent='default',size='md',onClick,disabl
   const sz=IB_SIZE[size],c=IB_INTENT[intent]||IB_INTENT.default;
   return(
     <div style={{position:'relative',display:'inline-flex'}}>
-      <button onClick={disabled?undefined:onClick} disabled={disabled} aria-label={label} onMouseEnter={()=>{setHov(true);setShowTip(true);}} onMouseLeave={()=>{setHov(false);setShowTip(false);}} style={{width:sz,height:sz,borderRadius:radius.md,background:hov?c.hover:c.bg,border:'none',cursor:disabled?'not-allowed':'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:c.color,transition:transition.fast,opacity:disabled?0.4:1,transform:hov?'scale(1.06)':'scale(1)',...style}}>{icon}</button>
+      <button type="button" onClick={disabled?undefined:onClick} disabled={disabled} aria-label={label} onMouseEnter={()=>{setHov(true);setShowTip(true);}} onMouseLeave={()=>{setHov(false);setShowTip(false);}} style={{width:sz,height:sz,borderRadius:radius.md,background:hov?c.hover:c.bg,border:'none',cursor:disabled?'not-allowed':'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:c.color,transition:transition.fast,opacity:disabled?0.4:1,transform:hov?'scale(1.06)':'scale(1)',...style}}>{icon}</button>
       {tooltip&&showTip&&<div style={{position:'absolute',bottom:'calc(100% + 6px)',left:'50%',transform:'translateX(-50%)',background:colors.neutral[900],color:'white',fontSize:11,fontWeight:700,padding:'4px 8px',borderRadius:6,whiteSpace:'nowrap',pointerEvents:'none',zIndex:99}}>{tooltip}</div>}
     </div>
   );

@@ -24,6 +24,7 @@
 
 var DATA_START = 2;
 var TZ = 'Asia/Ho_Chi_Minh';
+var SCORES_CONTRACT_VERSION = 'scores-v2';
 
 var SHEETS = {
   CONFIG: 'Config',
@@ -39,8 +40,12 @@ var SHEETS = {
   CHIPHI: 'ChiPhi',
   KHACHTHUE: 'KhachThuePhong',
   LICHTHUESERIES: 'LichThuePhongSeries',
+  KYTHUE: 'KyThuePhong',
+  SUATTHUE: 'TP_Suat',
+  KYTHUETHANG: 'TP_Ky',
+  DIEUCHINHTHUE: 'TP_DieuChinh',
   LICHTHUE: 'LichThuePhong',
-  THUTHUE: 'ThuThuePhong',
+  THUTHUE: 'TP_Thu',
   BANGGIATHUE: 'BangGiaThuePhong',
   NGHIHOC: 'NghiHoc',
   NHATKYHETHONG: 'NhatKyHeThong'
@@ -113,18 +118,19 @@ HEADERS[SHEETS.CHIPHI] = [
 ];
 
 HEADERS[SHEETS.LICHTHUE] = [
-  'MaCaThue', 'MaLichThue', 'MaKhachThue', 'TenLich', 'NguoiThue', 'SDTNguoiThue', 'Phong',
+  'MaCaThue', 'MaLichThue', 'MaSuatThue', 'MaKyThueThang', 'LoaiBuoi', 'MaBuoiGoc', 'MaKhachThue', 'MaLichLogic', 'TenLich', 'NguoiThue', 'SDTNguoiThue', 'Phong',
   'Ngay', 'GioBatDau', 'GioKetThuc', 'DieuHoa', 'DonGia', 'TrangThai',
   'GhiChu', 'CreatedAt', 'UpdatedAt'
 ];
 
-HEADERS[SHEETS.THUTHUE] = [
-  'MaThuThue', 'MaCaThue', 'NgayThu', 'SoTien', 'LoaiGiaoDich', 'HinhThuc', 'GhiChu',
-  'CreatedAt', 'UpdatedAt'
-];
+HEADERS[SHEETS.THUTHUE] = ['MaThuThue', 'MaKyThueThang', 'MaSuatThue', 'NgayThu', 'SoTien', 'LoaiGiaoDich', 'HinhThuc', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
 
 HEADERS[SHEETS.KHACHTHUE] = ['MaKhachThue', 'HoTen', 'SDT', 'TrangThai', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
 HEADERS[SHEETS.LICHTHUESERIES] = ['MaLichThue', 'TenLich', 'MaKhachThue', 'NguoiThue', 'SDTNguoiThue', 'Phong', 'NgayBatDau', 'NgayKetThuc', 'QuyTacLap', 'DieuHoaMacDinh', 'DonGiaMacDinh', 'TrangThai', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
+HEADERS[SHEETS.KYTHUE] = ['MaKyThue', 'MaLichLogic', 'TenLich', 'NguoiThue', 'TuNgay', 'DenNgay', 'SoBuoiKy', 'SoBuoiDaXep', 'DonGiaBuoi', 'PhaiThu', 'TrangThai', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
+HEADERS[SHEETS.SUATTHUE] = ['MaSuatThue', 'TenSuat', 'MaKhachThue', 'NguoiThue', 'SDTNguoiThue', 'Phong', 'NgayBatDau', 'NgayKetThuc', 'QuyTacTuan', 'SoBuoiTuan', 'DonGiaBuoi', 'TrangThai', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
+HEADERS[SHEETS.KYTHUETHANG] = ['MaKyThueThang', 'MaSuatThue', 'TenSuat', 'TuNgay', 'DenNgay', 'SoBuoiKeHoach', 'SoBuoiDaDienRa', 'SoBuoiNghi', 'SoBuoiBu', 'DonGiaBuoi', 'TamTinh', 'PhaiThu', 'DaThu', 'ConNo', 'TrangThai', 'NgayDenHan', 'ClosedAt', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
+HEADERS[SHEETS.DIEUCHINHTHUE] = ['MaDieuChinh', 'MaSuatThue', 'MaKyThueThang', 'MaBuoiGoc', 'NgayGoc', 'GioBatDauGoc', 'GioKetThucGoc', 'LoaiDieuChinh', 'NgayMoi', 'GioBatDauMoi', 'GioKetThucMoi', 'SoTien', 'LyDo', 'TrangThai', 'CreatedAt', 'UpdatedAt'];
 HEADERS[SHEETS.BANGGIATHUE] = ['MaBangGia', 'TenBangGia', 'DonGia', 'ThoiLuongPhut', 'DieuHoa', 'TrangThai', 'ThuTu', 'GhiChu', 'CreatedAt', 'UpdatedAt'];
 
 HEADERS[SHEETS.NGHIHOC] = [
@@ -194,7 +200,8 @@ function checkAdminToken(d) {
 
 function isWriteAction(action) {
   action = str(action);
-  return action.indexOf('save') === 0 || action.indexOf('update') === 0 || action.indexOf('delete') === 0 || action.indexOf('reopen') === 0;
+  return action.indexOf('save') === 0 || action.indexOf('update') === 0 || action.indexOf('delete') === 0 || action.indexOf('reopen') === 0 || action.indexOf('repair') === 0 || action.indexOf('transfer') === 0 ||
+    action === 'markRentalSessionAbsent' || action === 'rescheduleRentalSession' || action === 'createRentalMakeup' || action === 'recalculateRentalPeriods';
 }
 
 function requestIdOf(d) {
@@ -263,12 +270,16 @@ function doPost(e) {
     var action = data.action;
     var map = {
       getData: getData,
-      getRoomRental: getRoomRental,
+      getRoomRental: getRoomRentalV5,
+      saveRentalMonthlyPayment: saveRentalMonthlyPaymentV5,
+      saveRentalSlot: saveRentalSlotV5,
+      updateRentalSlot: updateRentalSlotV5,
       getScores: getScores,
       lookupStudentPortal: lookupStudentPortal,
 
       saveHS: saveHS,
       updateHS: updateHS,
+      transferStudents: transferStudents,
       deleteHS: deleteHS,
 
       saveClass: saveClass,
@@ -283,26 +294,15 @@ function doPost(e) {
       updateExpense: updateExpense,
       deleteExpense: deleteExpense,
 
-      saveRentalBooking: saveRentalBooking,
-      updateRentalBooking: updateRentalBooking,
-      deleteRentalBooking: deleteRentalBooking,
-      cancelRentalBooking: cancelRentalBooking,
-      cancelRentalSeries: cancelRentalSeries,
-      saveRentalPayment: saveRentalPayment,
-
       saveAssessment: saveAssessment,
       updateAssessment: updateAssessment,
       deleteAssessment: deleteAssessment,
       saveScores: saveScores,
       reopenAssessment: reopenAssessment,
-      saveRentalCustomer: saveRentalCustomer,
-      updateRentalCustomer: updateRentalCustomer,
-      saveRentalPricePlan: saveRentalPricePlan,
-      updateRentalPricePlan: updateRentalPricePlan,
-
       saveDiary: saveDiary,
       updateDiary: updateDiary,
       deleteDiary: deleteDiary,
+      repairCoreIntegrity: repairCoreIntegrity,
 
       saveTeacher: saveTeacher,
       updateTeacher: updateTeacher,
@@ -335,7 +335,19 @@ function doPost(e) {
 // ─────────────────────────────────────────────────────────────
 
 function setupSheets() {
-  var names = [
+  var names = requiredSheetNames();
+
+  names.forEach(function(name) {
+    ensureSheet(name, HEADERS[name]);
+  });
+  applyTextFormats();
+
+  seedConfig();
+  logSystem('setupSheets', 'System', '', 'Created/verified headers', 'ok');
+}
+
+function requiredSheetNames() {
+  return [
     SHEETS.CONFIG,
     SHEETS.HOCSINH,
     SHEETS.GIAOVIEN,
@@ -347,23 +359,13 @@ function setupSheets() {
     SHEETS.KETQUADIEM,
     SHEETS.HOCPHI,
     SHEETS.CHIPHI,
-    SHEETS.KHACHTHUE,
-    SHEETS.LICHTHUESERIES,
-    SHEETS.LICHTHUE,
-    SHEETS.THUTHUE,
     SHEETS.BANGGIATHUE,
+    SHEETS.SUATTHUE,
+    SHEETS.KYTHUETHANG,
+    SHEETS.THUTHUE,
     SHEETS.NGHIHOC,
     SHEETS.NHATKYHETHONG
   ];
-
-  names.forEach(function(name) {
-    ensureSheet(name, HEADERS[name]);
-  });
-  applyTextFormats();
-
-  seedConfig();
-  seedRentalPricePlans();
-  logSystem('setupSheets', 'System', '', 'Created/verified headers', 'ok');
 }
 
 function seedRentalPricePlans() {
@@ -419,9 +421,10 @@ function applyTextFormats() {
   formatColumnsAsText(SHEETS.GIAOVIEN, ['MaGV', 'id', 'teacherId', 'SDT', 'SDTGV', 'SoDienThoai', 'phone']);
   formatColumnsAsText(SHEETS.BAIKIEMTRA, ['MaBaiKT', 'MaLop', 'MaBuoi', 'MaGV']);
   formatColumnsAsText(SHEETS.KETQUADIEM, ['MaKetQua', 'MaBaiKT', 'MaHS']);
-  formatColumnsAsText(SHEETS.LICHTHUE, ['MaCaThue', 'MaLichThue', 'SDTNguoiThue']);
-  formatColumnsAsText(SHEETS.KHACHTHUE, ['MaKhachThue', 'SDT']);
-  formatColumnsAsText(SHEETS.LICHTHUESERIES, ['MaLichThue', 'MaKhachThue', 'SDTNguoiThue']);
+  formatColumnsAsText(SHEETS.THUTHUE, ['MaThuThue', 'MaKyThueThang', 'MaSuatThue']);
+  formatColumnsAsText(SHEETS.SUATTHUE, ['MaSuatThue', 'MaKhachThue', 'SDTNguoiThue']);
+  formatColumnsAsText(SHEETS.KYTHUETHANG, ['MaKyThueThang', 'MaSuatThue']);
+  formatColumnsAsText(SHEETS.DIEUCHINHTHUE, ['MaDieuChinh', 'MaSuatThue', 'MaKyThueThang', 'MaBuoiGoc', 'GioBatDauGoc', 'GioKetThucGoc', 'GioBatDauMoi', 'GioKetThucMoi']);
 }
 
 function formatColumnsAsText(sheetName, headerNames) {
@@ -740,6 +743,13 @@ function getData() {
     var totalRevenue = py.reduce(function(s, p) { return s + num(p.amount); }, 0);
     var totalExpense = ex.reduce(function(s, e) { return s + num(e.amount); }, 0);
 
+    var coreIntegrity = buildCoreIntegrityAudit({
+      lessons: lessonsRaw,
+      attendance: attRaw,
+      enrollments: regsRaw,
+      students: studentsRaw
+    });
+
     return {
       ok: true,
       hs: hs,
@@ -750,6 +760,7 @@ function getData() {
       tv: tv,
       hl: [],
       leaveRequests: readLeaveRequestsAdapter(leaveRaw, studentsRaw, lessonsRaw),
+      integrity: { counts: coreIntegrity.counts },
       summary: {
         totalRevenue: totalRevenue,
         totalExpense: totalExpense,
@@ -763,29 +774,1285 @@ function getData() {
 
 function getRoomRental() {
   try {
+    var startedAt = Date.now();
     var readRows = createSnapshotReader();
+    var bookings = readRows(SHEETS.LICHTHUE);
+    var payments = readRows(SHEETS.THUTHUE);
+    var adjustments = readRows(SHEETS.DIEUCHINHTHUE);
+    var periods = calculateRentalPeriodRows(
+      readRows(SHEETS.KYTHUETHANG),
+      bookings,
+      payments,
+      adjustments,
+      new Date()
+    ).map(function(item) { return item.row; });
     return {
       ok: true,
-      bookings: readRows(SHEETS.LICHTHUE),
-      payments: readRows(SHEETS.THUTHUE),
-      customers: readRows(SHEETS.KHACHTHUE),
-      series: readRows(SHEETS.LICHTHUESERIES),
-      pricePlans: readRows(SHEETS.BANGGIATHUE)
+      contractVersion: '3.3-summary',
+      bookings: [],
+      payments: [],
+      cycles: [],
+      slots: readRows(SHEETS.SUATTHUE),
+      monthlyPeriods: periods,
+      adjustments: [],
+      customers: [],
+      series: [],
+      pricePlans: [],
+      performance: { readOnly: true, summaryOnly: true, sourceBookings: bookings.length, durationMs: Date.now() - startedAt }
     };
   } catch (err) {
     return { ok: false, error: 'getRoomRental: ' + String(err) };
   }
 }
 
+function getRoomRentalSlotSessions(d) {
+  try {
+    var slotId = str(d && (d.slotId || d.MaSuatThue));
+    var periodId = str(d && (d.periodId || d.MaKyThueThang));
+    if (!slotId) return { ok: false, error: 'Thiếu mã suất thuê.' };
+    var bookings = getRows(SHEETS.LICHTHUE).filter(function(row) {
+      return str(row.MaSuatThue) === slotId && (!periodId || str(row.MaKyThueThang) === periodId);
+    }).sort(function(a, b) {
+      return rentalDateTimeValue(a.Ngay, a.GioBatDau) - rentalDateTimeValue(b.Ngay, b.GioBatDau);
+    });
+    return { ok: true, contractVersion: '3.3-summary', slotId: slotId, periodId: periodId, bookings: bookings, count: bookings.length };
+  } catch (err) {
+    return { ok: false, error: 'getRoomRentalSlotSessions: ' + String(err) };
+  }
+}
+
+function rentalMigrationGroups() {
+  return [
+    { id: 'VAN6', name: 'Văn 6', renter: 'Trần Thị Linh Nhi', phone: '0935198289', size: 8, series: ['LT-20260713-155910-57B78'], times: { 'LT-20260713-155910-57B78': ['09:15', '10:45'] } },
+    { id: 'VAN10', name: 'Văn 10', renter: 'Trần Thị Linh Nhi', phone: '0935198289', size: 8, series: ['LT-20260713-155923-E48B1', 'LT-20260713-155930-03753'], times: { 'LT-20260713-155923-E48B1': ['13:30', '15:00'], 'LT-20260713-155930-03753': ['15:30', '17:00'] } },
+    { id: 'VAN9', name: 'Văn 9', renter: 'Trần Thị Linh Nhi', phone: '0935198289', size: 12, series: ['LT-20260713-155935-F9531', 'LT-20260713-155944-8BAAD'], times: { 'LT-20260713-155935-F9531': ['07:30', '09:00'], 'LT-20260713-155944-8BAAD': ['13:30', '15:00'] } },
+    { id: 'HOA', name: 'Hóa 12', renter: 'Minh Bách', phone: '0865386518', size: 12, series: ['LT-20260713-160418-C06BB', 'LT-20260713-160426-A0C29'], times: { 'LT-20260713-160418-C06BB': ['19:30', '21:00'], 'LT-20260713-160426-A0C29': ['13:45', '15:15'] } }
+  ];
+}
+
+function rentalMigrationExpected() { return { VAN6: '8+3', VAN10: '7', VAN9: '12', HOA: '10' }; }
+
+function rentalMigrationFingerprint() {
+  return getRows(SHEETS.LICHTHUE).map(function(r) { return [str(r.MaCaThue), str(r.MaLichThue), formatDate(r.Ngay), str(r.TrangThai), num(r.DonGia)].join('|'); }).sort().join('\n');
+}
+
+function rentalMigrationMetaKey(batchId) { return 'RENTAL_MIGRATION_' + str(batchId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100); }
+function rentalSnapshotName(batchId, sheetName) { return '__SNAP_' + str(batchId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50) + '_' + sheetName; }
+
+function dryRunRentalCycles() {
+  try {
+    var rows = getRows(SHEETS.LICHTHUE).filter(function(r) { return str(r.TrangThai) !== 'cancelled'; });
+    var result = rentalMigrationGroups().map(function(group) {
+      var items = rows.filter(function(r) { return group.series.indexOf(str(r.MaLichThue)) >= 0; }).sort(function(a, b) {
+        var aTime = (group.times[str(a.MaLichThue)] || [a.GioBatDau])[0];
+        var bTime = (group.times[str(b.MaLichThue)] || [b.GioBatDau])[0];
+        return rentalDateTimeValue(a.Ngay, aTime) - rentalDateTimeValue(b.Ngay, bTime);
+      });
+      var cycles = [];
+      for (var i = 0; i < items.length; i += group.size) {
+        var slice = items.slice(i, i + group.size);
+        if (slice.length) cycles.push({ from: formatDate(slice[0].Ngay), to: formatDate(slice[slice.length - 1].Ngay), sessions: slice.length, expectedSessions: group.size, unitPrice: num(slice[0].DonGia), due: slice.reduce(function(sum, x) { return sum + num(x.DonGia); }, 0), bookingIds: slice.map(function(x) { return str(x.MaCaThue); }) });
+      }
+      return { id: group.id, name: group.name, renter: group.renter, cycleSize: group.size, bookings: items.length, cycles: cycles };
+    });
+    var mapped = result.reduce(function(sum, group) { return sum + group.bookings; }, 0);
+    return { ok: mapped === rows.length, dryRun: true, groups: result, bookingCount: rows.length, mappedBookingCount: mapped, paymentCount: getRows(SHEETS.THUTHUE).length, fingerprint: rentalMigrationFingerprint(), error: mapped === rows.length ? '' : 'Unmapped active rental bookings: ' + (rows.length - mapped) };
+  } catch (err) { return { ok: false, error: 'dryRunRentalCycles: ' + String(err) }; }
+}
+
+function snapshotRentalData(d) {
+  var batchId = str(d.batchId) || ('RRM-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss'));
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    setupSheetsIfMissingOnly();
+    var props = PropertiesService.getScriptProperties();
+    var key = rentalMigrationMetaKey(batchId);
+    var existing = props.getProperty(key);
+    if (existing) return { ok: true, batchId: batchId, duplicate: true, snapshot: JSON.parse(existing) };
+    var sourceNames = [SHEETS.KHACHTHUE, SHEETS.LICHTHUESERIES, SHEETS.LICHTHUE, SHEETS.THUTHUE];
+    var copies = [];
+    sourceNames.forEach(function(sourceName) {
+      var targetName = rentalSnapshotName(batchId, sourceName);
+      if (sh(targetName)) throw new Error('Snapshot sheet already exists: ' + targetName);
+      var copy = getSheet(sourceName).copyTo(ss());
+      copy.setName(targetName);
+      copies.push({ source: sourceName, snapshot: targetName, rows: Math.max(copy.getLastRow() - 1, 0) });
+    });
+    var meta = { batchId: batchId, createdAt: nowStr(), status: 'snapshotted', fingerprint: rentalMigrationFingerprint(), sheets: copies };
+    props.setProperty(key, JSON.stringify(meta));
+    logSystem('snapshotRentalData', 'Rental', batchId, 'Snapshot sheets created: ' + copies.map(function(x) { return x.snapshot; }).join(', '), 'ok');
+    return { ok: true, batchId: batchId, snapshot: meta };
+  } catch (err) { return { ok: false, error: 'snapshotRentalData: ' + String(err) }; }
+  finally { try { lock.releaseLock(); } catch (ignore) {} }
+}
+
+function normalizeRentalTime(value) {
+  var raw = str(value);
+  var m = raw.match(/(?:T|^)(\d{1,2}):(\d{2})/);
+  if (!m) m = raw.match(/(\d{1,2}):(\d{2})/);
+  return m ? ('0' + Number(m[1])).slice(-2) + ':' + m[2] : raw;
+}
+
+function replaceRentalRows(rows, sheetName) {
+  var sheet = getSheet(sheetName), headers = getHeaders(sheetName);
+  var values = rows.map(function(row) { return headers.map(function(h) { return row[h] == null ? '' : row[h]; }); });
+  if (values.length) sheet.getRange(DATA_START, 1, values.length, headers.length).setValues(values);
+}
+
+function applyRentalCycleMigration(d) {
+  var batchId = str(d.batchId);
+  var lock = LockService.getScriptLock();
+  try {
+    if (!batchId) return { ok: false, error: 'Missing batchId.' };
+    lock.waitLock(30000);
+    setupSheetsIfMissingOnly(); applyTextFormats();
+    var props = PropertiesService.getScriptProperties(), key = rentalMigrationMetaKey(batchId), stored = props.getProperty(key);
+    if (!stored) return { ok: false, error: 'Snapshot not found for batch.' };
+    var meta = JSON.parse(stored);
+    if (meta.status === 'applied') return { ok: true, batchId: batchId, duplicate: true, verification: verifyRentalCycleMigration({ batchId: batchId }) };
+    if (meta.fingerprint !== rentalMigrationFingerprint()) return { ok: false, error: 'Rental data changed after snapshot. Create a new snapshot batch before applying.' };
+    var dry = dryRunRentalCycles(), expected = rentalMigrationExpected(); if (!dry.ok) return dry;
+    for (var i = 0; i < dry.groups.length; i++) if (dry.groups[i].cycles.map(function(x) { return x.sessions; }).join('+') !== expected[dry.groups[i].id]) return { ok: false, error: 'Dry-run mismatch: ' + dry.groups[i].id };
+    var configBySeries = {};
+    rentalMigrationGroups().forEach(function(group) { group.series.forEach(function(seriesId) { configBySeries[seriesId] = group; }); });
+    var bookings = getRows(SHEETS.LICHTHUE), bookingToCycle = {};
+    dry.groups.forEach(function(group) { group.cycles.forEach(function(cycle, index) { cycle.bookingIds.forEach(function(id) { bookingToCycle[id] = 'KT-' + batchId + '-' + group.id + '-' + (index + 1); }); }); });
+    bookings.forEach(function(row) {
+      var group = configBySeries[str(row.MaLichThue)]; if (!group) return;
+      var hours = group.times[str(row.MaLichThue)] || [normalizeRentalTime(row.GioBatDau), normalizeRentalTime(row.GioKetThuc)];
+      row.MaLichLogic = group.id; row.TenLich = group.name; row.NguoiThue = group.renter; row.SDTNguoiThue = group.phone;
+      row.GioBatDau = hours[0]; row.GioKetThuc = hours[1]; row.UpdatedAt = nowStr();
+    });
+    replaceRentalRows(bookings, SHEETS.LICHTHUE);
+    var cycles = [];
+    dry.groups.forEach(function(group) { group.cycles.forEach(function(cycle, index) { cycles.push({ MaKyThue: 'KT-' + batchId + '-' + group.id + '-' + (index + 1), MaLichLogic: group.id, TenLich: group.name, NguoiThue: group.renter, TuNgay: cycle.from, DenNgay: cycle.to, SoBuoiKy: cycle.expectedSessions, SoBuoiDaXep: cycle.sessions, DonGiaBuoi: cycle.unitPrice, PhaiThu: cycle.due, TrangThai: 'open', GhiChu: 'Migration ' + batchId, CreatedAt: nowStr(), UpdatedAt: nowStr() }); }); });
+    appendObjects(SHEETS.KYTHUE, cycles);
+    var payments = getRows(SHEETS.THUTHUE);
+    payments.forEach(function(row) { if (bookingToCycle[str(row.MaCaThue)]) { row.MaKyThue = bookingToCycle[str(row.MaCaThue)]; row.UpdatedAt = nowStr(); } });
+    replaceRentalRows(payments, SHEETS.THUTHUE);
+    meta.status = 'applied'; meta.appliedAt = nowStr(); meta.result = { cycles: cycles.length, bookings: bookings.length, payments: payments.length, due: cycles.reduce(function(sum, c) { return sum + num(c.PhaiThu); }, 0) }; props.setProperty(key, JSON.stringify(meta));
+    logSystem('applyRentalCycleMigration', SHEETS.KYTHUE, batchId, 'Normalized bookings and created ' + cycles.length + ' rental cycles', 'ok');
+    return { ok: true, batchId: batchId, result: meta.result, verification: verifyRentalCycleMigration({ batchId: batchId }) };
+  } catch (err) { return { ok: false, error: 'applyRentalCycleMigration: ' + String(err) }; }
+  finally { try { lock.releaseLock(); } catch (ignore) {} }
+}
+
+function verifyRentalCycleMigration(d) {
+  try {
+    var batchId = str(d.batchId), cycles = getRows(SHEETS.KYTHUE).filter(function(x) { return str(x.GhiChu).indexOf('Migration ' + batchId) >= 0; });
+    var bookings = getRows(SHEETS.LICHTHUE).filter(function(x) { return ['VAN6', 'VAN10', 'VAN9', 'HOA'].indexOf(str(x.MaLichLogic)) >= 0 && str(x.TrangThai) !== 'cancelled'; });
+    var expected = rentalMigrationExpected(), counts = {}, due = 0;
+    cycles.forEach(function(c) { counts[str(c.MaLichLogic)] = (counts[str(c.MaLichLogic)] || []).concat([num(c.SoBuoiDaXep)]); due += num(c.PhaiThu); });
+    var groupsOk = Object.keys(expected).every(function(id) { return (counts[id] || []).join('+') === expected[id]; });
+    var linkedPayments = getRows(SHEETS.THUTHUE).filter(function(p) { return str(p.MaCaThue) && !str(p.MaKyThue); }).length;
+    return { ok: groupsOk && cycles.length === 5 && bookings.length === 40 && linkedPayments === 0, batchId: batchId, cycleCount: cycles.length, bookingCount: bookings.length, unpaidPaymentLinks: linkedPayments, cyclesBySchedule: counts, expected: expected, due: due, cycles: cycles };
+  } catch (err) { return { ok: false, error: 'verifyRentalCycleMigration: ' + String(err) }; }
+}
+
+function rollbackRentalCycleMigration(d) {
+  var batchId = str(d.batchId), lock = LockService.getScriptLock();
+  try {
+    if (!batchId) return { ok: false, error: 'Missing batchId.' };
+    lock.waitLock(30000);
+    var stored = PropertiesService.getScriptProperties().getProperty(rentalMigrationMetaKey(batchId));
+    if (!stored) return { ok: false, error: 'Snapshot not found for batch.' };
+    var meta = JSON.parse(stored);
+    (meta.sheets || []).forEach(function(item) {
+      var source = sh(item.snapshot); if (!source) throw new Error('Missing snapshot sheet: ' + item.snapshot);
+      var target = getSheet(item.source); target.clear();
+      source.getDataRange().copyTo(target.getRange(1, 1));
+    });
+    var cycleSheet = getSheet(SHEETS.KYTHUE), headers = getHeaders(SHEETS.KYTHUE), noteCol = headers.indexOf('GhiChu') + 1;
+    for (var row = cycleSheet.getLastRow(); row >= DATA_START; row--) if (noteCol && str(cycleSheet.getRange(row, noteCol).getDisplayValue()).indexOf('Migration ' + batchId) >= 0) cycleSheet.deleteRow(row);
+    meta.status = 'rolled_back'; meta.rolledBackAt = nowStr(); PropertiesService.getScriptProperties().setProperty(rentalMigrationMetaKey(batchId), JSON.stringify(meta));
+    logSystem('rollbackRentalCycleMigration', 'Rental', batchId, 'Restored rental sheets from snapshot', 'ok');
+    return { ok: true, batchId: batchId };
+  } catch (err) { return { ok: false, error: 'rollbackRentalCycleMigration: ' + String(err) }; }
+  finally { try { lock.releaseLock(); } catch (ignore) {} }
+}
+
+function rentalV3SlotDefinitions() {
+  return [
+    { id: 'ST-VAN6', name: 'Văn 6', series: ['LT-20260713-155910-57B78'], renter: 'Trần Thị Linh Nhi', phone: '0935198289', start: '23/06/2026', rule: 'T3 09:15-10:45; T7 09:15-10:45', weekly: 2 },
+    { id: 'ST-VAN10', name: 'Văn 10', series: ['LT-20260713-155923-E48B1', 'LT-20260713-155930-03753'], renter: 'Trần Thị Linh Nhi', phone: '0935198289', start: '06/07/2026', rule: 'T2 13:30-15:00; T7 15:30-17:00', weekly: 2 },
+    { id: 'ST-VAN9', name: 'Văn 9', series: ['LT-20260713-155935-F9531', 'LT-20260713-155944-8BAAD'], renter: 'Trần Thị Linh Nhi', phone: '0935198289', start: '07/07/2026', rule: 'T3,T5 07:30-09:00; T4 13:30-15:00', weekly: 3 },
+    { id: 'ST-HOA12', name: 'Hóa 12', series: ['LT-20260713-160418-C06BB', 'LT-20260713-160426-A0C29'], renter: 'Minh Bách', phone: '0865386518', start: '04/07/2026', rule: 'T3,T5 19:30-21:00; T7 13:45-15:15', weekly: 3 }
+  ];
+}
+
+function rentalV3Date(value) { var p = formatDate(value).split('/'); return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]), 12, 0, 0); }
+function rentalV3DMY(date) { return Utilities.formatDate(date, TZ, 'dd/MM/yyyy'); }
+function rentalV3AddMonths(date, count) { var day = date.getDate(), next = new Date(date.getFullYear(), date.getMonth() + count, 1, 12); var last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate(); return new Date(next.getFullYear(), next.getMonth(), Math.min(day, last), 12); }
+function rentalV3Periods(slot) {
+  var start = rentalV3Date(slot.start), endLimit = rentalV3Date('31/05/2027'), out = [], index = 1;
+  while (start <= endLimit) {
+    var next = rentalV3AddMonths(start, 1), end = new Date(next.getTime() - 24 * 60 * 60 * 1000);
+    if (end > endLimit) end = endLimit;
+    out.push({ id: 'KTT-' + slot.id + '-' + index++, from: rentalV3DMY(start), to: rentalV3DMY(end) });
+    start = next;
+  }
+  return out;
+}
+function rentalV3FindPeriod(periods, date) { var key = rentalDateKey(date); for (var i = 0; i < periods.length; i++) if (key >= rentalDateKey(periods[i].from) && key <= rentalDateKey(periods[i].to)) return periods[i]; return null; }
+
+function dryRunRentalV3Migration() {
+  try {
+    var rows = getRows(SHEETS.LICHTHUE), slots = rentalV3SlotDefinitions(), mapped = 0, unassigned = [], detail = [];
+    slots.forEach(function(slot) {
+      var periods = rentalV3Periods(slot), bookings = rows.filter(function(row) { return slot.series.indexOf(str(row.MaLichThue)) >= 0; });
+      var assigned = bookings.filter(function(row) { return !!rentalV3FindPeriod(periods, row.Ngay); });
+      mapped += assigned.length; if (assigned.length !== bookings.length) unassigned = unassigned.concat(bookings.filter(function(row) { return !rentalV3FindPeriod(periods, row.Ngay); }).map(function(row) { return str(row.MaCaThue); }));
+      detail.push({ slot: slot.id, name: slot.name, bookings: bookings.length, periods: periods.length, assigned: assigned.length, currentPeriod: periods[0] });
+    });
+    var active = rows.filter(function(row) { return str(row.TrangThai) !== 'cancelled'; }).length;
+    return { ok: mapped === active && unassigned.length === 0, dryRun: true, slotCount: slots.length, activeBookings: active, assignedBookings: mapped, unassignedBookings: unassigned, slots: detail };
+  } catch (err) { return { ok: false, error: 'dryRunRentalV3Migration: ' + String(err) }; }
+}
+
+function applyRentalV3Migration(d) {
+  var batchId = str(d.batchId), lock = LockService.getScriptLock();
+  try {
+    if (!batchId) return { ok: false, error: 'Missing batchId.' };
+    lock.waitLock(30000); setupSheetsIfMissingOnly(); applyTextFormats();
+    var dry = dryRunRentalV3Migration(); if (!dry.ok) return dry;
+    var marker = 'V3 migration ' + batchId;
+    if (getRows(SHEETS.SUATTHUE).some(function(row) { return str(row.GhiChu).indexOf(marker) >= 0; })) return { ok: true, duplicate: true, batchId: batchId, verification: verifyRentalV3Migration({ batchId: batchId }) };
+    var slots = rentalV3SlotDefinitions(), bookings = getRows(SHEETS.LICHTHUE), periodsOut = [];
+    slots.forEach(function(slot) {
+      appendObject(SHEETS.SUATTHUE, { MaSuatThue: slot.id, TenSuat: slot.name, NguoiThue: slot.renter, SDTNguoiThue: slot.phone, Phong: 'Phòng học', NgayBatDau: slot.start, NgayKetThuc: '31/05/2027', QuyTacTuan: slot.rule, SoBuoiTuan: slot.weekly, DonGiaBuoi: 60000, TrangThai: 'active', GhiChu: marker, CreatedAt: nowStr(), UpdatedAt: nowStr() });
+      var periods = rentalV3Periods(slot), slotBookings = bookings.filter(function(row) { return slot.series.indexOf(str(row.MaLichThue)) >= 0; });
+      periods.forEach(function(period) {
+        var inPeriod = slotBookings.filter(function(row) { return rentalV3FindPeriod([period], row.Ngay); });
+        periodsOut.push({ MaKyThueThang: period.id, MaSuatThue: slot.id, TenSuat: slot.name, TuNgay: period.from, DenNgay: period.to, SoBuoiKeHoach: inPeriod.length, SoBuoiDaDienRa: 0, SoBuoiNghi: 0, SoBuoiBu: 0, DonGiaBuoi: 60000, PhaiThu: 0, DaThu: 0, ConNo: 0, TrangThai: rentalDateKey(period.to) < rentalDateKey(todayStr()) ? 'awaiting_close' : 'running', GhiChu: marker, CreatedAt: nowStr(), UpdatedAt: nowStr() });
+      });
+      slotBookings.forEach(function(row) { var period = rentalV3FindPeriod(periods, row.Ngay); row.MaSuatThue = slot.id; row.MaKyThueThang = period ? period.id : ''; row.LoaiBuoi = 'scheduled'; row.MaBuoiGoc = ''; row.UpdatedAt = nowStr(); });
+    });
+    replaceRentalRows(bookings, SHEETS.LICHTHUE); appendObjects(SHEETS.KYTHUETHANG, periodsOut);
+    logSystem('applyRentalV3Migration', SHEETS.SUATTHUE, batchId, 'Created 4 slots and ' + periodsOut.length + ' monthly periods', 'ok');
+    return { ok: true, batchId: batchId, slots: slots.length, periods: periodsOut.length, verification: verifyRentalV3Migration({ batchId: batchId }) };
+  } catch (err) { return { ok: false, error: 'applyRentalV3Migration: ' + String(err) }; }
+  finally { try { lock.releaseLock(); } catch (ignore) {} }
+}
+
+function verifyRentalV3Migration(d) {
+  var marker = 'V3 migration ' + str(d.batchId), slots = getRows(SHEETS.SUATTHUE).filter(function(row) { return str(row.GhiChu).indexOf(marker) >= 0; }), periods = getRows(SHEETS.KYTHUETHANG).filter(function(row) { return str(row.GhiChu).indexOf(marker) >= 0; }), bookings = getRows(SHEETS.LICHTHUE).filter(function(row) { return str(row.MaSuatThue) && str(row.MaKyThueThang); });
+  return { ok: slots.length === 4 && bookings.length === 40 && periods.length > 0, slotCount: slots.length, periodCount: periods.length, assignedBookings: bookings.length };
+}
+
+function rentalDaysBetween(fromValue, toValue) {
+  var from = rentalV3Date(fromValue), to = rentalV3Date(toValue);
+  return Math.floor((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000));
+}
+
+function rentalSessionOccurred(row, now) {
+  if (str(row.TrangThai) === 'completed') return true;
+  if (str(row.TrangThai) !== 'confirmed') return false;
+  return rentalDateTimeValue(row.Ngay, row.GioKetThuc) < now.getTime();
+}
+
+function rentalRowsByPeriod(rows, keyName, include) {
+  var out = {};
+  rows.forEach(function(row) {
+    if (include && !include(row)) return;
+    var id = str(row[keyName]);
+    if (!id) return;
+    if (!out[id]) out[id] = [];
+    out[id].push(row);
+  });
+  return out;
+}
+
+function calculateRentalPeriodRows(periods, bookings, payments, adjustments, now) {
+  now = now || new Date();
+  var today = todayStr();
+  var bookingsByPeriod = rentalRowsByPeriod(bookings, 'MaKyThueThang', function(row) { return str(row.TrangThai) !== 'cancelled'; });
+  var paymentsByPeriod = rentalRowsByPeriod(payments, 'MaKyThueThang');
+  var adjustmentsByPeriod = rentalRowsByPeriod(adjustments, 'MaKyThueThang', function(row) { return str(row.TrangThai) === 'approved'; });
+
+  return periods.map(function(period) {
+    var id = str(period.MaKyThueThang);
+    var rows = bookingsByPeriod[id] || [];
+    var planned = 0, absent = 0, occurred = 0, makeup = 0, estimate = 0;
+    rows.forEach(function(row) {
+      if (str(row.LoaiBuoi || 'scheduled') !== 'makeup') planned++;
+      if (str(row.TrangThai) === 'absent') absent++;
+      if (rentalSessionOccurred(row, now)) {
+        occurred++;
+        if (str(row.LoaiBuoi) === 'makeup') makeup++;
+        estimate += num(row.DonGia || period.DonGiaBuoi);
+      }
+    });
+    var adjustment = (adjustmentsByPeriod[id] || []).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+    var paid = (paymentsByPeriod[id] || []).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+    var ended = rentalDateKey(period.DenNgay) < rentalDateKey(today);
+    var daysAfter = rentalDaysBetween(period.DenNgay, today), daysLeft = rentalDaysBetween(today, period.DenNgay);
+    var due = ended ? Math.max(estimate + adjustment, 0) : 0;
+    var balance = Math.max(due - paid, 0), status = 'running';
+    if (!ended && daysLeft <= 3) status = 'closing_soon';
+    if (ended) status = balance <= 0 && due > 0 ? 'paid' : (daysAfter > 7 && balance > 0 ? 'overdue' : 'due');
+    var calculated = {
+      SoBuoiKeHoach: planned,
+      SoBuoiDaDienRa: occurred,
+      SoBuoiNghi: absent,
+      SoBuoiBu: makeup,
+      TamTinh: Math.max(estimate + adjustment, 0),
+      PhaiThu: due,
+      DaThu: paid,
+      ConNo: balance,
+      TrangThai: status,
+      NgayDenHan: ended ? formatDate(period.DenNgay) : '',
+      ClosedAt: ended ? (period.ClosedAt || nowStr()) : ''
+    };
+    var changed = Object.keys(calculated).some(function(key) { return str(period[key]) !== str(calculated[key]); });
+    var row = {};
+    Object.keys(period).forEach(function(key) { row[key] = period[key]; });
+    Object.keys(calculated).forEach(function(key) { row[key] = calculated[key]; });
+    if (changed) row.UpdatedAt = nowStr();
+    return { row: row, changed: changed };
+  });
+}
+
+function writeRentalPeriodBatch(indexedPeriods, calculatedPeriods) {
+  var changed = [];
+  calculatedPeriods.forEach(function(item, index) {
+    if (item.changed) changed.push({ rowNumber: indexedPeriods[index].rowNumber, row: item.row });
+  });
+  if (!changed.length) return 0;
+
+  var sheet = getSheet(SHEETS.KYTHUETHANG), headers = getHeaders(SHEETS.KYTHUETHANG);
+  changed.sort(function(a, b) { return a.rowNumber - b.rowNumber; });
+  var groups = [];
+  changed.forEach(function(item) {
+    var group = groups[groups.length - 1];
+    if (!group || item.rowNumber !== group[group.length - 1].rowNumber + 1) groups.push([item]);
+    else group.push(item);
+  });
+  groups.forEach(function(group) {
+    var values = group.map(function(item) {
+      return headers.map(function(header) { return item.row[header] == null ? '' : item.row[header]; });
+    });
+    sheet.getRange(group[0].rowNumber, 1, values.length, headers.length).setValues(values);
+  });
+  return changed.length;
+}
+
+function recalculateRentalPeriods(d) {
+  try {
+    var startedAt = Date.now();
+    var indexedPeriods = getRowsWithRowNumbers(SHEETS.KYTHUETHANG);
+    var calculated = calculateRentalPeriodRows(
+      indexedPeriods.map(function(item) { return item.data; }),
+      getRows(SHEETS.LICHTHUE),
+      getRows(SHEETS.THUTHUE),
+      getRows(SHEETS.DIEUCHINHTHUE),
+      new Date()
+    );
+    var changed = writeRentalPeriodBatch(indexedPeriods, calculated);
+    if (!(d && d.silent)) logSystem('recalculateRentalPeriods', SHEETS.KYTHUETHANG, '', 'Updated ' + changed + ' periods', 'ok');
+    return { ok: true, periods: indexedPeriods.length, changed: changed, durationMs: Date.now() - startedAt, batchWrite: true };
+  } catch (err) { return { ok: false, error: 'recalculateRentalPeriods: ' + String(err) }; }
+}
+
+function assertRentalPeriodMutable(periodId) {
+  var period = findObjectByValue(SHEETS.KYTHUETHANG, 'MaKyThueThang', periodId);
+  if (!period) throw new Error('Không tìm thấy kỳ thuê tháng.');
+  if (['due', 'overdue', 'paid'].indexOf(str(period.TrangThai)) >= 0) throw new Error('Kỳ đã chốt; hãy tạo điều chỉnh ở kỳ tiếp theo.');
+  return period;
+}
+
+function markRentalSessionAbsent(d) {
+  try {
+    var id = str(d.id || d.MaCaThue), row = findRowByValue(SHEETS.LICHTHUE, 'MaCaThue', id); if (row < 0) return { ok: false, error: 'Không tìm thấy buổi thuê.' };
+    var item = getObjectAtRow(SHEETS.LICHTHUE, row); assertRentalPeriodMutable(item.MaKyThueThang); item.TrangThai = 'absent'; item.GhiChu = [str(item.GhiChu), 'Nghỉ: ' + str(d.reason || d.LyDo)].filter(Boolean).join(' | '); item.UpdatedAt = nowStr(); updateRowObject(SHEETS.LICHTHUE, row, item); recalculateRentalPeriods({ silent: true }); return { ok: true, id: id };
+  } catch (err) { return { ok: false, error: 'markRentalSessionAbsent: ' + String(err) }; }
+}
+
+function rescheduleRentalSession(d) {
+  try {
+    var id = str(d.id || d.MaCaThue), row = findRowByValue(SHEETS.LICHTHUE, 'MaCaThue', id); if (row < 0) return { ok: false, error: 'Không tìm thấy buổi thuê.' };
+    var item = getObjectAtRow(SHEETS.LICHTHUE, row), oldPeriod = str(item.MaKyThueThang); assertRentalPeriodMutable(oldPeriod);
+    item.Ngay = formatDate(d.date || d.Ngay); item.GioBatDau = str(d.startTime || d.GioBatDau); item.GioKetThuc = str(d.endTime || d.GioKetThuc); item.LoaiBuoi = 'rescheduled';
+    var period = getRows(SHEETS.KYTHUETHANG).filter(function(p) { return str(p.MaSuatThue) === str(item.MaSuatThue); }); item.MaKyThueThang = (rentalV3FindPeriod(period.map(function(p) { return { id: str(p.MaKyThueThang), from: p.TuNgay, to: p.DenNgay }; }), item.Ngay) || {}).id || oldPeriod;
+    var conflict = hasRentalConflict(item, id); if (conflict) return { ok: false, error: conflict }; item.UpdatedAt = nowStr(); updateRowObject(SHEETS.LICHTHUE, row, item); recalculateRentalPeriods({ silent: true }); return { ok: true, id: id };
+  } catch (err) { return { ok: false, error: 'rescheduleRentalSession: ' + String(err) }; }
+}
+
+function createRentalMakeup(d) {
+  try {
+    var originalId = str(d.originalId || d.MaBuoiGoc), original = findObjectByValue(SHEETS.LICHTHUE, 'MaCaThue', originalId); if (!original) return { ok: false, error: 'Không tìm thấy buổi nghỉ gốc.' };
+    if (['absent', 'cancelled'].indexOf(str(original.TrangThai)) < 0) return { ok: false, error: 'Chỉ tạo bù cho buổi nghỉ hoặc đã hủy.' };
+    if (getRows(SHEETS.LICHTHUE).some(function(row) { return str(row.MaBuoiGoc) === originalId && str(row.TrangThai) !== 'cancelled'; })) return { ok: false, error: 'Buổi nghỉ này đã có lịch bù.' };
+    var item = {}; Object.keys(original).forEach(function(key) { item[key] = original[key]; }); item.MaCaThue = makeRentalBookingId(formatDate(d.date || d.Ngay)); item.Ngay = formatDate(d.date || d.Ngay); item.GioBatDau = str(d.startTime || d.GioBatDau); item.GioKetThuc = str(d.endTime || d.GioKetThuc); item.LoaiBuoi = 'makeup'; item.MaBuoiGoc = originalId; item.TrangThai = 'confirmed';
+    var periods = getRows(SHEETS.KYTHUETHANG).filter(function(p) { return str(p.MaSuatThue) === str(item.MaSuatThue); }).map(function(p) { return { id: str(p.MaKyThueThang), from: p.TuNgay, to: p.DenNgay }; }); var target = rentalV3FindPeriod(periods, item.Ngay); if (!target) return { ok: false, error: 'Ngày bù không thuộc kỳ thuê nào.' }; assertRentalPeriodMutable(target.id); item.MaKyThueThang = target.id;
+    var conflict = hasRentalConflict(item, ''); if (conflict) return { ok: false, error: conflict }; item.CreatedAt = nowStr(); item.UpdatedAt = nowStr(); appendObject(SHEETS.LICHTHUE, item); recalculateRentalPeriods({ silent: true }); return { ok: true, id: item.MaCaThue };
+  } catch (err) { return { ok: false, error: 'createRentalMakeup: ' + String(err) }; }
+}
+
+function saveRentalMonthlyPayment(d) {
+  try {
+    recalculateRentalPeriods({ silent: true }); var periodId = str(d.periodId || d.MaKyThueThang), period = findObjectByValue(SHEETS.KYTHUETHANG, 'MaKyThueThang', periodId); if (!period) return { ok: false, error: 'Không tìm thấy kỳ thuê.' };
+    if (['due', 'overdue'].indexOf(str(period.TrangThai)) < 0) return { ok: false, error: 'Chỉ thu tiền khi kỳ đã đến hạn.' };
+    var amount = Math.abs(num(d.amount || d.SoTien)), type = str(d.transactionType || d.LoaiGiaoDich) === 'refund' ? 'refund' : 'collection', remaining = num(period.ConNo), paid = num(period.DaThu); if (amount <= 0) return { ok: false, error: 'Số tiền phải lớn hơn 0.' }; if (type === 'collection' && amount > remaining) return { ok: false, error: 'Số tiền vượt công nợ kỳ (' + remaining + 'đ).' }; if (type === 'refund' && amount > paid) return { ok: false, error: 'Số hoàn vượt số đã thu.' };
+    var obj = { MaThuThue: makeRentalPaymentId(), MaCaThue: '', MaKyThue: '', MaKyThueThang: periodId, NgayThu: formatDate(d.date || d.NgayThu) || todayStr(), SoTien: type === 'refund' ? -amount : amount, LoaiGiaoDich: type, HinhThuc: normalizePaymentMethod(d.method || d.HinhThuc), GhiChu: str(d.note || d.GhiChu), CreatedAt: nowStr(), UpdatedAt: nowStr() }; appendObject(SHEETS.THUTHUE, obj); recalculateRentalPeriods({ silent: true }); return { ok: true, id: obj.MaThuThue };
+  } catch (err) { return { ok: false, error: 'saveRentalMonthlyPayment: ' + String(err) }; }
+}
+
+function saveRentalSlot(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    var schedules = Array.isArray(d.scheduleSlots) ? d.scheduleSlots : [];
+    if (!str(d.name) || !str(d.renterName) || !str(d.renterPhone)) return { ok: false, error: 'Cần tên suất, giáo viên và số điện thoại.' };
+    if (schedules.length !== 2 && schedules.length !== 3) return { ok: false, error: 'Suất thuê cần đúng 2 hoặc 3 lịch mỗi tuần.' };
+    var slotId = 'ST-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase(), seriesId = makeRentalSeriesId(), customer = ensureRentalCustomer({ renterName: d.renterName, renterPhone: d.renterPhone, name: d.name, note: d.note });
+    var slotDef = { id: slotId, name: str(d.name), start: formatDate(d.startDate), end: formatDate(d.endDate) || '31/05/2027' };
+    var periodDefs = rentalV3Periods({ id: slotId, start: slotDef.start }), start = rentalV3Date(slotDef.start), end = rentalV3Date(slotDef.end), pending = [];
+    for (var cur = new Date(start.getTime()); cur <= end; cur.setDate(cur.getDate() + 1)) {
+      var weekday = cur.getDay() === 0 ? 7 : cur.getDay();
+      schedules.forEach(function(schedule) {
+        if (Number(schedule.weekday) !== weekday) return;
+        var date = rentalV3DMY(cur), target = rentalV3FindPeriod(periodDefs, date);
+        var item = { MaCaThue: makeRentalBookingId(date), MaLichThue: seriesId, MaSuatThue: slotId, MaKyThueThang: target ? target.id : '', LoaiBuoi: 'scheduled', MaBuoiGoc: '', MaKhachThue: customer.MaKhachThue, MaLichLogic: slotId, TenLich: slotDef.name, NguoiThue: customer.HoTen, SDTNguoiThue: customer.SDT, Phong: str(d.roomName || 'Phòng học'), Ngay: date, GioBatDau: str(schedule.startTime), GioKetThuc: str(schedule.endTime), DieuHoa: false, DonGia: num(d.unitPrice), TrangThai: 'confirmed', GhiChu: str(d.note), CreatedAt: nowStr(), UpdatedAt: nowStr() };
+        var conflict = hasRentalConflict(item, ''); if (conflict) throw new Error(conflict); pending.push(item);
+      });
+    }
+    var rule = schedules.map(function(s) { return 'T' + (Number(s.weekday) + 1) + ' ' + str(s.startTime) + '-' + str(s.endTime); }).join('; ');
+    appendObject(SHEETS.SUATTHUE, { MaSuatThue: slotId, TenSuat: slotDef.name, MaKhachThue: customer.MaKhachThue, NguoiThue: customer.HoTen, SDTNguoiThue: customer.SDT, Phong: str(d.roomName || 'Phòng học'), NgayBatDau: slotDef.start, NgayKetThuc: slotDef.end, QuyTacTuan: rule, SoBuoiTuan: schedules.length, DonGiaBuoi: num(d.unitPrice), TrangThai: 'active', GhiChu: str(d.note), CreatedAt: nowStr(), UpdatedAt: nowStr() });
+    appendObjects(SHEETS.LICHTHUE, pending);
+    appendObjects(SHEETS.KYTHUETHANG, periodDefs.map(function(period) { return { MaKyThueThang: period.id, MaSuatThue: slotId, TenSuat: slotDef.name, TuNgay: period.from, DenNgay: period.to, DonGiaBuoi: num(d.unitPrice), TrangThai: 'running', CreatedAt: nowStr(), UpdatedAt: nowStr() }; }));
+    recalculateRentalPeriods({ silent: true }); return { ok: true, id: slotId, bookings: pending.length, periods: periodDefs.length };
+  } catch (err) { return { ok: false, error: 'saveRentalSlot: ' + String(err) }; }
+}
+
+function normalizeRentalName(value) {
+  return str(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function normalizeRentalPhone(value) {
+  var digits = str(value).replace(/\D/g, '');
+  return digits.length > 9 ? digits.slice(-9) : digits;
+}
+
+function rentalDateTimeValue(dateValue, timeValue) {
+  var d = formatDate(dateValue).split('/');
+  var normalized = normalizeRentalTime(timeValue);
+  var t = normalized.match(/^(\d{2}):(\d{2})$/);
+  if (d.length !== 3 || !t) return 0;
+  return new Date(Number(d[2]), Number(d[1]) - 1, Number(d[0]), Number(t[1]), Number(t[2]), 0, 0).getTime();
+}
+
+// ─────────────────────────────────────────────────────────────
+// Room rental V4: 4 compact sheets, derived sessions, exceptions only
+// ─────────────────────────────────────────────────────────────
+
+var RENTAL_V4_CONTRACT = '4.0-compact';
+
+function rr4Date(value) {
+  var p = formatDate(value).split('/');
+  if (p.length !== 3) return null;
+  var date = new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]), 12, 0, 0, 0);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+function rr4Dmy(date) { return Utilities.formatDate(date, TZ, 'dd/MM/yyyy'); }
+
+function rr4AddMonths(date, count) {
+  var day = date.getDate();
+  var first = new Date(date.getFullYear(), date.getMonth() + count, 1, 12, 0, 0, 0);
+  var lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0, 12, 0, 0, 0).getDate();
+  return new Date(first.getFullYear(), first.getMonth(), Math.min(day, lastDay), 12, 0, 0, 0);
+}
+
+function rr4DaysBetween(fromValue, toValue) {
+  var from = rr4Date(fromValue), to = rr4Date(toValue);
+  return from && to ? Math.floor((to.getTime() - from.getTime()) / 86400000) : 0;
+}
+
+function rr4DateTime(dateValue, timeValue) {
+  var date = rr4Date(dateValue);
+  var match = str(timeValue).match(/^(\d{1,2}):(\d{2})$/);
+  if (!date || !match) return 0;
+  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  return date.getTime();
+}
+
+function rr4ParseRule(rule) {
+  var out = [];
+  str(rule).split(';').forEach(function(part) {
+    var match = str(part).trim().match(/^(.+?)\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/);
+    if (!match) return;
+    match[1].split(',').forEach(function(dayText) {
+      var dayMatch = str(dayText).trim().match(/^T([2-7])$/i);
+      if (dayMatch) out.push({ weekday: Number(dayMatch[1]) - 1, startTime: match[2], endTime: match[3] });
+    });
+  });
+  return out;
+}
+
+function rr4PeriodDefs(slot, untilValue) {
+  var start = rr4Date(slot.NgayBatDau), endLimit = rr4Date(slot.NgayKetThuc), until = rr4Date(untilValue);
+  var out = [], index = 1;
+  if (!start || !endLimit || !until) return out;
+  if (until > endLimit) until = endLimit;
+  while (start <= until && start <= endLimit) {
+    var next = rr4AddMonths(start, 1);
+    var end = new Date(next.getTime() - 86400000);
+    if (end > endLimit) end = endLimit;
+    out.push({ id: 'KTT-' + str(slot.MaSuatThue) + '-' + index, from: rr4Dmy(start), to: rr4Dmy(end), index: index });
+    start = next;
+    index++;
+  }
+  return out;
+}
+
+function rr4PeriodForDate(slot, dateValue) {
+  var dateKey = rentalDateKey(dateValue);
+  var defs = rr4PeriodDefs(slot, dateValue);
+  for (var i = 0; i < defs.length; i++) {
+    if (dateKey >= rentalDateKey(defs[i].from) && dateKey <= rentalDateKey(defs[i].to)) return defs[i];
+  }
+  return null;
+}
+
+function rr4VirtualId(slotId, dateValue, startTime) {
+  return 'VS~' + str(slotId) + '~' + ymdFromDMY(formatDate(dateValue)) + '~' + str(startTime).replace(':', '');
+}
+
+function rr4BaseSessions(slot, period) {
+  var rules = rr4ParseRule(slot.QuyTacTuan), start = rr4Date(period.from), end = rr4Date(period.to), out = [];
+  if (!start || !end) return out;
+  for (var date = new Date(start.getTime()); date <= end; date.setDate(date.getDate() + 1)) {
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i];
+      if (date.getDay() !== rule.weekday) continue;
+      var dmy = rr4Dmy(date), id = rr4VirtualId(slot.MaSuatThue, dmy, rule.startTime);
+      out.push({
+        MaCaThue: id,
+        MaLichThue: '',
+        MaSuatThue: slot.MaSuatThue,
+        MaKyThueThang: period.id,
+        LoaiBuoi: 'scheduled',
+        MaBuoiGoc: '',
+        MaKhachThue: slot.MaKhachThue,
+        MaLichLogic: slot.MaSuatThue,
+        TenLich: slot.TenSuat,
+        NguoiThue: slot.NguoiThue,
+        SDTNguoiThue: slot.SDTNguoiThue,
+        Phong: slot.Phong || 'Phòng học',
+        Ngay: dmy,
+        GioBatDau: rule.startTime,
+        GioKetThuc: rule.endTime,
+        DieuHoa: false,
+        DonGia: num(slot.DonGiaBuoi),
+        TrangThai: 'confirmed',
+        GhiChu: '',
+        CreatedAt: '',
+        UpdatedAt: ''
+      });
+    }
+  }
+  return out;
+}
+
+function rr4Clone(source) {
+  var out = {};
+  Object.keys(source || {}).forEach(function(key) { out[key] = source[key]; });
+  return out;
+}
+
+function rr4Sessions(slot, period, adjustments) {
+  var approved = adjustments.filter(function(row) {
+    return str(row.MaSuatThue) === str(slot.MaSuatThue) && str(row.TrangThai) === 'approved';
+  });
+  var byOriginal = {};
+  approved.forEach(function(row) {
+    var originalId = str(row.MaBuoiGoc);
+    if (!originalId) return;
+    if (!byOriginal[originalId]) byOriginal[originalId] = [];
+    byOriginal[originalId].push(row);
+  });
+
+  var sessions = rr4BaseSessions(slot, period).map(function(base) {
+    var changes = byOriginal[str(base.MaCaThue)] || [];
+    var absence = null, reschedule = null;
+    changes.forEach(function(change) {
+      if (str(change.LoaiDieuChinh) === 'absent') absence = change;
+      if (str(change.LoaiDieuChinh) === 'reschedule') reschedule = change;
+    });
+    var item = rr4Clone(base);
+    if (reschedule) {
+      item.LoaiBuoi = 'rescheduled';
+      item.MaBuoiGoc = base.MaCaThue;
+      item.Ngay = formatDate(reschedule.NgayMoi);
+      item.GioBatDau = str(reschedule.GioBatDauMoi);
+      item.GioKetThuc = str(reschedule.GioKetThucMoi);
+      item.GhiChu = 'Dời từ ' + formatDate(base.Ngay) + (reschedule.LyDo ? ' · ' + str(reschedule.LyDo) : '');
+    } else if (absence) {
+      item.TrangThai = 'absent';
+      item.GhiChu = str(absence.LyDo);
+    }
+    return item;
+  });
+
+  approved.forEach(function(change) {
+    if (str(change.LoaiDieuChinh) !== 'makeup' || str(change.MaKyThueThang) !== str(period.id)) return;
+    sessions.push({
+      MaCaThue: 'MK~' + str(change.MaDieuChinh),
+      MaLichThue: '',
+      MaSuatThue: slot.MaSuatThue,
+      MaKyThueThang: period.id,
+      LoaiBuoi: 'makeup',
+      MaBuoiGoc: change.MaBuoiGoc,
+      MaKhachThue: slot.MaKhachThue,
+      MaLichLogic: slot.MaSuatThue,
+      TenLich: slot.TenSuat,
+      NguoiThue: slot.NguoiThue,
+      SDTNguoiThue: slot.SDTNguoiThue,
+      Phong: slot.Phong || 'Phòng học',
+      Ngay: formatDate(change.NgayMoi),
+      GioBatDau: str(change.GioBatDauMoi),
+      GioKetThuc: str(change.GioKetThucMoi),
+      DieuHoa: false,
+      DonGia: num(slot.DonGiaBuoi),
+      TrangThai: 'confirmed',
+      GhiChu: str(change.LyDo) || 'Buổi bù',
+      CreatedAt: change.CreatedAt,
+      UpdatedAt: change.UpdatedAt
+    });
+  });
+  sessions.sort(function(a, b) { return rr4DateTime(a.Ngay, a.GioBatDau) - rr4DateTime(b.Ngay, b.GioBatDau); });
+  return sessions;
+}
+
+function rr4SessionOccurred(session, now) {
+  if (str(session.TrangThai) !== 'confirmed' && str(session.TrangThai) !== 'completed') return false;
+  return str(session.TrangThai) === 'completed' || rr4DateTime(session.Ngay, session.GioKetThuc) < now.getTime();
+}
+
+function rr4PeriodRow(slot, period, adjustments, payments, now, existing) {
+  var sessions = rr4Sessions(slot, period, adjustments);
+  var planned = sessions.filter(function(row) { return str(row.LoaiBuoi) !== 'makeup'; }).length;
+  var occurred = sessions.filter(function(row) { return rr4SessionOccurred(row, now); }).length;
+  var absent = sessions.filter(function(row) { return str(row.TrangThai) === 'absent'; }).length;
+  var makeup = sessions.filter(function(row) { return str(row.LoaiBuoi) === 'makeup' && rr4SessionOccurred(row, now); }).length;
+  var moneyAdjustment = adjustments.filter(function(row) {
+    return str(row.MaKyThueThang) === str(period.id) && str(row.LoaiDieuChinh) === 'amount_adjustment' && str(row.TrangThai) === 'approved';
+  }).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+  var paid = payments.filter(function(row) { return str(row.MaKyThueThang) === str(period.id); }).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+  var estimate = Math.max(occurred * num(slot.DonGiaBuoi) + moneyAdjustment, 0);
+  var today = todayStr(), ended = rentalDateKey(period.to) < rentalDateKey(today);
+  var due = ended ? estimate : 0, balance = Math.max(due - paid, 0), status = 'running';
+  if (!ended && rr4DaysBetween(today, period.to) <= 3) status = 'closing_soon';
+  if (ended) status = balance <= 0 ? 'paid' : (rr4DaysBetween(period.to, today) > 7 ? 'overdue' : 'due');
+  return {
+    MaKyThueThang: period.id,
+    MaSuatThue: slot.MaSuatThue,
+    TenSuat: slot.TenSuat,
+    TuNgay: period.from,
+    DenNgay: period.to,
+    SoBuoiKeHoach: planned,
+    SoBuoiDaDienRa: occurred,
+    SoBuoiNghi: absent,
+    SoBuoiBu: makeup,
+    DonGiaBuoi: num(slot.DonGiaBuoi),
+    TamTinh: estimate,
+    PhaiThu: due,
+    DaThu: paid,
+    ConNo: balance,
+    TrangThai: status,
+    NgayDenHan: ended ? period.to : '',
+    ClosedAt: ended ? (existing && existing.ClosedAt ? existing.ClosedAt : nowStr()) : '',
+    GhiChu: existing && existing.GhiChu ? existing.GhiChu : 'Kỳ tự động theo ngày bắt đầu suất thuê',
+    CreatedAt: existing && existing.CreatedAt ? existing.CreatedAt : nowStr(),
+    UpdatedAt: nowStr()
+  };
+}
+
+function rr4RowsEqual(a, b, headers) {
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    for (var j = 0; j < headers.length; j++) {
+      if (str(a[i][headers[j]]) !== str(b[i][headers[j]])) return false;
+    }
+  }
+  return true;
+}
+
+function rr4ReplaceRows(sheetName, rows) {
+  var sheet = getSheet(sheetName), headers = getHeaders(sheetName), last = sheet.getLastRow();
+  if (last >= DATA_START) sheet.getRange(DATA_START, 1, last - DATA_START + 1, headers.length).clearContent();
+  if (!rows.length) return;
+  var values = rows.map(function(row) { return headers.map(function(header) { return row[header] == null ? '' : row[header]; }); });
+  sheet.getRange(DATA_START, 1, values.length, headers.length).setValues(values);
+}
+
+function rr4SyncPeriods(now) {
+  now = now || new Date();
+  var slots = getRows(SHEETS.SUATTHUE), existing = getRows(SHEETS.KYTHUETHANG);
+  var adjustments = getRows(SHEETS.DIEUCHINHTHUE), payments = getRows(SHEETS.THUTHUE), existingById = {};
+  existing.forEach(function(row) { existingById[str(row.MaKyThueThang)] = row; });
+  var output = [];
+  slots.forEach(function(slot) {
+    rr4PeriodDefs(slot, todayStr()).forEach(function(period) {
+      output.push(rr4PeriodRow(slot, period, adjustments, payments, now, existingById[period.id]));
+    });
+  });
+  output.sort(function(a, b) {
+    var byDate = rentalDateKey(a.TuNgay).localeCompare(rentalDateKey(b.TuNgay));
+    return byDate || str(a.MaSuatThue).localeCompare(str(b.MaSuatThue));
+  });
+  var headers = HEADERS[SHEETS.KYTHUETHANG];
+  var comparable = output.map(function(row) { var copy = rr4Clone(row); copy.UpdatedAt = existingById[str(row.MaKyThueThang)] ? existingById[str(row.MaKyThueThang)].UpdatedAt : ''; return copy; });
+  if (!rr4RowsEqual(existing, comparable, headers)) rr4ReplaceRows(SHEETS.KYTHUETHANG, output);
+  return output;
+}
+
+function getRoomRentalV4() {
+  try {
+    var startedAt = Date.now();
+    setupSheetsIfMissingOnly();
+    var periods = rr4SyncPeriods(new Date());
+    return {
+      ok: true,
+      contractVersion: RENTAL_V4_CONTRACT,
+      bookings: [],
+      payments: getRows(SHEETS.THUTHUE),
+      cycles: [],
+      slots: getRows(SHEETS.SUATTHUE),
+      monthlyPeriods: periods,
+      adjustments: [],
+      customers: [],
+      series: [],
+      pricePlans: [],
+      performance: { summaryOnly: true, generatedSessions: true, storedSessions: 0, durationMs: Date.now() - startedAt }
+    };
+  } catch (err) { return { ok: false, error: 'getRoomRentalV4: ' + String(err) }; }
+}
+
+function getRoomRentalSlotSessionsV4(d) {
+  try {
+    var slotId = str(d && (d.slotId || d.MaSuatThue)), periodId = str(d && (d.periodId || d.MaKyThueThang));
+    var slot = findObjectByValue(SHEETS.SUATTHUE, 'MaSuatThue', slotId);
+    if (!slot) return { ok: false, error: 'Không tìm thấy suất thuê.' };
+    var periods = rr4SyncPeriods(new Date()).filter(function(row) { return str(row.MaSuatThue) === slotId; });
+    var periodRow = null;
+    for (var i = 0; i < periods.length; i++) if ((!periodId && rentalDateKey(todayStr()) >= rentalDateKey(periods[i].TuNgay) && rentalDateKey(todayStr()) <= rentalDateKey(periods[i].DenNgay)) || str(periods[i].MaKyThueThang) === periodId) periodRow = periods[i];
+    if (!periodRow) return { ok: true, contractVersion: RENTAL_V4_CONTRACT, slotId: slotId, periodId: periodId, bookings: [], count: 0 };
+    var sessions = rr4Sessions(slot, { id: periodRow.MaKyThueThang, from: periodRow.TuNgay, to: periodRow.DenNgay }, getRows(SHEETS.DIEUCHINHTHUE));
+    return { ok: true, contractVersion: RENTAL_V4_CONTRACT, slotId: slotId, periodId: periodRow.MaKyThueThang, bookings: sessions, count: sessions.length };
+  } catch (err) { return { ok: false, error: 'getRoomRentalSlotSessionsV4: ' + String(err) }; }
+}
+
+function rr4Context(sessionId) {
+  var parts = str(sessionId).split('~');
+  if (parts.length !== 4 || parts[0] !== 'VS') throw new Error('Buổi thuê không hợp lệ hoặc là buổi bù.');
+  var slot = findObjectByValue(SHEETS.SUATTHUE, 'MaSuatThue', parts[1]);
+  if (!slot) throw new Error('Không tìm thấy suất thuê.');
+  var ymd = parts[2], date = ymd.slice(6, 8) + '/' + ymd.slice(4, 6) + '/' + ymd.slice(0, 4), start = parts[3].slice(0, 2) + ':' + parts[3].slice(2, 4);
+  var rules = rr4ParseRule(slot.QuyTacTuan), dateObj = rr4Date(date), rule = null;
+  for (var i = 0; i < rules.length; i++) if (dateObj && rules[i].weekday === dateObj.getDay() && rules[i].startTime === start) rule = rules[i];
+  if (!rule) throw new Error('Không khớp quy tắc lịch của suất thuê.');
+  var period = rr4PeriodForDate(slot, date);
+  if (!period) throw new Error('Ngày thuê không thuộc kỳ hợp lệ.');
+  return { id: sessionId, slot: slot, period: period, date: date, startTime: rule.startTime, endTime: rule.endTime };
+}
+
+function rr4AssertMutable(period) {
+  if (rentalDateKey(period.to) < rentalDateKey(todayStr())) throw new Error('Kỳ thuê đã chốt, không thể sửa buổi.');
+}
+
+function rr4AdjustmentId() {
+  return 'DC-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid().replace(/-/g, '').substring(0, 5).toUpperCase();
+}
+
+function rr4AppendAdjustment(context, type, values) {
+  values = values || {};
+  var item = {
+    MaDieuChinh: rr4AdjustmentId(),
+    MaSuatThue: context.slot.MaSuatThue,
+    MaKyThueThang: values.periodId || context.period.id,
+    MaBuoiGoc: context.id,
+    NgayGoc: context.date,
+    GioBatDauGoc: context.startTime,
+    GioKetThucGoc: context.endTime,
+    LoaiDieuChinh: type,
+    NgayMoi: values.date || '',
+    GioBatDauMoi: values.startTime || '',
+    GioKetThucMoi: values.endTime || '',
+    SoTien: num(values.amount),
+    LyDo: str(values.reason),
+    TrangThai: 'approved',
+    CreatedAt: nowStr(),
+    UpdatedAt: nowStr()
+  };
+  appendObject(SHEETS.DIEUCHINHTHUE, item);
+  return item;
+}
+
+function rr4ApprovedChanges(originalId) {
+  return getRows(SHEETS.DIEUCHINHTHUE).filter(function(row) { return str(row.MaBuoiGoc) === str(originalId) && str(row.TrangThai) === 'approved'; });
+}
+
+function rr4Overlap(startA, endA, startB, endB) { return str(startA) < str(endB) && str(startB) < str(endA); }
+
+function rr4HasConflict(slotId, dateValue, startTime, endTime, ignoreId) {
+  var adjustments = getRows(SHEETS.DIEUCHINHTHUE), slots = getRows(SHEETS.SUATTHUE);
+  for (var i = 0; i < slots.length; i++) {
+    var slot = slots[i];
+    if (str(slot.TrangThai) === 'ended') continue;
+    var period = rr4PeriodForDate(slot, dateValue);
+    if (!period) continue;
+    var sessions = rr4Sessions(slot, period, adjustments);
+    for (var j = 0; j < sessions.length; j++) {
+      var session = sessions[j];
+      if (str(session.MaCaThue) === str(ignoreId) || str(session.TrangThai) === 'absent') continue;
+      if (formatDate(session.Ngay) === formatDate(dateValue) && rr4Overlap(startTime, endTime, session.GioBatDau, session.GioKetThuc)) return session;
+    }
+  }
+  return null;
+}
+
+function markRentalSessionAbsentV4(d) {
+  try {
+    var context = rr4Context(d && (d.id || d.MaCaThue));
+    rr4AssertMutable(context.period);
+    if (rr4ApprovedChanges(context.id).some(function(row) { return ['absent', 'reschedule'].indexOf(str(row.LoaiDieuChinh)) >= 0; })) return { ok: false, error: 'Buổi này đã có điều chỉnh.' };
+    var item = rr4AppendAdjustment(context, 'absent', { reason: d.reason || d.LyDo });
+    rr4SyncPeriods(new Date());
+    return { ok: true, id: item.MaDieuChinh };
+  } catch (err) { return { ok: false, error: 'markRentalSessionAbsentV4: ' + String(err) }; }
+}
+
+function rescheduleRentalSessionV4(d) {
+  try {
+    var context = rr4Context(d && (d.id || d.MaCaThue)), date = formatDate(d.date || d.NgayMoi), start = str(d.startTime || d.GioBatDauMoi), end = str(d.endTime || d.GioKetThucMoi);
+    rr4AssertMutable(context.period);
+    if (!rr4Date(date) || !start || !end || start >= end) return { ok: false, error: 'Ngày hoặc khung giờ mới không hợp lệ.' };
+    if (rentalDateKey(date) < rentalDateKey(context.period.from) || rentalDateKey(date) > rentalDateKey(context.period.to)) return { ok: false, error: 'Chỉ được dời buổi trong cùng kỳ thuê.' };
+    if (rr4ApprovedChanges(context.id).some(function(row) { return ['absent', 'reschedule'].indexOf(str(row.LoaiDieuChinh)) >= 0; })) return { ok: false, error: 'Buổi này đã có điều chỉnh.' };
+    var conflict = rr4HasConflict(context.slot.MaSuatThue, date, start, end, context.id);
+    if (conflict) return { ok: false, error: 'Trùng phòng với ' + str(conflict.TenLich) + ' lúc ' + str(conflict.GioBatDau) + '-' + str(conflict.GioKetThuc) + '.' };
+    var item = rr4AppendAdjustment(context, 'reschedule', { date: date, startTime: start, endTime: end, reason: d.reason || d.LyDo });
+    rr4SyncPeriods(new Date());
+    return { ok: true, id: item.MaDieuChinh };
+  } catch (err) { return { ok: false, error: 'rescheduleRentalSessionV4: ' + String(err) }; }
+}
+
+function createRentalMakeupV4(d) {
+  try {
+    var context = rr4Context(d && (d.originalId || d.MaBuoiGoc)), date = formatDate(d.date || d.NgayMoi), start = str(d.startTime || d.GioBatDauMoi), end = str(d.endTime || d.GioKetThucMoi);
+    if (!rr4ApprovedChanges(context.id).some(function(row) { return str(row.LoaiDieuChinh) === 'absent'; })) return { ok: false, error: 'Chỉ tạo bù cho buổi đã ghi nghỉ.' };
+    var targetPeriod = rr4PeriodForDate(context.slot, date);
+    if (!targetPeriod) return { ok: false, error: 'Ngày bù ngoài thời gian thuê.' };
+    if (!rr4Date(date) || !start || !end || start >= end) return { ok: false, error: 'Ngày hoặc khung giờ bù không hợp lệ.' };
+    var conflict = rr4HasConflict(context.slot.MaSuatThue, date, start, end, '');
+    if (conflict) return { ok: false, error: 'Trùng phòng với ' + str(conflict.TenLich) + ' lúc ' + str(conflict.GioBatDau) + '-' + str(conflict.GioKetThuc) + '.' };
+    var item = rr4AppendAdjustment(context, 'makeup', { periodId: targetPeriod.id, date: date, startTime: start, endTime: end, reason: d.reason || d.LyDo || 'Bù buổi nghỉ' });
+    rr4SyncPeriods(new Date());
+    return { ok: true, id: item.MaDieuChinh };
+  } catch (err) { return { ok: false, error: 'createRentalMakeupV4: ' + String(err) }; }
+}
+
+function saveRentalMonthlyPaymentV4(d) {
+  try {
+    var periods = rr4SyncPeriods(new Date()), periodId = str(d && (d.periodId || d.MaKyThueThang)), period = null;
+    for (var i = 0; i < periods.length; i++) if (str(periods[i].MaKyThueThang) === periodId) period = periods[i];
+    if (!period) return { ok: false, error: 'Không tìm thấy kỳ thuê.' };
+    var amount = Math.abs(num(d.amount || d.SoTien)), type = str(d.transactionType || d.LoaiGiaoDich) === 'refund' ? 'refund' : 'collection';
+    if (amount <= 0) return { ok: false, error: 'Số tiền phải lớn hơn 0.' };
+    if (type === 'collection' && amount > num(period.ConNo)) return { ok: false, error: 'Số tiền vượt công nợ kỳ (' + num(period.ConNo) + 'đ).' };
+    if (type === 'refund' && amount > num(period.DaThu)) return { ok: false, error: 'Số hoàn vượt số đã thu.' };
+    var rawMethod = removeVietnamese(str(d.method || d.HinhThuc)).toLowerCase();
+    var item = {
+      MaThuThue: makeRentalPaymentId(),
+      MaKyThueThang: periodId,
+      MaSuatThue: period.MaSuatThue,
+      NgayThu: formatDate(d.date || d.NgayThu) || todayStr(),
+      SoTien: type === 'refund' ? -amount : amount,
+      LoaiGiaoDich: type,
+      HinhThuc: rawMethod.indexOf('chuyen') >= 0 || rawMethod === 'bank' ? 'Chuyển khoản' : 'Tiền mặt',
+      GhiChu: str(d.note || d.GhiChu),
+      CreatedAt: nowStr(),
+      UpdatedAt: nowStr()
+    };
+    appendObject(SHEETS.THUTHUE, item);
+    rr4SyncPeriods(new Date());
+    return { ok: true, id: item.MaThuThue };
+  } catch (err) { return { ok: false, error: 'saveRentalMonthlyPaymentV4: ' + String(err) }; }
+}
+
+function rr4RuleConflict(candidate, existing) {
+  if (rentalDateKey(candidate.NgayKetThuc) < rentalDateKey(existing.NgayBatDau) || rentalDateKey(existing.NgayKetThuc) < rentalDateKey(candidate.NgayBatDau)) return null;
+  var a = rr4ParseRule(candidate.QuyTacTuan), b = rr4ParseRule(existing.QuyTacTuan);
+  for (var i = 0; i < a.length; i++) for (var j = 0; j < b.length; j++) if (a[i].weekday === b[j].weekday && rr4Overlap(a[i].startTime, a[i].endTime, b[j].startTime, b[j].endTime)) return { candidate: a[i], existing: b[j] };
+  return null;
+}
+
+function saveRentalSlotV4(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    var schedules = d && d.scheduleSlots instanceof Array ? d.scheduleSlots : [];
+    var name = str(d && d.name), renter = str(d && d.renterName), phone = str(d && d.renterPhone).replace(/\D/g, '');
+    var startDate = formatDate(d && d.startDate), endDate = formatDate(d && d.endDate), unitPrice = num(d && d.unitPrice);
+    if (!name || !renter || phone.length < 9 || !rr4Date(startDate) || !rr4Date(endDate) || rentalDateKey(startDate) > rentalDateKey(endDate) || unitPrice <= 0 || !schedules.length) return { ok: false, error: 'Thông tin suất thuê chưa hợp lệ.' };
+    var parts = [];
+    schedules.forEach(function(schedule) {
+      var weekday = Number(schedule.weekday), start = str(schedule.startTime), end = str(schedule.endTime);
+      if (weekday < 1 || weekday > 6 || !start || !end || start >= end) throw new Error('Lịch tuần chưa hợp lệ.');
+      parts.push('T' + (weekday + 1) + ' ' + start + '-' + end);
+    });
+    var slotId = 'ST-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid().replace(/-/g, '').substring(0, 4).toUpperCase();
+    var slot = { MaSuatThue: slotId, TenSuat: name, MaKhachThue: '', NguoiThue: renter, SDTNguoiThue: phone, Phong: str(d.roomName || 'Phòng học'), NgayBatDau: startDate, NgayKetThuc: endDate, QuyTacTuan: parts.join('; '), SoBuoiTuan: schedules.length, DonGiaBuoi: unitPrice, TrangThai: 'active', GhiChu: str(d.note), CreatedAt: nowStr(), UpdatedAt: nowStr() };
+    var existing = getRows(SHEETS.SUATTHUE);
+    for (var i = 0; i < existing.length; i++) {
+      var conflict = rr4RuleConflict(slot, existing[i]);
+      if (str(existing[i].TrangThai) !== 'ended' && conflict) return { ok: false, error: 'Trùng lịch phòng với ' + str(existing[i].TenSuat) + ' (' + conflict.existing.startTime + '-' + conflict.existing.endTime + ').' };
+    }
+    appendObject(SHEETS.SUATTHUE, slot);
+    rr4SyncPeriods(new Date());
+    return { ok: true, id: slotId };
+  } catch (err) { return { ok: false, error: 'saveRentalSlotV4: ' + String(err) }; }
+}
+
+function recalculateRentalPeriodsV4() {
+  try {
+    var startedAt = Date.now(), rows = rr4SyncPeriods(new Date());
+    return { ok: true, periods: rows.length, storedSessions: 0, durationMs: Date.now() - startedAt };
+  } catch (err) { return { ok: false, error: 'recalculateRentalPeriodsV4: ' + String(err) }; }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Thuê phòng V5 - tính theo tháng dương lịch, không sinh/lưu danh sách ca
+// ─────────────────────────────────────────────────────────────────────────────
+
+var RENTAL_V5_CONTRACT = '5.0-calendar-month';
+
+function rr5MonthKey(value) {
+  var raw = str(value);
+  if (/^\d{4}-\d{2}$/.test(raw)) {
+    var month = Number(raw.substring(5, 7));
+    if (month >= 1 && month <= 12) return raw;
+  }
+  return Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+}
+
+function rr5MonthBounds(monthKey) {
+  var year = Number(monthKey.substring(0, 4)), month = Number(monthKey.substring(5, 7));
+  return {
+    start: new Date(year, month - 1, 1),
+    end: new Date(year, month, 0)
+  };
+}
+
+function rr5PeriodId(slotId, monthKey) {
+  return 'KTT-' + str(slotId) + '-' + monthKey.replace('-', '');
+}
+
+function rr5ComputePeriod(slot, monthKey, existing, payments, now) {
+  var id = rr5PeriodId(slot.MaSuatThue, monthKey);
+  var paidFromRows = payments.filter(function(row) { return str(row.MaKyThueThang) === id; }).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+  var frozen = existing && (num(existing.DaThu) > 0 || paidFromRows > 0);
+  if (frozen) {
+    var frozenDue = num(existing.PhaiThu), frozenPaid = Math.max(num(existing.DaThu), paidFromRows), frozenBalance = Math.max(frozenDue - frozenPaid, 0);
+    return {
+      MaKyThueThang: id,
+      MaSuatThue: slot.MaSuatThue,
+      TenSuat: str(existing.TenSuat || slot.TenSuat),
+      Thang: str(existing.Thang || monthKey),
+      TuNgay: formatDate(existing.TuNgay),
+      DenNgay: formatDate(existing.DenNgay),
+      SoBuoiKeHoach: num(existing.SoBuoiKeHoach),
+      SoBuoiDaDienRa: num(existing.SoBuoiDaDienRa),
+      SoBuoiNghi: num(existing.SoBuoiNghi),
+      SoBuoiBu: num(existing.SoBuoiBu),
+      DonGiaBuoi: num(existing.DonGiaBuoi),
+      TamTinh: num(existing.TamTinh || frozenDue),
+      PhaiThu: frozenDue,
+      DaThu: frozenPaid,
+      ConNo: frozenBalance,
+      TrangThai: frozenBalance <= 0 ? 'paid' : str(existing.TrangThai || 'unpaid'),
+      NgayDenHan: formatDate(existing.NgayDenHan),
+      ClosedAt: str(existing.ClosedAt),
+      GhiChu: str(existing.GhiChu),
+      CreatedAt: str(existing.CreatedAt),
+      UpdatedAt: str(existing.UpdatedAt || nowStr())
+    };
+  }
+
+  var bounds = rr5MonthBounds(monthKey), contractStart = rr4Date(slot.NgayBatDau), contractEnd = rr4Date(slot.NgayKetThuc);
+  if (!contractStart || !contractEnd || str(slot.TrangThai) === 'paused') return null;
+  var from = contractStart > bounds.start ? contractStart : bounds.start;
+  var to = contractEnd < bounds.end ? contractEnd : bounds.end;
+  if (from > to) return null;
+
+  var rules = rr4ParseRule(slot.QuyTacTuan), count = 0, lastDate = '';
+  for (var date = new Date(from.getTime()); date <= to; date.setDate(date.getDate() + 1)) {
+    for (var i = 0; i < rules.length; i++) {
+      if (date.getDay() !== rules[i].weekday) continue;
+      count++;
+      lastDate = rr4Dmy(date);
+    }
+  }
+  if (!count) return null;
+
+  var paid = paidFromRows;
+  var planned = count;
+  var unitPrice = num(slot.DonGiaBuoi);
+  var due = planned * unitPrice;
+  var dueDate = lastDate;
+  var balance = Math.max(due - paid, 0), status = 'unpaid';
+  if (due > 0 && balance <= 0) status = 'paid';
+  else if (dueDate && rentalDateKey(todayStr()) > rentalDateKey(dueDate)) status = 'overdue';
+
+  return {
+    MaKyThueThang: id,
+    MaSuatThue: slot.MaSuatThue,
+    TenSuat: slot.TenSuat,
+    Thang: monthKey,
+    TuNgay: rr4Dmy(from),
+    DenNgay: rr4Dmy(to),
+    SoBuoiKeHoach: planned,
+    SoBuoiDaDienRa: 0,
+    SoBuoiNghi: 0,
+    SoBuoiBu: 0,
+    DonGiaBuoi: unitPrice,
+    TamTinh: due,
+    PhaiThu: due,
+    DaThu: paid,
+    ConNo: balance,
+    TrangThai: status,
+    NgayDenHan: dueDate,
+    ClosedAt: status === 'paid' ? (existing && existing.ClosedAt ? existing.ClosedAt : nowStr()) : '',
+    GhiChu: 'Kỳ tháng ' + monthKey.substring(5, 7) + '/' + monthKey.substring(0, 4),
+    CreatedAt: existing && existing.CreatedAt ? existing.CreatedAt : nowStr(),
+    UpdatedAt: nowStr()
+  };
+}
+
+function rr5BuildSnapshot(monthKey) {
+  var slots = getRows(SHEETS.SUATTHUE), existing = getRows(SHEETS.KYTHUETHANG), payments = getRows(SHEETS.THUTHUE), existingById = {};
+  existing.forEach(function(row) { existingById[str(row.MaKyThueThang)] = row; });
+  var periods = [], activeSlots = [];
+  slots.forEach(function(slot) {
+    var id = rr5PeriodId(slot.MaSuatThue, monthKey);
+    var period = rr5ComputePeriod(slot, monthKey, existingById[id], payments, new Date());
+    if (!period) return;
+    periods.push(period);
+    activeSlots.push(slot);
+  });
+  periods.sort(function(a, b) { return str(a.TenSuat).localeCompare(str(b.TenSuat)); });
+  var ids = {};
+  periods.forEach(function(period) { ids[str(period.MaKyThueThang)] = true; });
+  return {
+    month: monthKey,
+    slots: activeSlots,
+    monthlyPeriods: periods,
+    payments: payments.filter(function(row) { return ids[str(row.MaKyThueThang)]; }),
+    pricePlans: rr5ActivePricePlans()
+  };
+}
+
+function rr5CacheKey(monthKey) {
+  return 'ROOM_RENTAL_V5_' + monthKey.replace('-', '');
+}
+
+function rr5InvalidateMonth(monthKey) {
+  try { CacheService.getScriptCache().remove(rr5CacheKey(monthKey)); } catch (err) {}
+}
+
+function rr5CachedSnapshot(monthKey) {
+  var cache = CacheService.getScriptCache(), key = rr5CacheKey(monthKey), raw = cache.get(key);
+  if (raw) {
+    try { return JSON.parse(raw); } catch (err) {}
+  }
+  var snapshot = rr5BuildSnapshot(monthKey);
+  try { cache.put(key, JSON.stringify(snapshot), 120); } catch (err) {}
+  return snapshot;
+}
+
+function getRoomRentalV5(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    seedRentalPricePlans();
+    var startedAt = Date.now(), monthKey = rr5MonthKey(d && d.month), snapshot = rr5CachedSnapshot(monthKey);
+    return {
+      ok: true,
+      contractVersion: RENTAL_V5_CONTRACT,
+      month: monthKey,
+      slots: snapshot.slots,
+      monthlyPeriods: snapshot.monthlyPeriods,
+      payments: snapshot.payments,
+      pricePlans: snapshot.pricePlans || rr5ActivePricePlans(),
+      performance: { summaryOnly: true, generatedSessions: false, storedSessions: 0, durationMs: Date.now() - startedAt }
+    };
+  } catch (err) { return { ok: false, error: 'getRoomRentalV5: ' + String(err) }; }
+}
+
+function rr5UpsertPeriod(period) {
+  var row = findRowByValue(SHEETS.KYTHUETHANG, 'MaKyThueThang', period.MaKyThueThang);
+  if (row > 0) updateRowObject(SHEETS.KYTHUETHANG, row, period);
+  else appendObject(SHEETS.KYTHUETHANG, period);
+}
+
+function saveRentalMonthlyPaymentV5(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    seedRentalPricePlans();
+    var monthKey = rr5MonthKey(d && d.month), periodId = str(d && (d.periodId || d.MaKyThueThang));
+    rr5InvalidateMonth(monthKey);
+    var snapshot = rr5BuildSnapshot(monthKey), period = null;
+    for (var i = 0; i < snapshot.monthlyPeriods.length; i++) if (str(snapshot.monthlyPeriods[i].MaKyThueThang) === periodId) period = snapshot.monthlyPeriods[i];
+    if (!period) return { ok: false, error: 'Không tìm thấy kỳ thuê trong tháng đã chọn.' };
+    if (num(period.PhaiThu) <= 0) return { ok: false, error: 'Kỳ thuê không có số tiền phải thu.' };
+    if (num(period.ConNo) <= 0) return { ok: false, error: 'Kỳ thuê đã được thu đủ.' };
+
+    var rawMethod = removeVietnamese(str(d.method || d.HinhThuc)).toLowerCase();
+    var payment = {
+      MaThuThue: makeRentalPaymentId(),
+      MaKyThueThang: period.MaKyThueThang,
+      MaSuatThue: period.MaSuatThue,
+      NgayThu: formatDate(d.date || d.NgayThu) || todayStr(),
+      SoTien: num(period.ConNo),
+      LoaiGiaoDich: 'collection',
+      HinhThuc: rawMethod.indexOf('chuyen') >= 0 || rawMethod === 'bank' ? 'Chuyển khoản' : 'Tiền mặt',
+      GhiChu: str(d.note || d.GhiChu) || 'Thu đủ tiền thuê tháng ' + monthKey.substring(5, 7) + '/' + monthKey.substring(0, 4),
+      CreatedAt: nowStr(),
+      UpdatedAt: nowStr()
+    };
+    appendObject(SHEETS.THUTHUE, payment);
+    period.DaThu = num(period.PhaiThu);
+    period.ConNo = 0;
+    period.TrangThai = 'paid';
+    period.ClosedAt = nowStr();
+    period.UpdatedAt = nowStr();
+    rr5UpsertPeriod(period);
+    rr5InvalidateMonth(monthKey);
+    logSystem('saveRentalMonthlyPayment', SHEETS.THUTHUE, payment.MaThuThue, 'Thu đủ ' + period.MaKyThueThang, 'ok');
+    return { ok: true, contractVersion: RENTAL_V5_CONTRACT, period: period, payment: payment };
+  } catch (err) { return { ok: false, error: 'saveRentalMonthlyPaymentV5: ' + String(err) }; }
+}
+
+function rr5InvalidateSlotMonths(startDate, endDate) {
+  var start = rr4Date(startDate), end = rr4Date(endDate);
+  if (!start || !end) return;
+  start = new Date(start.getFullYear(), start.getMonth(), 1);
+  for (var i = 0; start <= end && i < 24; i++) {
+    rr5InvalidateMonth(Utilities.formatDate(start, TZ, 'yyyy-MM'));
+    start.setMonth(start.getMonth() + 1);
+  }
+}
+
+function rr5ActivePricePlans() {
+  return getRows(SHEETS.BANGGIATHUE).filter(function(row) {
+    return str(row.TrangThai || 'active') === 'active' && num(row.DonGia) > 0;
+  }).sort(function(a, b) {
+    return num(a.ThuTu) - num(b.ThuTu) || num(a.DonGia) - num(b.DonGia);
+  });
+}
+
+function rr5ResolvePricePlan(d) {
+  var plans = rr5ActivePricePlans(), requestedId = str(d && d.pricePlanId), requestedPrice = num(d && d.unitPrice);
+  if (requestedId) {
+    for (var i = 0; i < plans.length; i++) if (str(plans[i].MaBangGia) === requestedId) return plans[i];
+    throw new Error('Bảng giá đã chọn không còn hiệu lực.');
+  }
+  for (var j = 0; j < plans.length; j++) if (num(plans[j].DonGia) === requestedPrice) return plans[j];
+  if (requestedPrice > 0) return { MaBangGia: '', TenBangGia: 'Đơn giá cũ', DonGia: requestedPrice, DieuHoa: requestedPrice >= 70000 ? 'Co' : 'Khong' };
+  throw new Error('Chưa chọn đơn giá thuê phòng.');
+}
+
+function rr5BuildSlotFromInput(d, existingSlot, slotId) {
+  var schedules = d && d.scheduleSlots instanceof Array ? d.scheduleSlots : [];
+  var name = str(d && d.name), renter = str(d && d.renterName), phone = str(d && d.renterPhone).replace(/\D/g, '');
+  var startDate = formatDate(d && d.startDate), endDate = formatDate(d && d.endDate), plan = rr5ResolvePricePlan(d);
+  if (!name || !renter || phone.length < 9 || !rr4Date(startDate) || !rr4Date(endDate) || rentalDateKey(startDate) > rentalDateKey(endDate) || (schedules.length !== 2 && schedules.length !== 3)) throw new Error('Thông tin suất thuê chưa hợp lệ.');
+
+  var parts = [], normalized = [];
+  schedules.forEach(function(schedule) {
+    var weekday = Number(schedule.weekday), start = str(schedule.startTime), end = str(schedule.endTime);
+    if (weekday < 1 || weekday > 6 || !start || !end || start >= end) throw new Error('Lịch tuần chưa hợp lệ.');
+    for (var i = 0; i < normalized.length; i++) {
+      if (normalized[i].weekday === weekday && rr4Overlap(start, end, normalized[i].startTime, normalized[i].endTime)) throw new Error('Các buổi trong cùng suất đang bị trùng giờ.');
+    }
+    normalized.push({ weekday: weekday, startTime: start, endTime: end });
+    parts.push('T' + (weekday + 1) + ' ' + start + '-' + end);
+  });
+
+  return {
+    MaSuatThue: slotId,
+    TenSuat: name,
+    MaKhachThue: str(existingSlot && existingSlot.MaKhachThue),
+    NguoiThue: renter,
+    SDTNguoiThue: phone,
+    Phong: str(d.roomName || 'Phòng học'),
+    NgayBatDau: startDate,
+    NgayKetThuc: endDate,
+    QuyTacTuan: parts.join('; '),
+    SoBuoiTuan: schedules.length,
+    DonGiaBuoi: num(plan.DonGia),
+    TrangThai: str(existingSlot && existingSlot.TrangThai) || 'active',
+    GhiChu: str(d.note),
+    CreatedAt: str(existingSlot && existingSlot.CreatedAt) || nowStr(),
+    UpdatedAt: nowStr()
+  };
+}
+
+function rr5FindSlotConflict(candidate, ignoreSlotId) {
+  var existing = getRows(SHEETS.SUATTHUE);
+  for (var i = 0; i < existing.length; i++) {
+    if (str(existing[i].MaSuatThue) === str(ignoreSlotId) || str(existing[i].TrangThai) === 'ended') continue;
+    var conflict = rr4RuleConflict(candidate, existing[i]);
+    if (conflict) return { slot: existing[i], conflict: conflict };
+  }
+  return null;
+}
+
+function saveRentalSlotV5(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    seedRentalPricePlans();
+    var slotId = 'ST-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + Utilities.getUuid().replace(/-/g, '').substring(0, 4).toUpperCase();
+    var slot = rr5BuildSlotFromInput(d, null, slotId), collision = rr5FindSlotConflict(slot, '');
+    if (collision) return { ok: false, error: 'Trùng lịch phòng với ' + str(collision.slot.TenSuat) + ' (' + collision.conflict.existing.startTime + '-' + collision.conflict.existing.endTime + ').' };
+    appendObject(SHEETS.SUATTHUE, slot);
+    rr5InvalidateSlotMonths(slot.NgayBatDau, slot.NgayKetThuc);
+    logSystem('saveRentalSlot', SHEETS.SUATTHUE, slotId, 'Tạo suất thuê theo tháng', 'ok');
+    return { ok: true, contractVersion: RENTAL_V5_CONTRACT, id: slotId, slot: slot };
+  } catch (err) { return { ok: false, error: 'saveRentalSlotV5: ' + String(err) }; }
+}
+
+function updateRentalSlotV5(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    seedRentalPricePlans();
+    var slotId = str(d && (d.id || d.slotId || d.MaSuatThue)), row = findRowByValue(SHEETS.SUATTHUE, 'MaSuatThue', slotId);
+    if (row < 0) return { ok: false, error: 'Không tìm thấy suất thuê cần sửa.' };
+    var oldSlot = getObjectAtRow(SHEETS.SUATTHUE, row), slot = rr5BuildSlotFromInput(d, oldSlot, slotId), collision = rr5FindSlotConflict(slot, slotId);
+    if (collision) return { ok: false, error: 'Trùng lịch phòng với ' + str(collision.slot.TenSuat) + ' (' + collision.conflict.existing.startTime + '-' + collision.conflict.existing.endTime + ').' };
+    updateRowObject(SHEETS.SUATTHUE, row, slot);
+    rr5InvalidateSlotMonths(oldSlot.NgayBatDau, oldSlot.NgayKetThuc);
+    rr5InvalidateSlotMonths(slot.NgayBatDau, slot.NgayKetThuc);
+    logSystem('updateRentalSlot', SHEETS.SUATTHUE, slotId, 'Cập nhật suất thuê; kỳ đã thu được giữ nguyên', 'ok');
+    return { ok: true, contractVersion: RENTAL_V5_CONTRACT, id: slotId, slot: slot };
+  } catch (err) { return { ok: false, error: 'updateRentalSlotV5: ' + String(err) }; }
+}
+
 function getScores() {
   try {
     setupSheetsIfMissingOnly();
     var readRows = createSnapshotReader();
+    var assessments = readRows(SHEETS.BAIKIEMTRA);
+    var scores = readRows(SHEETS.KETQUADIEM);
+    var enrollments = readRows(SHEETS.DANGKYLOP);
+    var students = readRows(SHEETS.HOCSINH);
     return {
       ok: true,
-      assessments: readRows(SHEETS.BAIKIEMTRA),
-      scores: readRows(SHEETS.KETQUADIEM),
-      enrollments: readRows(SHEETS.DANGKYLOP)
+      contractVersion: SCORES_CONTRACT_VERSION,
+      assessments: assessments,
+      scores: scores,
+      enrollments: enrollments,
+      rosters: buildAssessmentRosterMap(assessments, enrollments, students),
+      versions: buildAssessmentVersionMap(assessments, scores)
     };
   } catch (err) {
     return { ok: false, error: 'getScores: ' + String(err) };
@@ -971,8 +2238,21 @@ function updateHS(d) {
     else appendObject(SHEETS.HOCSINH, obj);
 
     var classId = str(d.classId || d.MaLop || d['Mã Lớp']);
-    if (classId) {
-      ensureActiveEnrollment(obj.MaHS, classId, obj.NgayBatDau || todayStr(), '');
+    var previousStatus = existing ? normalizeGeneralStatus(existing.TrangThai || existing.status) : '';
+    if (obj.TrangThai === 'inactive') {
+      closeActiveEnrollments(obj.MaHS, obj.NgayKetThuc || todayStr(), 'inactive', 'Đóng khi học sinh nghỉ học');
+    } else if (classId) {
+      var openEnrollments = getOpenEnrollments(obj.MaHS);
+      var hasOtherOpenClass = openEnrollments.some(function(registration) {
+        return registrationClassIdOf(registration) !== classId;
+      });
+      var effectiveDate = formatDate(d.transferDate || d.statusChangeDate || d.reactivationDate);
+      if (!effectiveDate) {
+        effectiveDate = previousStatus === 'inactive' || hasOtherOpenClass
+          ? todayStr()
+          : (obj.NgayBatDau || todayStr());
+      }
+      ensureActiveEnrollment(obj.MaHS, classId, effectiveDate, hasOtherOpenClass ? 'Chuyển lớp' : '');
     }
 
     logSystem('updateHS', SHEETS.HOCSINH, obj.MaHS, 'Updated student ' + obj.HoTen, 'ok');
@@ -982,10 +2262,60 @@ function updateHS(d) {
   }
 }
 
+function transferStudents(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    var students = Array.isArray(d.students) ? d.students : [];
+    var targetClassId = str(d.targetClassId || d.classId || d.MaLop);
+    var transferDate = formatDate(d.transferDate);
+    if (!students.length) return { ok: false, error: 'Danh sách chuyển lớp đang trống.' };
+    if (!targetClassId || findClassRow(targetClassId) < DATA_START) return { ok: false, error: 'Lớp đích không hợp lệ.' };
+    if (!transferDate) return { ok: false, error: 'Ngày chuyển lớp không hợp lệ.' };
+
+    students.forEach(function(student) {
+      var studentId = studentIdOf(student);
+      if (!studentId || findStudentRow(studentId) < DATA_START) throw new Error('Không tìm thấy học sinh ' + studentId + '.');
+      getOpenEnrollments(studentId).forEach(function(registration) {
+        if (registrationClassIdOf(registration) === targetClassId) return;
+        var startDate = formatDate(registration.NgayVao || registration.startDate);
+        if (startDate && parseDMY(transferDate) <= parseDMY(startDate)) {
+          throw new Error('Ngày chuyển lớp của ' + studentId + ' phải sau ngày bắt đầu lớp hiện tại.');
+        }
+      });
+    });
+
+    var ids = [];
+    students.forEach(function(student) {
+      var payload = {};
+      Object.keys(student).forEach(function(key) { payload[key] = student[key]; });
+      payload.id = studentIdOf(student);
+      payload.classId = targetClassId;
+      payload.transferDate = transferDate;
+      payload.status = 'active';
+      var result = updateHS(payload);
+      if (!result || result.ok !== true) throw new Error(result && result.error ? result.error : 'Không thể chuyển lớp.');
+      ids.push(payload.id);
+    });
+    logSystem('transferStudents', SHEETS.DANGKYLOP, ids.join(','), 'Transferred to ' + targetClassId + ' from ' + transferDate, 'ok');
+    return { ok: true, ids: ids, targetClassId: targetClassId, transferDate: transferDate };
+  } catch (err) {
+    return { ok: false, error: 'transferStudents: ' + String(err) };
+  }
+}
+
 function deleteHS(d) {
   try {
     var id = str(d.id || d.MaHS || d.maHS || d.studentId || d['Mã HS']);
     if (!id) return { ok: false, error: 'Missing student id' };
+
+    var references = {
+      payments: getRows(SHEETS.HOCPHI).filter(function(row) { return str(row.MaHS) === id; }).length,
+      attendance: getRows(SHEETS.DIEMDANH).filter(function(row) { return str(row.MaHS) === id; }).length,
+      scores: getRows(SHEETS.KETQUADIEM).filter(function(row) { return str(row.MaHS) === id; }).length
+    };
+    if (references.payments || references.attendance || references.scores) {
+      return { ok: false, error: 'Không thể xóa học sinh đã có dữ liệu nghiệp vụ. Hãy chuyển sang trạng thái Đã nghỉ.', references: references };
+    }
 
     var row = findStudentRow(id);
     if (row > 0) {
@@ -1088,6 +2418,16 @@ function deleteClass(d) {
   try {
     var id = str(d.MaLop || d['Ma Lop'] || d['Mã Lớp'] || d.id);
     if (!id) return { ok: false, error: 'Missing class id' };
+
+    var references = {
+      enrollments: getRows(SHEETS.DANGKYLOP).filter(function(row) { return registrationClassIdOf(row) === id; }).length,
+      lessons: getRows(SHEETS.BUOIHOC).filter(function(row) { return str(row.MaLop) === id; }).length,
+      payments: getRows(SHEETS.HOCPHI).filter(function(row) { return str(row.MaLop) === id; }).length,
+      assessments: getRows(SHEETS.BAIKIEMTRA).filter(function(row) { return str(row.MaLop) === id; }).length
+    };
+    if (references.enrollments || references.lessons || references.payments || references.assessments) {
+      return { ok: false, error: 'Không thể xóa lớp đã có dữ liệu liên kết. Hãy chuyển lớp sang trạng thái ngừng hoạt động.', references: references };
+    }
 
     var row = findClassRow(id);
     if (row > 0) getSheet(SHEETS.LOPHOC).deleteRow(row);
@@ -1307,6 +2647,104 @@ function validateExpense(obj) {
 // ─────────────────────────────────────────────────────────────
 // Thuê phòng actions - independent from HocPhi/ChiPhi and all center reports
 // Diem so actions - isolated from attendance and lesson logs
+function scoreRowsForAssessment(scores, assessmentId) {
+  return (scores || []).filter(function(item) { return str(item.MaBaiKT) === str(assessmentId); });
+}
+
+function scoreVersionForAssessment(assessment, scores) {
+  var stableAssessment = {
+    MaBaiKT: str(assessment.MaBaiKT),
+    TenBaiKT: str(assessment.TenBaiKT),
+    MaLop: str(assessment.MaLop),
+    MaBuoi: str(assessment.MaBuoi),
+    NgayKiemTra: formatDate(assessment.NgayKiemTra),
+    LoaiBaiKT: str(assessment.LoaiBaiKT),
+    ChuyenDe: str(assessment.ChuyenDe),
+    DiemToiDa: num(assessment.DiemToiDa),
+    TrongSo: num(assessment.TrongSo),
+    MaGV: str(assessment.MaGV),
+    TrangThai: str(assessment.TrangThai),
+    GhiChu: str(assessment.GhiChu),
+    UpdatedAt: str(assessment.UpdatedAt)
+  };
+  var stableScores = scoreRowsForAssessment(scores, assessment.MaBaiKT).map(function(item) {
+    return {
+      MaKetQua: str(item.MaKetQua),
+      MaHS: str(item.MaHS),
+      Diem: item.Diem === '' || item.Diem == null ? '' : num(item.Diem),
+      TrangThai: str(item.TrangThai),
+      NhanXet: str(item.NhanXet),
+      UpdatedAt: str(item.UpdatedAt)
+    };
+  }).sort(function(a, b) { return a.MaHS.localeCompare(b.MaHS); });
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify({ assessment: stableAssessment, scores: stableScores }));
+  return Utilities.base64EncodeWebSafe(digest).replace(/=+$/g, '');
+}
+
+function buildAssessmentVersionMap(assessments, scores) {
+  var versions = {};
+  (assessments || []).forEach(function(assessment) {
+    var id = str(assessment.MaBaiKT);
+    if (id) versions[id] = scoreVersionForAssessment(assessment, scores || []);
+  });
+  return versions;
+}
+
+function scoreConflictOf(assessment, scores, d) {
+  var expectedUpdatedAt = str(d.expectedUpdatedAt || d.ExpectedUpdatedAt);
+  if (expectedUpdatedAt && expectedUpdatedAt !== str(assessment.UpdatedAt)) {
+    return { ok: false, code: 'SCORE_CONFLICT', error: 'Bài kiểm tra đã được cập nhật ở phiên khác. Dữ liệu mới đã được tải lại.' };
+  }
+  var expectedVersion = str(d.expectedVersion || d.ExpectedVersion);
+  if (expectedVersion && expectedVersion !== scoreVersionForAssessment(assessment, scores || [])) {
+    return { ok: false, code: 'SCORE_CONFLICT', error: 'Điểm của bài kiểm tra đã thay đổi ở phiên khác. Dữ liệu mới đã được tải lại.' };
+  }
+  return null;
+}
+
+function sameStringSet(left, right) {
+  var a = (left || []).map(str).filter(Boolean).sort();
+  var b = (right || []).map(str).filter(Boolean).sort();
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function scoreStudentEligibleAtDate(student, assessmentDate) {
+  if (!student) return false;
+  var studentStatus = normalizeGeneralStatus(student.TrangThai || student.status);
+  var studentEndDate = student.NgayKetThuc || student.endDate;
+  if (studentStatus === 'inactive' && !str(studentEndDate)) return false;
+  return isDateInRange(assessmentDate, student.NgayBatDau || student.startDate, studentEndDate);
+}
+
+function assessmentRosterIdsFromRows(assessment, registrations, studentsById) {
+  var roster = {};
+  var classId = str(assessment.MaLop);
+  var assessmentDate = formatDate(assessment.NgayKiemTra) || todayStr();
+  (registrations || []).forEach(function(registration) {
+    if (registrationClassIdOf(registration) !== classId) return;
+    if (!isDateInRange(assessmentDate, registration.NgayVao || registration.startDate, registration.NgayRa || registration.endDate)) return;
+    var studentId = registrationStudentIdOf(registration);
+    if (studentId && scoreStudentEligibleAtDate(studentsById[studentId], assessmentDate)) roster[studentId] = true;
+  });
+  return Object.keys(roster).sort();
+}
+
+function buildAssessmentRosterMap(assessments, registrations, students) {
+  var studentsById = {};
+  (students || []).forEach(function(student) {
+    var id = studentIdOf(student);
+    if (id) studentsById[id] = student;
+  });
+  var result = {};
+  (assessments || []).forEach(function(assessment) {
+    var id = str(assessment.MaBaiKT);
+    if (id) result[id] = assessmentRosterIdsFromRows(assessment, registrations || [], studentsById);
+  });
+  return result;
+}
+
 function normalizeAssessmentInput(d) {
   return {
     MaBaiKT: str(d.MaBaiKT || d.id),
@@ -1346,7 +2784,7 @@ function saveAssessment(d) {
     obj.UpdatedAt = nowStr();
     appendObject(SHEETS.BAIKIEMTRA, obj);
     logSystem('saveAssessment', SHEETS.BAIKIEMTRA, obj.MaBaiKT, 'Created assessment', 'ok');
-    return { ok: true, id: obj.MaBaiKT };
+    return { ok: true, id: obj.MaBaiKT, assessment: obj };
   } catch (err) {
     return { ok: false, error: 'saveAssessment: ' + String(err) };
   }
@@ -1360,6 +2798,8 @@ function updateAssessment(d) {
     if (row < DATA_START) return { ok: false, error: 'Không tìm thấy bài kiểm tra.' };
     var existing = getObjectAtRow(SHEETS.BAIKIEMTRA, row);
     if (str(existing.TrangThai) === 'finalized') return { ok: false, error: 'Bài đã chốt. Hãy mở lại trước khi sửa.' };
+    var conflict = scoreConflictOf(existing, getRows(SHEETS.KETQUADIEM), d);
+    if (conflict) return conflict;
     var obj = normalizeAssessmentInput(d);
     obj.MaBaiKT = id;
     obj.TrangThai = str(existing.TrangThai || 'entering');
@@ -1369,7 +2809,7 @@ function updateAssessment(d) {
     if (error) return { ok: false, error: error };
     updateRowObject(SHEETS.BAIKIEMTRA, row, obj);
     logSystem('updateAssessment', SHEETS.BAIKIEMTRA, id, 'Updated assessment', 'ok');
-    return { ok: true, id: id };
+    return { ok: true, id: id, assessment: obj };
   } catch (err) {
     return { ok: false, error: 'updateAssessment: ' + String(err) };
   }
@@ -1377,13 +2817,29 @@ function updateAssessment(d) {
 
 function deleteAssessment(d) {
   try {
+    setupSheetsIfMissingOnly();
     var id = str(d.MaBaiKT || d.id);
     var row = findRowByValue(SHEETS.BAIKIEMTRA, 'MaBaiKT', id);
     if (row < DATA_START) return { ok: false, error: 'Không tìm thấy bài kiểm tra.' };
     var existing = getObjectAtRow(SHEETS.BAIKIEMTRA, row);
     if (str(existing.TrangThai) === 'finalized') return { ok: false, error: 'Bài đã chốt. Hãy mở lại trước khi xóa.' };
-    getSheet(SHEETS.BAIKIEMTRA).deleteRow(row);
-    deleteRowsByValue(SHEETS.KETQUADIEM, 'MaBaiKT', id);
+    var allScores = getRows(SHEETS.KETQUADIEM);
+    var conflict = scoreConflictOf(existing, allScores, d);
+    if (conflict) return conflict;
+    var oldScores = scoreRowsForAssessment(allScores, id);
+    try {
+      deleteRowsByValue(SHEETS.KETQUADIEM, 'MaBaiKT', id);
+      getSheet(SHEETS.BAIKIEMTRA).deleteRow(row);
+    } catch (mutationErr) {
+      try {
+        if (findRowByValue(SHEETS.BAIKIEMTRA, 'MaBaiKT', id) < DATA_START) appendObject(SHEETS.BAIKIEMTRA, existing);
+        deleteRowsByValue(SHEETS.KETQUADIEM, 'MaBaiKT', id);
+        if (oldScores.length) appendObjects(SHEETS.KETQUADIEM, oldScores);
+      } catch (rollbackErr) {
+        throw new Error(String(mutationErr) + ' | rollback failed: ' + String(rollbackErr));
+      }
+      throw mutationErr;
+    }
     logSystem('deleteAssessment', SHEETS.BAIKIEMTRA, id, 'Deleted assessment and scores', 'ok');
     return { ok: true };
   } catch (err) {
@@ -1424,10 +2880,7 @@ function isStudentEligibleForAssessment(studentId, assessment) {
   var studentRow = findStudentRow(studentId);
   if (studentRow < DATA_START) return false;
   var student = getObjectAtRow(SHEETS.HOCSINH, studentRow);
-  var studentStatus = normalizeGeneralStatus(student.TrangThai || student.status);
-  var studentEndDate = student.NgayKetThuc || student.endDate;
-  if (studentStatus === 'inactive' && !str(studentEndDate)) return false;
-  if (!isDateInRange(assessmentDate, student.NgayBatDau || student.startDate, studentEndDate)) return false;
+  if (!scoreStudentEligibleAtDate(student, assessmentDate)) return false;
 
   var registrations = getRows(SHEETS.DANGKYLOP);
   for (var i = 0; i < registrations.length; i++) {
@@ -1440,16 +2893,12 @@ function isStudentEligibleForAssessment(studentId, assessment) {
 }
 
 function assessmentRosterIds(assessment) {
-  var roster = {};
-  var classId = str(assessment.MaLop);
-  var assessmentDate = formatDate(assessment.NgayKiemTra) || todayStr();
-  getRows(SHEETS.DANGKYLOP).forEach(function(registration) {
-    if (registrationClassIdOf(registration) !== classId) return;
-    if (!isDateInRange(assessmentDate, registration.NgayVao || registration.startDate, registration.NgayRa || registration.endDate)) return;
-    var studentId = registrationStudentIdOf(registration);
-    if (studentId && isStudentEligibleForAssessment(studentId, assessment)) roster[studentId] = true;
+  var studentsById = {};
+  getRows(SHEETS.HOCSINH).forEach(function(student) {
+    var id = studentIdOf(student);
+    if (id) studentsById[id] = student;
   });
-  return Object.keys(roster);
+  return assessmentRosterIdsFromRows(assessment, getRows(SHEETS.DANGKYLOP), studentsById);
 }
 
 function saveScores(d) {
@@ -1461,8 +2910,22 @@ function saveScores(d) {
     var assessment = getObjectAtRow(SHEETS.BAIKIEMTRA, assessmentRow);
     if (str(assessment.TrangThai) === 'finalized') return { ok: false, error: 'Bài đã chốt. Hãy mở lại trước khi sửa điểm.' };
     var inputEntries = Array.isArray(d.entries) ? d.entries : [];
-    var oldRows = getRows(SHEETS.KETQUADIEM).filter(function(item) { return str(item.MaBaiKT) === assessmentId; });
+    var allScores = getRows(SHEETS.KETQUADIEM);
+    var oldRows = scoreRowsForAssessment(allScores, assessmentId);
+    var conflict = scoreConflictOf(assessment, allScores, d);
+    if (conflict) return conflict;
     var eligibleStudentIds = assessmentRosterIds(assessment);
+    if (!Array.isArray(d.expectedStudentIds)) {
+      return { ok: false, code: 'ROSTER_REQUIRED', error: 'Thiếu danh sách học sinh dùng để đối soát. Hãy tải lại màn Điểm số.' };
+    }
+    if (!sameStringSet(d.expectedStudentIds, eligibleStudentIds)) {
+      return {
+        ok: false,
+        code: 'ROSTER_CHANGED',
+        error: 'Danh sách học sinh của bài kiểm tra đã thay đổi. Dữ liệu mới đã được tải lại.',
+        details: { expectedStudentIds: d.expectedStudentIds, actualStudentIds: eligibleStudentIds }
+      };
+    }
     var eligibleById = {};
     eligibleStudentIds.forEach(function(studentId) { eligibleById[studentId] = true; });
     var oldCreated = {};
@@ -1502,7 +2965,7 @@ function saveScores(d) {
       throw mutationErr;
     }
     logSystem('saveScores', SHEETS.KETQUADIEM, assessmentId, d.finalize === true ? 'Finalized scores' : 'Saved score draft', 'ok');
-    return { ok: true, finalized: d.finalize === true, count: rows.length };
+    return { ok: true, finalized: d.finalize === true, count: rows.length, assessment: assessment };
   } catch (err) {
     return { ok: false, error: 'saveScores: ' + String(err) };
   }
@@ -1510,15 +2973,19 @@ function saveScores(d) {
 
 function reopenAssessment(d) {
   try {
+    setupSheetsIfMissingOnly();
     var id = str(d.MaBaiKT || d.id);
     var row = findRowByValue(SHEETS.BAIKIEMTRA, 'MaBaiKT', id);
     if (row < DATA_START) return { ok: false, error: 'Không tìm thấy bài kiểm tra.' };
     var assessment = getObjectAtRow(SHEETS.BAIKIEMTRA, row);
+    if (str(assessment.TrangThai) !== 'finalized') return { ok: false, error: 'Bài kiểm tra chưa ở trạng thái đã chốt.' };
+    var conflict = scoreConflictOf(assessment, getRows(SHEETS.KETQUADIEM), d);
+    if (conflict) return conflict;
     assessment.TrangThai = 'entering';
     assessment.UpdatedAt = nowStr();
     updateRowObject(SHEETS.BAIKIEMTRA, row, assessment);
-    logSystem('reopenAssessment', SHEETS.BAIKIEMTRA, id, 'Reopened assessment', 'ok');
-    return { ok: true };
+    logSystem('reopenAssessment', SHEETS.BAIKIEMTRA, id, 'Reopened assessment: ' + str(d.reason || 'No reason supplied'), 'ok');
+    return { ok: true, assessment: assessment };
   } catch (err) {
     return { ok: false, error: 'reopenAssessment: ' + String(err) };
   }
@@ -1573,13 +3040,17 @@ function saveRentalBooking(d) {
   try {
     setupSheetsIfMissingOnly();
     var dates = Array.isArray(d.repeatDates) && d.repeatDates.length ? d.repeatDates : [d.date || d.Ngay];
+    var repeatDays = Array.isArray(d.repeatDays) ? d.repeatDays : [];
+    if (d.createSeries === true && repeatDays.length !== 2 && repeatDays.length !== 3) return { ok: false, error: 'Recurring rental must have exactly 2 or 3 weekly sessions.' };
     var seriesId = str(d.seriesId || d.MaLichThue) || makeRentalSeriesId();
+    var logicalId = str(d.logicalScheduleId || d.MaLichLogic) || ('LR-' + seriesId);
     var customer = ensureRentalCustomer(d);
     var created = [];
     var pending = [];
     for (var i = 0; i < dates.length; i++) {
       var obj = normalizeRentalBookingInput(d, dates[i]);
       obj.MaLichThue = seriesId;
+      obj.MaLichLogic = logicalId;
       obj.MaKhachThue = customer.MaKhachThue;
       obj.NguoiThue = customer.HoTen;
       obj.SDTNguoiThue = customer.SDT;
@@ -1595,11 +3066,24 @@ function saveRentalBooking(d) {
       appendObject(SHEETS.LICHTHUE, pending[j]);
       created.push(pending[j].MaCaThue);
     }
+    if (d.createSeries === true) createRentalCyclesForSeries(logicalId, seriesId, customer, repeatDays.length === 3 ? 12 : 8);
     logSystem('saveRentalBooking', SHEETS.LICHTHUE, seriesId, 'Created ' + created.length + ' rental booking(s)', 'ok');
     return { ok: true, ids: created };
   } catch (err) {
     return { ok: false, error: 'saveRentalBooking: ' + String(err) };
   }
+}
+
+function createRentalCyclesForSeries(logicalId, seriesId, customer, cycleSize) {
+  var existing = getRows(SHEETS.KYTHUE).filter(function(row) { return str(row.MaLichLogic) === logicalId; });
+  if (existing.length) return;
+  var rows = getRows(SHEETS.LICHTHUE).filter(function(row) { return str(row.MaLichThue) === seriesId && str(row.TrangThai) !== 'cancelled'; }).sort(function(a, b) { return rentalDateTimeValue(a.Ngay, a.GioBatDau) - rentalDateTimeValue(b.Ngay, b.GioBatDau); });
+  var cycles = [];
+  for (var i = 0; i < rows.length; i += cycleSize) {
+    var slice = rows.slice(i, i + cycleSize); if (!slice.length) continue;
+    cycles.push({ MaKyThue: 'KT-' + logicalId + '-' + (cycles.length + 1), MaLichLogic: logicalId, TenLich: str(slice[0].TenLich), NguoiThue: str(customer.HoTen), TuNgay: formatDate(slice[0].Ngay), DenNgay: formatDate(slice[slice.length - 1].Ngay), SoBuoiKy: cycleSize, SoBuoiDaXep: slice.length, DonGiaBuoi: num(slice[0].DonGia), PhaiThu: slice.reduce(function(sum, row) { return sum + num(row.DonGia); }, 0), TrangThai: 'open', GhiChu: 'Auto cycle ' + seriesId, CreatedAt: nowStr(), UpdatedAt: nowStr() });
+  }
+  appendObjects(SHEETS.KYTHUE, cycles);
 }
 
 function updateRentalBooking(d) {
@@ -1682,14 +3166,16 @@ function saveRentalPayment(d) {
     var amount = Math.abs(num(d.SoTien || d.amount));
     if (amount <= 0) return { ok: false, error: 'Số tiền thu phải lớn hơn 0.' };
     var type = str(d.LoaiGiaoDich || d.transactionType || 'collection') === 'refund' ? 'refund' : 'collection';
-    var collected = getRows(SHEETS.THUTHUE).filter(function(row) { return str(row.MaCaThue) === bookingId; }).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
+    var cycle = findRentalCycleForBooking(booking);
+    var collected = getRows(SHEETS.THUTHUE).filter(function(row) { return cycle ? str(row.MaKyThue) === str(cycle.MaKyThue) : str(row.MaCaThue) === bookingId; }).reduce(function(sum, row) { return sum + num(row.SoTien); }, 0);
     if (type === 'refund' && amount > collected) return { ok: false, error: 'So tien hoan vuot so da thu rong (' + collected + ').' };
     if (type === 'refund') amount = -amount;
-    var remaining = Math.max(num(booking.DonGia) - collected, 0);
+    var remaining = Math.max(cycle ? num(cycle.PhaiThu) - collected : num(booking.DonGia) - collected, 0);
     if (amount > remaining) return { ok: false, error: 'Số tiền thu vượt phần còn phải thu (' + remaining + 'đ).' };
     var obj = {
       MaThuThue: makeRentalPaymentId(),
       MaCaThue: bookingId,
+      MaKyThue: cycle ? str(cycle.MaKyThue) : '',
       NgayThu: formatDate(d.NgayThu || d.date) || todayStr(),
       SoTien: amount,
       LoaiGiaoDich: type,
@@ -1704,6 +3190,23 @@ function saveRentalPayment(d) {
   } catch (err) {
     return { ok: false, error: 'saveRentalPayment: ' + String(err) };
   }
+}
+
+function rentalDateKey(value) {
+  var parts = formatDate(value).split('/');
+  return parts.length === 3 ? parts[2] + '-' + parts[1] + '-' + parts[0] : '';
+}
+
+function findRentalCycleForBooking(booking) {
+  var logicalId = str(booking.MaLichLogic), dateKey = rentalDateKey(booking.Ngay);
+  if (!logicalId || !dateKey) return null;
+  var rows = getRows(SHEETS.KYTHUE);
+  for (var i = 0; i < rows.length; i++) {
+    var cycle = rows[i];
+    if (str(cycle.MaLichLogic) !== logicalId) continue;
+    if (dateKey >= rentalDateKey(cycle.TuNgay) && dateKey <= rentalDateKey(cycle.DenNgay)) return cycle;
+  }
+  return null;
 }
 
 function ensureRentalCustomer(d, existingBooking) {
@@ -1750,6 +3253,10 @@ function saveDiary(d) {
     lesson.UpdatedAt = nowStr();
 
     var existingRow = findRowByValue(SHEETS.BUOIHOC, 'MaBuoi', lesson.MaBuoi);
+    var conflictingLesson = findLessonSlotConflict(lesson, lesson.MaBuoi);
+    if (conflictingLesson) {
+      return { ok: false, error: 'Đã có buổi học trùng hoặc chồng giờ: ' + str(conflictingLesson.MaBuoi) + '.' };
+    }
     if (existingRow > 0) updateRowObject(SHEETS.BUOIHOC, existingRow, lesson);
     else appendObject(SHEETS.BUOIHOC, lesson);
 
@@ -1796,6 +3303,10 @@ function updateDiary(d) {
         : (oldMaBuoi || makeLessonId(lesson.Ngay, lesson.MaLop, lesson.CaDay));
     }
 
+    var conflictingLesson = findLessonSlotConflict(lesson, oldMaBuoi);
+    if (conflictingLesson) {
+      return { ok: false, error: 'Đã có buổi học trùng hoặc chồng giờ: ' + str(conflictingLesson.MaBuoi) + '.' };
+    }
     var targetRow = findRowByValue(SHEETS.BUOIHOC, 'MaBuoi', lesson.MaBuoi);
     if (targetRow > 0 && targetRow !== row) {
       return { ok: false, error: 'Đã có buổi học cùng ngày/lớp/ca. Vui lòng mở buổi đó để cập nhật.' };
@@ -1843,6 +3354,222 @@ function deleteDiary(d) {
   }
 }
 
+function buildCoreIntegrityAudit(snapshot) {
+  snapshot = snapshot || {};
+  var lessons = snapshot.lessons || getRows(SHEETS.BUOIHOC);
+  var attendance = snapshot.attendance || getRows(SHEETS.DIEMDANH);
+  var enrollments = snapshot.enrollments || getRows(SHEETS.DANGKYLOP);
+  var students = snapshot.students || getRows(SHEETS.HOCSINH);
+  var lessonMap = buildMap(lessons, 'MaBuoi');
+  var studentMap = buildMap(students, 'MaHS');
+  var duplicateMap = {};
+
+  lessons.forEach(function(lesson) {
+    var key = [formatDate(lesson.Ngay), str(lesson.MaLop), normalizeCaDay(lesson.CaDay)].join('|');
+    if (!duplicateMap[key]) duplicateMap[key] = [];
+    duplicateMap[key].push(lesson);
+  });
+
+  var duplicateLessonGroups = Object.keys(duplicateMap).filter(function(key) {
+    return duplicateMap[key].length > 1;
+  }).map(function(key) {
+    var rows = duplicateMap[key];
+    var expectedId = makeLessonId(rows[0].Ngay, rows[0].MaLop, rows[0].CaDay);
+    var canonical = rows.filter(function(row) { return str(row.MaBuoi) === expectedId; })[0] || rows[0];
+    var ids = rows.map(function(row) { return str(row.MaBuoi); });
+    var studentIds = {};
+    attendance.forEach(function(row) {
+      if (ids.indexOf(str(row.MaBuoi)) >= 0 && str(row.MaHS)) studentIds[str(row.MaHS)] = true;
+    });
+    return {
+      key: key,
+      canonicalId: str(canonical.MaBuoi),
+      duplicateIds: ids.filter(function(id) { return id !== str(canonical.MaBuoi); }),
+      lessonIds: ids,
+      uniqueAttendanceCount: Object.keys(studentIds).length
+    };
+  });
+
+  var attendanceByStudent = {};
+  attendance.forEach(function(row) {
+    var studentId = str(row.MaHS);
+    var lesson = lessonMap[str(row.MaBuoi)];
+    if (!studentId || !lesson) return;
+    if (!attendanceByStudent[studentId]) attendanceByStudent[studentId] = [];
+    attendanceByStudent[studentId].push({
+      date: formatDate(lesson.Ngay),
+      classId: str(lesson.MaLop)
+    });
+  });
+
+  var enrollmentsByStudent = {};
+  enrollments.forEach(function(row) {
+    var studentId = registrationStudentIdOf(row);
+    if (!studentId) return;
+    if (!enrollmentsByStudent[studentId]) enrollmentsByStudent[studentId] = [];
+    enrollmentsByStudent[studentId].push(row);
+  });
+
+  var overlappingEnrollments = [];
+  Object.keys(enrollmentsByStudent).forEach(function(studentId) {
+    var rows = enrollmentsByStudent[studentId];
+    var openRows = rows.filter(function(row) {
+      return normalizeGeneralStatus(row.TrangThai || row.status) === 'active' && !str(row.NgayRa || row.endDate);
+    });
+    openRows.forEach(function(activeRow) {
+      var activeStart = formatDate(activeRow.NgayVao || activeRow.startDate);
+      rows.forEach(function(previousRow) {
+        if (previousRow === activeRow) return;
+        var previousStart = formatDate(previousRow.NgayVao || previousRow.startDate);
+        var previousEnd = formatDate(previousRow.NgayRa || previousRow.endDate);
+        if (!activeStart || !previousStart || !previousEnd) return;
+        if (parseDMY(previousEnd) < parseDMY(activeStart)) return;
+
+        var activeClassId = registrationClassIdOf(activeRow);
+        var evidenceDates = (attendanceByStudent[studentId] || []).filter(function(item) {
+          return item.classId === activeClassId &&
+            parseDMY(item.date) >= parseDMY(previousStart) &&
+            parseDMY(item.date) <= parseDMY(previousEnd);
+        }).map(function(item) { return item.date; }).sort(function(left, right) {
+          return parseDMY(left) - parseDMY(right);
+        });
+        var transferDate = evidenceDates[0] || shiftDate(previousEnd, 1);
+        var previousNewEnd = shiftDate(transferDate, -1);
+        overlappingEnrollments.push({
+          studentId: studentId,
+          previousEnrollmentId: str(previousRow.MaDangKy),
+          activeEnrollmentId: str(activeRow.MaDangKy),
+          previousClassId: registrationClassIdOf(previousRow),
+          activeClassId: activeClassId,
+          transferDate: transferDate,
+          previousNewEnd: previousNewEnd,
+          evidence: evidenceDates[0] ? 'attendance' : 'previous_end',
+          canRepair: !!previousNewEnd && parseDMY(previousNewEnd) >= parseDMY(previousStart)
+        });
+      });
+    });
+  });
+
+  var inactiveOpenEnrollments = [];
+  enrollments.forEach(function(row) {
+    var studentId = registrationStudentIdOf(row);
+    var student = studentMap[studentId];
+    var isOpen = normalizeGeneralStatus(row.TrangThai || row.status) === 'active' && !str(row.NgayRa || row.endDate);
+    if (!student || !isOpen || normalizeGeneralStatus(student.TrangThai || student.status) !== 'inactive') return;
+    inactiveOpenEnrollments.push({
+      studentId: studentId,
+      enrollmentId: str(row.MaDangKy),
+      classId: registrationClassIdOf(row),
+      endDate: formatDate(student.NgayKetThuc || student.endDate) || todayStr()
+    });
+  });
+
+  return {
+    duplicateLessonGroups: duplicateLessonGroups,
+    overlappingEnrollments: overlappingEnrollments,
+    inactiveOpenEnrollments: inactiveOpenEnrollments,
+    counts: {
+      duplicateLessonGroups: duplicateLessonGroups.length,
+      overlappingEnrollments: overlappingEnrollments.length,
+      inactiveOpenEnrollments: inactiveOpenEnrollments.length
+    }
+  };
+}
+
+function assertExpectedRepairCount(d, counts) {
+  var expected = d.expected || {};
+  ['duplicateLessonGroups', 'overlappingEnrollments', 'inactiveOpenEnrollments'].forEach(function(key) {
+    if (expected[key] === undefined || expected[key] === null) return;
+    if (Number(expected[key]) !== Number(counts[key])) {
+      throw new Error('Dry-run thay đổi: ' + key + ' dự kiến ' + expected[key] + ' nhưng thực tế ' + counts[key] + '.');
+    }
+  });
+}
+
+function mergeDuplicateLessonGroup(group) {
+  var allIds = group.lessonIds || [];
+  var canonicalId = str(group.canonicalId);
+  var attendance = getRows(SHEETS.DIEMDANH);
+  var mergedByStudent = {};
+
+  attendance.forEach(function(row) {
+    var lessonId = str(row.MaBuoi);
+    var studentId = str(row.MaHS);
+    if (allIds.indexOf(lessonId) < 0 || !studentId) return;
+    if (!mergedByStudent[studentId] || lessonId === canonicalId) {
+      var merged = {};
+      Object.keys(row).forEach(function(key) { merged[key] = row[key]; });
+      merged.MaBuoi = canonicalId;
+      merged.MaDiemDanh = makeAttendanceId(canonicalId, studentId);
+      merged.UpdatedAt = nowStr();
+      mergedByStudent[studentId] = merged;
+    }
+  });
+
+  allIds.forEach(function(lessonId) { deleteRowsByValue(SHEETS.DIEMDANH, 'MaBuoi', lessonId); });
+  appendObjects(SHEETS.DIEMDANH, Object.keys(mergedByStudent).map(function(studentId) {
+    return mergedByStudent[studentId];
+  }));
+
+  var assessments = getRows(SHEETS.BAIKIEMTRA);
+  assessments.forEach(function(assessment, index) {
+    if (group.duplicateIds.indexOf(str(assessment.MaBuoi)) < 0) return;
+    assessment.MaBuoi = canonicalId;
+    assessment.UpdatedAt = nowStr();
+    updateRowObject(SHEETS.BAIKIEMTRA, DATA_START + index, assessment);
+  });
+  group.duplicateIds.forEach(function(lessonId) { deleteRowsByValue(SHEETS.BUOIHOC, 'MaBuoi', lessonId); });
+}
+
+function repairCoreIntegrity(d) {
+  try {
+    setupSheetsIfMissingOnly();
+    var before = buildCoreIntegrityAudit();
+    if (d.dryRun !== false) return { ok: true, dryRun: true, audit: before };
+    assertExpectedRepairCount(d, before.counts);
+    var blocked = before.overlappingEnrollments.filter(function(item) { return !item.canRepair; });
+    if (blocked.length) return { ok: false, error: 'Có enrollment cần đối soát thủ công.', blocked: blocked };
+
+    before.duplicateLessonGroups.forEach(mergeDuplicateLessonGroup);
+    before.overlappingEnrollments.forEach(function(item) {
+      var previousRow = findRowByValue(SHEETS.DANGKYLOP, 'MaDangKy', item.previousEnrollmentId);
+      var activeRow = findRowByValue(SHEETS.DANGKYLOP, 'MaDangKy', item.activeEnrollmentId);
+      if (previousRow < DATA_START || activeRow < DATA_START) throw new Error('Không tìm thấy enrollment trong mapping dry-run.');
+      var previous = getObjectAtRow(SHEETS.DANGKYLOP, previousRow);
+      var active = getObjectAtRow(SHEETS.DANGKYLOP, activeRow);
+      previous.NgayRa = item.previousNewEnd;
+      previous.TrangThai = 'transferred';
+      previous.UpdatedAt = nowStr();
+      active.NgayVao = item.transferDate;
+      active.NgayRa = '';
+      active.TrangThai = 'active';
+      active.UpdatedAt = nowStr();
+      updateRowObject(SHEETS.DANGKYLOP, previousRow, previous);
+      updateRowObject(SHEETS.DANGKYLOP, activeRow, active);
+    });
+    before.inactiveOpenEnrollments.forEach(function(item) {
+      var row = findRowByValue(SHEETS.DANGKYLOP, 'MaDangKy', item.enrollmentId);
+      if (row < DATA_START) throw new Error('Không tìm thấy enrollment đang mở của học sinh nghỉ.');
+      var enrollment = getObjectAtRow(SHEETS.DANGKYLOP, row);
+      enrollment.NgayRa = item.endDate;
+      enrollment.TrangThai = 'inactive';
+      enrollment.GhiChu = [str(enrollment.GhiChu), 'Đóng bởi repairCoreIntegrity'].filter(Boolean).join(' · ');
+      enrollment.UpdatedAt = nowStr();
+      updateRowObject(SHEETS.DANGKYLOP, row, enrollment);
+    });
+
+    var after = buildCoreIntegrityAudit();
+    if (after.counts.duplicateLessonGroups || after.counts.overlappingEnrollments || after.counts.inactiveOpenEnrollments) {
+      throw new Error('Đối soát sau sửa chưa sạch: ' + JSON.stringify(after.counts));
+    }
+    var batchId = str(d.batchId || requestIdOf(d) || ('CORE-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss')));
+    logSystem('repairCoreIntegrity', 'CoreIntegrity', batchId, 'Before=' + JSON.stringify(before.counts) + '; After=' + JSON.stringify(after.counts), 'ok');
+    return { ok: true, dryRun: false, batchId: batchId, before: before, after: after };
+  } catch (err) {
+    return { ok: false, error: 'repairCoreIntegrity: ' + String(err) };
+  }
+}
+
 function normalizeLessonType(raw) {
   var s = str(raw).toLowerCase();
   if (s === 'extra' || s === 'review' || s === 'on_tap' || s === 'on tap' || s === 'them_buoi' || s === 'them buoi') return 'extra';
@@ -1881,6 +3608,37 @@ function normalizeLessonInput(d, isUpdate) {
     BaiTapVeNha: str(d.BaiTapVeNha || d.homework) || '---',
     GhiChuGV: str(d.GhiChuGV || d.teacherNote)
   };
+}
+
+function lessonStartMinutes(value) {
+  var normalized = normalizeCaDay(value).toLowerCase();
+  var match = normalized.match(/^(\d{1,2})(?:h|:)(\d{0,2})/);
+  if (!match) return null;
+  var hours = Number(match[1]);
+  var minutes = Number(match[2] || 0);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function lessonsConflict(left, right) {
+  if (formatDate(left.Ngay) !== formatDate(right.Ngay)) return false;
+  if (str(left.MaLop) !== str(right.MaLop)) return false;
+  var leftTime = lessonStartMinutes(left.CaDay);
+  var rightTime = lessonStartMinutes(right.CaDay);
+  if (leftTime === null || rightTime === null) {
+    return normalizeCaDay(left.CaDay) === normalizeCaDay(right.CaDay);
+  }
+  return Math.abs(leftTime - rightTime) < 90;
+}
+
+function findLessonSlotConflict(lesson, ignoredLessonId) {
+  var ignoredId = str(ignoredLessonId);
+  var lessons = getRows(SHEETS.BUOIHOC);
+  for (var i = 0; i < lessons.length; i++) {
+    if (str(lessons[i].MaBuoi) === ignoredId) continue;
+    if (lessonsConflict(lesson, lessons[i])) return lessons[i];
+  }
+  return null;
 }
 
 function replaceAttendanceForLesson(maBuoi, attendanceList) {
@@ -1976,6 +3734,15 @@ function deleteTeacher(d) {
     var id = str(d.id || d.MaGV || d.teacherId || d.TenGV || d.GiaoVien || d.name || d.teacherName);
     if (id && !id.match(/^GV/i)) id = findTeacherIdByName(id) || id;
     if (!id) return { ok: false, error: 'Missing teacher id' };
+
+    var references = {
+      classes: getRows(SHEETS.LOPHOC).filter(function(row) { return str(row.MaGV || row.teacherId) === id; }).length,
+      lessons: getRows(SHEETS.BUOIHOC).filter(function(row) { return str(row.MaGV || row.teacherId) === id; }).length,
+      assessments: getRows(SHEETS.BAIKIEMTRA).filter(function(row) { return str(row.MaGV || row.teacherId) === id; }).length
+    };
+    if (references.classes || references.lessons || references.assessments) {
+      return { ok: false, error: 'Không thể xóa giáo viên đang có dữ liệu liên kết. Hãy chuyển sang trạng thái ngừng hoạt động.', references: references };
+    }
 
     var row = findTeacherRow(id, str(d.TenGV || d.GiaoVien || d.name || d.teacherName));
     if (row > 0) getSheet(SHEETS.GIAOVIEN).deleteRow(row);
@@ -2185,22 +3952,27 @@ function ensureActiveEnrollment(maHS, maLop, ngayVao, note) {
   if (!maHS || !maLop) return;
 
   var regs = getRows(SHEETS.DANGKYLOP);
-  var changed = false;
+  var effectiveDate = formatDate(ngayVao) || todayStr();
 
   for (var i = 0; i < regs.length; i++) {
     var r = regs[i];
-    if (registrationStudentIdOf(r) === maHS && normalizeGeneralStatus(r.TrangThai || r.status) === 'active') {
+    var isOpen = normalizeGeneralStatus(r.TrangThai || r.status) === 'active' && !str(r.NgayRa || r.endDate);
+    if (registrationStudentIdOf(r) === maHS && isOpen) {
       if (registrationClassIdOf(r) === maLop) {
-        return;
+        return r;
+      }
+      var previousStart = formatDate(r.NgayVao || r.startDate);
+      var previousEnd = shiftDate(effectiveDate, -1);
+      if (previousStart && parseDMY(previousEnd) < parseDMY(previousStart)) {
+        throw new Error('Ngày chuyển lớp phải sau ngày bắt đầu của đăng ký lớp hiện tại.');
       }
       var row = DATA_START + i;
-      r.NgayRa = formatDate(r.NgayRa) || todayStr();
+      r.NgayRa = previousEnd;
       r.endDate = r.NgayRa;
       r.TrangThai = 'transferred';
       r.status = 'transferred';
       r.UpdatedAt = nowStr();
       updateRowObject(SHEETS.DANGKYLOP, row, r);
-      changed = true;
     }
   }
 
@@ -2208,7 +3980,7 @@ function ensureActiveEnrollment(maHS, maLop, ngayVao, note) {
     MaDangKy: makeSequentialId(SHEETS.DANGKYLOP, 'MaDangKy', 'DK', 4),
     MaHS: maHS,
     MaLop: maLop,
-    NgayVao: formatDate(ngayVao) || todayStr(),
+    NgayVao: effectiveDate,
     NgayRa: '',
     TrangThai: 'active',
     GhiChu: note || '',
@@ -2216,6 +3988,42 @@ function ensureActiveEnrollment(maHS, maLop, ngayVao, note) {
     UpdatedAt: nowStr()
   };
   appendObject(SHEETS.DANGKYLOP, obj);
+  return obj;
+}
+
+function getOpenEnrollments(maHS) {
+  maHS = str(maHS);
+  return getRows(SHEETS.DANGKYLOP).filter(function(registration) {
+    return registrationStudentIdOf(registration) === maHS &&
+      normalizeGeneralStatus(registration.TrangThai || registration.status) === 'active' &&
+      !str(registration.NgayRa || registration.endDate);
+  });
+}
+
+function closeActiveEnrollments(maHS, endDate, status, note) {
+  maHS = str(maHS);
+  var normalizedEndDate = formatDate(endDate) || todayStr();
+  var regs = getRows(SHEETS.DANGKYLOP);
+  var closed = 0;
+  regs.forEach(function(registration, index) {
+    var isOpen = registrationStudentIdOf(registration) === maHS &&
+      normalizeGeneralStatus(registration.TrangThai || registration.status) === 'active' &&
+      !str(registration.NgayRa || registration.endDate);
+    if (!isOpen) return;
+    var startDate = formatDate(registration.NgayVao || registration.startDate);
+    if (startDate && parseDMY(normalizedEndDate) < parseDMY(startDate)) {
+      throw new Error('Ngày nghỉ không thể trước ngày bắt đầu đăng ký lớp.');
+    }
+    registration.NgayRa = normalizedEndDate;
+    registration.endDate = normalizedEndDate;
+    registration.TrangThai = status || 'inactive';
+    registration.status = registration.TrangThai;
+    registration.GhiChu = [str(registration.GhiChu), str(note)].filter(Boolean).join(' · ');
+    registration.UpdatedAt = nowStr();
+    updateRowObject(SHEETS.DANGKYLOP, DATA_START + index, registration);
+    closed++;
+  });
+  return closed;
 }
 
 function buildActiveRegistrationMap(regs) {
@@ -2295,7 +4103,7 @@ function jsonOut(obj) {
 }
 
 function setupSheetsIfMissingOnly() {
-  var names = Object.keys(SHEETS).map(function(k) { return SHEETS[k]; });
+  var names = requiredSheetNames();
   var created = false;
   names.forEach(function(name) {
     if (!sh(name)) {
@@ -2371,6 +4179,27 @@ function getRows(sheetName) {
   return out;
 }
 
+function getRowsWithRowNumbers(sheetName) {
+  var sheet = getSheet(sheetName);
+  var headers = getHeaders(sheetName);
+  var last = sheet.getLastRow();
+  if (last < DATA_START) return [];
+
+  var range = sheet.getRange(DATA_START, 1, last - DATA_START + 1, headers.length);
+  var values = range.getValues();
+  var displays = range.getDisplayValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var obj = {}, allBlank = true;
+    for (var j = 0; j < headers.length; j++) {
+      obj[headers[j]] = isTextDataColumn(sheetName, headers[j]) ? displays[i][j] : values[i][j];
+      if (str(displays[i][j]) !== '') allBlank = false;
+    }
+    if (!allBlank) out.push({ rowNumber: DATA_START + i, data: obj });
+  }
+  return out;
+}
+
 function getObjectAtRow(sheetName, row) {
   var sheet = getSheet(sheetName);
   var headers = getHeaders(sheetName);
@@ -2395,6 +4224,23 @@ function isTextDataColumn(sheetName, headerName) {
     return headerName === 'MaGV' || headerName === 'id' || headerName === 'teacherId' ||
       headerName === 'SDT' || headerName === 'SDTGV' || headerName === 'SoDienThoai' ||
       headerName === 'phone';
+  }
+  if (sheetName === SHEETS.LICHTHUE) {
+    return headerName === 'MaCaThue' || headerName === 'MaLichThue' || headerName === 'MaLichLogic' ||
+      headerName === 'MaSuatThue' || headerName === 'MaKyThueThang' || headerName === 'MaBuoiGoc' ||
+      headerName === 'MaKhachThue' || headerName === 'SDTNguoiThue' || headerName === 'GioBatDau' || headerName === 'GioKetThuc';
+  }
+  if (sheetName === SHEETS.THUTHUE) {
+    return headerName === 'MaThuThue' || headerName === 'MaCaThue' || headerName === 'MaKyThue' || headerName === 'MaKyThueThang';
+  }
+  if (sheetName === SHEETS.KYTHUE) {
+    return headerName === 'MaKyThue' || headerName === 'MaLichLogic';
+  }
+  if (sheetName === SHEETS.SUATTHUE) {
+    return headerName === 'MaSuatThue' || headerName === 'MaKhachThue' || headerName === 'SDTNguoiThue';
+  }
+  if (sheetName === SHEETS.KYTHUETHANG) {
+    return headerName === 'MaKyThueThang' || headerName === 'MaSuatThue';
   }
   return false;
 }
@@ -2584,6 +4430,14 @@ function parseDMY(s) {
   var y = Number(p[2]);
   if (!d || !m || !y) return 0;
   return new Date(y, m - 1, d).getTime();
+}
+
+function shiftDate(value, dayDelta) {
+  var timestamp = parseDMY(value);
+  if (!timestamp) return '';
+  var date = new Date(timestamp);
+  date.setDate(date.getDate() + Number(dayDelta || 0));
+  return Utilities.formatDate(date, TZ, 'dd/MM/yyyy');
 }
 
 function ymdFromDMY(s) {

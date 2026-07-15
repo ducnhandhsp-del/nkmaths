@@ -1,121 +1,455 @@
-import { useMemo, useState } from 'react';
-import { CircleDollarSign, Clock3, Plus, ReceiptText, Tags, UserRound, Wallet } from 'lucide-react';
-import type { RentalBooking, RentalBookingStatus, RentalCustomer, RentalPayment, RentalPricePlan } from './types';
-import type { RentalBookingInput, RentalPaymentInput } from './useRoomRental';
+import { useEffect, useMemo, useState } from 'react';
+import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, ReceiptText, Wallet } from 'lucide-react';
+
 import { Button, Input, Select } from './dsComponents';
-import { ActionableKpi, ActionableKpiGrid, DataTable, EmptyState, FilterBar, ModalForm, MobileCard, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
+import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
+import type { RentalMonthlyPaymentInput, RentalSlotInput } from './useRoomRental';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, MobileCard, ModalForm, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
 
-type View = 'schedule'|'bookings'|'payments'|'customers'|'reports'|'prices';
-const ymd=()=>new Date().toISOString().slice(0,10);
-const key=(v:string)=>v.includes('/')?`${v.slice(6,10)}-${v.slice(3,5)}-${v.slice(0,2)}`:v.slice(0,10);
-const dmy=(v:string)=>v.includes('-')?`${v.slice(8,10)}/${v.slice(5,7)}/${v.slice(0,4)}`:v;
-const money=(n:number)=>new Intl.NumberFormat('vi-VN').format(n)+'đ';
-const labels:Record<RentalBookingStatus,string>={confirmed:'Đã xác nhận',completed:'Hoàn thành',cancelled:'Đã hủy'};
-const pay=(b:RentalBooking,p:RentalPayment[])=>{const paid=p.filter(x=>x.bookingId===b.id).reduce((s,x)=>s+x.amount,0);return {paid,balance:Math.max(b.amount-paid,0)};};
-const tone=(s:RentalBookingStatus)=>s==='completed'?'success':s==='cancelled'?'neutral':'primary';
-const timeOk=(value:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-const mins=(value:string)=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
-const defaultPlans:RentalPricePlan[]=[{id:'',name:'90 phút - không điều hòa',amount:60000,durationMinutes:90,airConditioning:false,status:'active',order:1,note:''},{id:'',name:'90 phút - có điều hòa',amount:70000,durationMinutes:90,airConditioning:true,status:'active',order:2,note:''}];
+type Props = {
+  sub: OperationsSub;
+  setSub: (sub: OperationsSub) => void;
+  month: string;
+  setMonth: (month: string) => void;
+  slots: RentalSlot[];
+  monthlyPeriods: RentalMonthlyPeriod[];
+  payments: RentalPayment[];
+  pricePlans: RentalPricePlan[];
+  loading: boolean;
+  loadError: string;
+  saving: boolean;
+  onReload: () => Promise<void>;
+  onSaveMonthlyPayment: (input: RentalMonthlyPaymentInput) => Promise<void>;
+  onSaveSlot: (input: RentalSlotInput) => Promise<void>;
+};
 
-function BookingModal({item,customers,plans,allBookings,saving,onClose,onSave}:{item:RentalBooking|null;customers:RentalCustomer[];plans:RentalPricePlan[];allBookings:RentalBooking[];saving:boolean;onClose:()=>void;onSave:(v:RentalBookingInput)=>Promise<void>}){
- const editing=!!item?.id, initialPlan=plans.find(p=>p.status==='active')||defaultPlans[0];
- const [name,setName]=useState(item?.name||''),[customerId,setCustomerId]=useState(item?.customerId||''),[renterName,setRenterName]=useState(item?.renterName||''),[renterPhone,setRenterPhone]=useState(item?.renterPhone||''),[date,setDate]=useState(item?key(item.date):ymd()),[startTime,setStartTime]=useState(item?.startTime||'09:15'),[endTime,setEndTime]=useState(item?.endTime||'10:45'),[planId,setPlanId]=useState(''),[amount,setAmount]=useState(String(item?.amount||initialPlan.amount)),[air,setAir]=useState(item?.airConditioning?'yes':'no'),[status,setStatus]=useState<RentalBookingStatus>(item?.status||'confirmed'),[repeatEnd,setRepeatEnd]=useState(''),[repeatDays,setRepeatDays]=useState<number[]>([]),[note,setNote]=useState(item?.note||''),[error,setError]=useState('');
- const chooseCustomer=(id:string)=>{setCustomerId(id);const customer=customers.find(c=>c.id===id);if(customer){setRenterName(customer.name);setRenterPhone(customer.phone);}};
- const choosePlan=(id:string)=>{setPlanId(id);const plan=plans.find(p=>p.id===id)||defaultPlans.find(p=>p.name===id);if(plan){setAmount(String(plan.amount));setAir(plan.airConditioning?'yes':'no');}};
- const save=async()=>{
-  if(!name.trim()||!renterName.trim()||!renterPhone.trim())return setError('Cần tên lịch, người thuê và số điện thoại.');
-  if(!date||!timeOk(startTime)||!timeOk(endTime)||mins(endTime)<=mins(startTime))return setError('Kiểm tra lại ngày và khung giờ HH:mm.');
-  const repeatDates:string[]=[];
-  if(!editing&&repeatEnd){const end=new Date(`${repeatEnd}T12:00:00`),start=new Date(`${date}T12:00:00`);if(end<start||!repeatDays.length)return setError('Lịch lặp cần ngày kết thúc và ít nhất một thứ.');for(let cur=new Date(start);cur<=end;cur.setDate(cur.getDate()+1))if(repeatDays.includes(cur.getDay()||7))repeatDates.push(cur.toISOString().slice(0,10));}
-  const proposed=repeatDates.length?repeatDates:[date];const clash=allBookings.some(booking=>booking.id!==item?.id&&booking.status!=='cancelled'&&proposed.includes(key(booking.date))&&mins(startTime)<mins(booking.endTime)&&mins(endTime)>mins(booking.startTime));if(clash)return setError('Có ca cùng phòng trùng giờ.');
-  setError('');await onSave({id:item?.id||undefined,seriesId:item?.seriesId||undefined,customerId,name:name.trim(),renterName:renterName.trim(),renterPhone:renterPhone.trim(),roomName:item?.roomName||'Phòng học',date:dmy(date),startTime,endTime,airConditioning:air==='yes',amount:Number(amount)||0,status,note:note.trim(),repeatDates,repeatRule:repeatDates.length?`weekly:${repeatDays.join(',')}`:'',createSeries:repeatDates.length>0});onClose();
- };
- return <ModalForm open={!!item} onClose={onClose} onSubmit={save} title={editing?'Cập nhật ca thuê':'Tạo lịch thuê'} subtitle={editing?'Chỉ sửa ca được chọn; giao dịch đã thu được giữ nguyên.':'Có thể tạo ca lẻ hoặc lịch lặp theo tuần.'} submitLabel={editing?'Lưu ca thuê':'Tạo lịch'} isSaving={saving}><div className="grid gap-3">{error&&<div className="rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><Input label="Tên lịch thuê" value={name} onChange={setName} required/><Select label="Khách đã có" value={customerId} onChange={chooseCustomer} options={[{value:'',label:'Nhập khách mới bên dưới'},...customers.filter(c=>c.status==='active').map(c=>({value:c.id,label:`${c.name} · ${c.phone}`}))]}/><Input label="Người thuê" value={renterName} onChange={setRenterName} required/><Input label="Số điện thoại" value={renterPhone} onChange={setRenterPhone} required/><Input label="Ngày thuê" type="date" value={date} onChange={setDate} required/><Input label="Phòng" value={item?.roomName||'Phòng học'} onChange={()=>{}} disabled/><Input label="Giờ bắt đầu" value={startTime} onChange={setStartTime} required/><Input label="Giờ kết thúc" value={endTime} onChange={setEndTime} required/><Select label="Bảng giá gợi ý" value={planId} onChange={choosePlan} options={[{value:'',label:'Tự nhập đơn giá'},...(plans.length?plans:defaultPlans).filter(p=>p.status==='active').map(p=>({value:p.id||p.name,label:`${p.name} · ${money(p.amount)}`}))]}/><Input label="Đơn giá ca" type="number" value={amount} onChange={setAmount} suffix="đ" required/><Select label="Điều hòa" value={air} onChange={setAir} options={[{value:'no',label:'Không dùng điều hòa'},{value:'yes',label:'Dùng điều hòa'}]}/>{editing&&<Select label="Trạng thái ca" value={status} onChange={v=>setStatus(v as RentalBookingStatus)} options={[{value:'confirmed',label:'Đã xác nhận'},{value:'completed',label:'Hoàn thành'},{value:'cancelled',label:'Đã hủy'}]}/>}</div>{!editing&&<div className="rounded-lg border border-slate-200 p-3"><div className="mb-2 text-xs font-black uppercase tracking-wide text-slate-500">Lịch lặp tùy chọn</div><div className="grid gap-3 sm:grid-cols-2"><Input label="Lặp đến ngày" type="date" value={repeatEnd} onChange={setRepeatEnd}/><div><div className="mb-1 text-xs font-bold text-slate-500">Các thứ trong tuần</div><div className="flex flex-wrap gap-1">{['T2','T3','T4','T5','T6','T7'].map((label,index)=><button key={label} type="button" onClick={()=>setRepeatDays(current=>current.includes(index+1)?current.filter(day=>day!==index+1):[...current,index+1])} className={`rounded-md border px-2 py-1 text-xs font-bold ${repeatDays.includes(index+1)?'border-indigo-300 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-600'}`}>{label}</button>)}</div></div></div></div>}<label className="grid gap-1 text-xs font-bold text-slate-500">Ghi chú<textarea value={note} onChange={event=>setNote(event.target.value)} rows={2} className="rounded-lg border border-slate-200 p-2 text-sm font-normal text-slate-800"/></label></div></ModalForm>;
+type RentalRow = RentalSlot & { period: RentalMonthlyPeriod };
+
+const localYmd = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const dmy = (value: string) => value.includes('-') ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value;
+const inputDate = (value: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? `${value.slice(6, 10)}-${value.slice(3, 5)}-${value.slice(0, 2)}` : value.slice(0, 10);
+const phoneDigits = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  return digits.length === 9 ? `0${digits}` : digits;
+};
+
+function rentalMonthOptions(value: string) {
+  const selectedYear = Number(value.slice(0, 4)) || new Date().getFullYear();
+  return [selectedYear - 1, selectedYear, selectedYear + 1].flatMap(year =>
+    Array.from({ length: 12 }, (_, index) => ({
+      value: `${year}-${String(index + 1).padStart(2, '0')}`,
+      label: `T${index + 1}/${year}`,
+    })),
+  );
 }
-function PaymentModal({item,paid,saving,onClose,onSave}:{item:RentalBooking|null;paid:number;saving:boolean;onClose:()=>void;onSave:(v:RentalPaymentInput)=>Promise<void>}){const [type,setType]=useState<'collection'|'refund'>('collection'),[amount,setAmount]=useState(String(Math.max((item?.amount||0)-paid,0))),[date,setDate]=useState(ymd()),[method,setMethod]=useState<'cash'|'bank'>('cash'),[note,setNote]=useState(''),[error,setError]=useState('');const max=type==='refund'?paid:Math.max((item?.amount||0)-paid,0);const save=async()=>{const value=Number(amount);if(!item||value<=0||value>max)return setError(`Số tiền phải từ 1 đến ${money(max)}.`);setError('');await onSave({bookingId:item.id,amount:value,date:dmy(date),method,note:note.trim(),transactionType:type});onClose();};return <ModalForm open={!!item} onClose={onClose} onSubmit={save} title={type==='refund'?'Ghi hoàn tiền':'Ghi khoản thu'} subtitle={item?`${item.name} · ${type==='refund'?'đã thu':'còn thu'} ${money(max)}`:''} submitLabel="Ghi nhận" isSaving={saving}>{error&&<div className="mb-3 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><Select label="Loại giao dịch" value={type} onChange={value=>{const next=value as typeof type;setType(next);setAmount(String(next==='refund'?paid:Math.max((item?.amount||0)-paid,0)));}} options={[{value:'collection',label:'Thu tiền'},{value:'refund',label:'Hoàn tiền'}]}/><Input label="Ngày giao dịch" type="date" value={date} onChange={setDate}/><Input label={`Số tiền tối đa ${money(max)}`} type="number" value={amount} onChange={setAmount}/><Select label="Hình thức" value={method} onChange={value=>setMethod(value as typeof method)} options={[{value:'cash',label:'Tiền mặt'},{value:'bank',label:'Chuyển khoản'}]}/></div><label className="mt-3 grid gap-1 text-xs font-bold text-slate-500">Ghi chú<textarea value={note} onChange={event=>setNote(event.target.value)} rows={2} className="rounded-lg border border-slate-200 p-2 text-sm font-normal"/></label></ModalForm>}
 
-function CustomerModal({customer,saving,onClose,onSave}:{customer:RentalCustomer|null;saving:boolean;onClose:()=>void;onSave:(value:Omit<RentalCustomer,'createdAt'|'updatedAt'>)=>Promise<void>}){const [name,setName]=useState(customer?.name||''),[phone,setPhone]=useState(customer?.phone||''),[status,setStatus]=useState<RentalCustomer['status']>(customer?.status||'active'),[note,setNote]=useState(customer?.note||''),[error,setError]=useState('');const save=async()=>{if(!name.trim()||!phone.trim())return setError('Cần họ tên và số điện thoại khách thuê.');setError('');await onSave({id:customer?.id||'',name:name.trim(),phone:phone.trim(),status,note:note.trim()});onClose();};return <ModalForm open={!!customer} onClose={onClose} onSubmit={save} title={customer?.id?'Cập nhật khách thuê':'Thêm khách thuê'} submitLabel="Lưu khách" isSaving={saving}>{error&&<div className="mb-3 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><Input label="Họ tên" value={name} onChange={setName} required/><Input label="Số điện thoại" value={phone} onChange={setPhone} required/><Select label="Trạng thái" value={status} onChange={value=>setStatus(value as RentalCustomer['status'])} options={[{value:'active',label:'Đang dùng'},{value:'inactive',label:'Ngừng dùng'}]}/></div><label className="mt-3 grid gap-1 text-xs font-bold text-slate-500">Ghi chú<textarea value={note} onChange={event=>setNote(event.target.value)} rows={2} className="rounded-lg border border-slate-200 p-2 text-sm font-normal"/></label></ModalForm>}
+function expandedRuleLines(rule: string) {
+  const lines: string[] = [];
+  rule.split(';').map(item => item.trim()).filter(Boolean).forEach(item => {
+    const match = item.match(/^((?:T?\d)(?:\s*,\s*T?\d)*)\s+(.+)$/i);
+    if (!match) {
+      lines.push(item);
+      return;
+    }
+    match[1].split(',').forEach(day => {
+      const normalizedDay = day.trim().toUpperCase().startsWith('T') ? day.trim().toUpperCase() : `T${day.trim()}`;
+      lines.push(`${normalizedDay} · ${match[2].trim()}`);
+    });
+  });
+  return lines;
+}
 
-function PriceModal({price,saving,onClose,onSave}:{price:RentalPricePlan|null;saving:boolean;onClose:()=>void;onSave:(value:RentalPricePlan)=>Promise<void>}){const [name,setName]=useState(price?.name||''),[amount,setAmount]=useState(String(price?.amount||60000)),[duration,setDuration]=useState(String(price?.durationMinutes||90)),[air,setAir]=useState(price?.airConditioning?'yes':'no'),[status,setStatus]=useState<RentalPricePlan['status']>(price?.status||'active'),[note,setNote]=useState(price?.note||''),[error,setError]=useState('');const save=async()=>{if(!name.trim()||Number(amount)<=0)return setError('Cần tên bảng giá và đơn giá lớn hơn 0.');setError('');await onSave({id:price?.id||'',name:name.trim(),amount:Number(amount),durationMinutes:Number(duration)||90,airConditioning:air==='yes',status,order:price?.order||1,note:note.trim()});onClose();};return <ModalForm open={!!price} onClose={onClose} onSubmit={save} title={price?.id?'Cập nhật bảng giá':'Thêm bảng giá'} submitLabel="Lưu bảng giá" isSaving={saving}>{error&&<div className="mb-3 rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-700">{error}</div>}<div className="grid gap-3 sm:grid-cols-2"><Input label="Tên bảng giá" value={name} onChange={setName} required/><Input label="Đơn giá" type="number" value={amount} onChange={setAmount} suffix="đ" required/><Input label="Thời lượng phút" type="number" value={duration} onChange={setDuration}/><Select label="Điều hòa" value={air} onChange={setAir} options={[{value:'no',label:'Không điều hòa'},{value:'yes',label:'Có điều hòa'}]}/><Select label="Trạng thái" value={status} onChange={value=>setStatus(value as RentalPricePlan['status'])} options={[{value:'active',label:'Đang áp dụng'},{value:'inactive',label:'Ngừng áp dụng'}]}/></div><label className="mt-3 grid gap-1 text-xs font-bold text-slate-500">Ghi chú<textarea value={note} onChange={event=>setNote(event.target.value)} rows={2} className="rounded-lg border border-slate-200 p-2 text-sm font-normal"/></label></ModalForm>}
+const defaultSchedules = [
+  { weekday: 2, startTime: '09:15', endTime: '10:45' },
+  { weekday: 6, startTime: '09:15', endTime: '10:45' },
+  { weekday: 4, startTime: '13:30', endTime: '15:00' },
+];
 
-export default function RoomRentalTab(props:{bookings:RentalBooking[];payments:RentalPayment[];customers:RentalCustomer[];pricePlans:RentalPricePlan[];loading:boolean;saving:boolean;onSaveBooking:(v:RentalBookingInput)=>Promise<void>;onSavePayment:(v:RentalPaymentInput)=>Promise<void>;onCancelBooking:(id:string)=>Promise<void>;onCancelSeries:(id:string)=>Promise<void>;onSaveCustomer:(v:Omit<RentalCustomer,'createdAt'|'updatedAt'>)=>Promise<void>;onSavePricePlan:(v:RentalPricePlan)=>Promise<void>}){
- const [view,setView]=useState<View>('schedule');
- const [range,setRange]=useState('7d');
- const [query,setQuery]=useState('');
- const [status,setStatus]=useState('active');
- const [month,setMonth]=useState(ymd().slice(0,7));
- const [edit,setEdit]=useState<RentalBooking|null>(null);
- const [collect,setCollect]=useState<RentalBooking|null>(null);
- const [customer,setCustomer]=useState<RentalCustomer|null>(null);
- const [price,setPrice]=useState<RentalPricePlan|null>(null);
- const openNew=()=>setEdit({id:'',seriesId:'',customerId:'',name:'',renterName:'',renterPhone:'',roomName:'Phòng học',date:dmy(ymd()),startTime:'09:15',endTime:'10:45',airConditioning:false,amount:60000,status:'confirmed',note:''});
- const visible=useMemo(()=>props.bookings.filter(booking=>{
-  const date=key(booking.date),current=ymd(),end=new Date();end.setDate(end.getDate()+6);const until=end.toISOString().slice(0,10);
-  const rangeOk=range==='all'||(range==='today'&&date===current)||(range==='7d'&&date>=current&&date<=until)||(range==='month'&&date.startsWith(current.slice(0,7)));
-  const statusOk=status==='all'||(status==='active'?booking.status!=='cancelled':booking.status===status);
-  const queryOk=!query||`${booking.name} ${booking.renterName} ${booking.renterPhone}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'));
-  return rangeOk&&statusOk&&queryOk;
- }).sort((a,b)=>`${key(a.date)}${a.startTime}`.localeCompare(`${key(b.date)}${b.startTime}`)),[props.bookings,query,range,status]);
- const reportBookings=props.bookings.filter(booking=>booking.status!=='cancelled'&&key(booking.date).startsWith(month));
- const kpiBookings=(view==='reports'?reportBookings:visible).filter(booking=>booking.status!=='cancelled');
- const due=kpiBookings.reduce((sum,booking)=>sum+booking.amount,0);
- const paid=props.payments.filter(payment=>view==='reports'?key(payment.date).startsWith(month):kpiBookings.some(booking=>booking.id===payment.bookingId)).reduce((sum,payment)=>sum+payment.amount,0);
- const balance=kpiBookings.reduce((sum,booking)=>sum+pay(booking,props.payments).balance,0);
- const groups=useMemo(()=>visible.reduce<Record<string,RentalBooking[]>>((map,booking)=>{(map[booking.date]??=[]).push(booking);return map;},{}),[visible]);
- const cancelBooking=(booking:RentalBooking)=>{if(window.confirm('Hủy ca này? Lịch sử thu tiền vẫn được giữ.'))void props.onCancelBooking(booking.id);};
- const cancelSeries=(booking:RentalBooking)=>{if(booking.seriesId&&window.confirm('Hủy các ca chưa diễn ra của lịch lặp này?'))void props.onCancelSeries(booking.seriesId);};
- const bookingActions=(booking:RentalBooking)=><div className="flex flex-wrap justify-end gap-1"><Button size="xs" variant="outline" intent="primary" disabled={booking.status==='cancelled'||pay(booking,props.payments).balance<=0} onClick={()=>setCollect(booking)}>Thu</Button><Button size="xs" variant="ghost" intent="primary" onClick={()=>setEdit(booking)}>Sửa</Button>{booking.status!=='cancelled'&&<Button size="xs" variant="ghost" intent="danger" onClick={()=>cancelBooking(booking)}>Hủy</Button>}{booking.seriesId&&booking.status!=='cancelled'&&<Button size="xs" variant="ghost" intent="neutral" onClick={()=>cancelSeries(booking)}>Hủy chuỗi</Button>}</div>;
- const columns=[
-  {key:'date',label:'Ngày · giờ',width:125,render:(_:unknown,booking:RentalBooking)=><><b>{booking.date}</b><div className="text-xs text-slate-500">{booking.startTime}-{booking.endTime}</div></>},
-  {key:'name',label:'Lịch thuê',render:(_:unknown,booking:RentalBooking)=><><b>{booking.name}</b><div className="text-xs text-slate-500">{booking.renterName} · {booking.renterPhone}</div></>},
-  {key:'amount',label:'Thanh toán',width:145,render:(_:unknown,booking:RentalBooking)=><><MoneyText value={booking.amount}/><div className="text-xs font-bold text-amber-700">Còn {money(pay(booking,props.payments).balance)}</div></>},
-  {key:'status',label:'Trạng thái',width:120,render:(_:unknown,booking:RentalBooking)=><StatusBadge status={booking.status} label={labels[booking.status]} tone={tone(booking.status)}/>},
-  {key:'actions',label:'Thao tác',align:'right' as const,width:260,render:(_:unknown,booking:RentalBooking)=>bookingActions(booking)},
- ];
- const paymentRows=useMemo(()=>[...props.payments].sort((a,b)=>key(b.date).localeCompare(key(a.date))).map(payment=>({id:payment.id,payment,bookingName:props.bookings.find(item=>item.id===payment.bookingId)?.name||payment.bookingId,signedAmount:payment.transactionType==='refund'?-Math.abs(payment.amount):payment.amount})),[props.bookings,props.payments]);
- const paymentColumns=[{key:'date',label:'Ngày',width:105,render:(_:unknown,row:typeof paymentRows[number])=><strong>{row.payment.date}</strong>},{key:'booking',label:'Lịch thuê',render:(_:unknown,row:typeof paymentRows[number])=><div><strong>{row.bookingName}</strong>{row.payment.note&&<div style={{fontSize:11,color:'#94a3b8',marginTop:2}}>{row.payment.note}</div>}</div>},{key:'type',label:'Giao dịch',width:115,render:(_:unknown,row:typeof paymentRows[number])=><StatusBadge status={row.payment.transactionType} label={row.payment.transactionType==='refund'?'Hoàn tiền':'Thu tiền'} tone={row.payment.transactionType==='refund'?'danger':'success'}/>},{key:'method',label:'Hình thức',width:125,render:(_:unknown,row:typeof paymentRows[number])=>row.payment.method==='bank'?'Chuyển khoản':'Tiền mặt'},{key:'amount',label:'Số tiền',align:'right' as const,width:130,render:(_:unknown,row:typeof paymentRows[number])=><MoneyText value={row.signedAmount} tone={row.signedAmount<0?'danger':'success'}/>}];
- const customerRows=useMemo(()=>props.customers.map(item=>{const bookings=props.bookings.filter(booking=>booking.customerId===item.id||(!booking.customerId&&booking.renterPhone===item.phone));return {id:item.id,item,bookingCount:bookings.length,balance:bookings.reduce((sum,booking)=>sum+pay(booking,props.payments).balance,0)};}),[props.bookings,props.customers,props.payments]);
- const customerColumns=[{key:'name',label:'Khách thuê',render:(_:unknown,row:typeof customerRows[number])=><div><strong>{row.item.name}</strong><div style={{fontSize:11,color:'#94a3b8',marginTop:2}}>{row.item.phone}</div></div>},{key:'bookings',label:'Số ca',align:'center' as const,width:90,render:(_:unknown,row:typeof customerRows[number])=><strong>{row.bookingCount}</strong>},{key:'balance',label:'Còn phải thu',align:'right' as const,width:140,render:(_:unknown,row:typeof customerRows[number])=><MoneyText value={row.balance} tone={row.balance>0?'warning':'success'}/>},{key:'status',label:'Trạng thái',align:'center' as const,width:120,render:(_:unknown,row:typeof customerRows[number])=><StatusBadge status={row.item.status} label={row.item.status==='active'?'Đang dùng':'Ngừng dùng'} tone={row.item.status==='active'?'success':'neutral'}/>},{key:'actions',label:'Thao tác',align:'right' as const,width:90,render:(_:unknown,row:typeof customerRows[number])=><Button size="xs" variant="outline" onClick={()=>setCustomer(row.item)}>Sửa</Button>}];
- const priceRows=props.pricePlans.length?props.pricePlans:defaultPlans;
- const priceColumns=[{key:'name',label:'Bảng giá',render:(_:unknown,row:RentalPricePlan)=><strong>{row.name}</strong>},{key:'duration',label:'Thời lượng',align:'center' as const,width:105,render:(_:unknown,row:RentalPricePlan)=>`${row.durationMinutes} phút`},{key:'air',label:'Điều hòa',align:'center' as const,width:130,render:(_:unknown,row:RentalPricePlan)=>row.airConditioning?'Có điều hòa':'Không điều hòa'},{key:'amount',label:'Đơn giá',align:'right' as const,width:130,render:(_:unknown,row:RentalPricePlan)=><MoneyText value={row.amount}/>},{key:'status',label:'Trạng thái',align:'center' as const,width:130,render:(_:unknown,row:RentalPricePlan)=><StatusBadge status={row.status} label={row.status==='active'?'Đang áp dụng':'Ngừng áp dụng'} tone={row.status==='active'?'success':'neutral'}/>},{key:'actions',label:'Thao tác',align:'right' as const,width:90,render:(_:unknown,row:RentalPricePlan)=><Button size="xs" variant="outline" onClick={()=>setPrice(row)}>Sửa</Button>}];
- const reportRows=[{id:'due',label:'Dự thu theo ca trong tháng',value:due,tone:'neutral' as const},{id:'paid',label:'Thu ròng theo ngày giao dịch',value:paid,tone:'success' as const},{id:'balance',label:'Còn phải thu trong tháng',value:balance,tone:'warning' as const}];
- const reportColumns=[{key:'label',label:'Chỉ tiêu',render:(_:unknown,row:typeof reportRows[number])=><strong>{row.label}</strong>},{key:'value',label:'Giá trị',align:'right' as const,width:180,render:(_:unknown,row:typeof reportRows[number])=><MoneyText value={row.value} tone={row.tone}/>}];
- const tabs=[{id:'schedule',label:'Lịch phòng'},{id:'bookings',label:'Ca thuê'},{id:'payments',label:'Thu tiền'},{id:'customers',label:'Khách thuê'},{id:'reports',label:'Báo cáo'},{id:'prices',label:'Bảng giá'}];
- const openCustomer=()=>setCustomer({id:'',name:'',phone:'',status:'active',note:''});
- const openPrice=()=>setPrice({id:'',name:'',amount:60000,durationMinutes:90,airConditioning:false,status:'active',order:props.pricePlans.length+1,note:''});
- const primaryAction=view==='schedule'||view==='bookings'?{label:'Tạo lịch thuê',icon:<Plus size={15}/>,onClick:openNew}:view==='customers'?{label:'Thêm khách',icon:<UserRound size={14}/>,onClick:openCustomer}:view==='prices'?{label:'Thêm bảng giá',icon:<Tags size={14}/>,onClick:openPrice}:null;
+function parseRuleSchedules(rule: string) {
+  return rule.split(';').map(item => item.trim()).filter(Boolean).flatMap(item => {
+    const match = item.match(/^((?:T?\d)(?:\s*,\s*T?\d)*)\s+(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/i);
+    if (!match) return [];
+    return match[1].split(',').map(day => {
+      const weekday = Number(day.trim().replace(/^T/i, '')) - 1;
+      return weekday >= 1 && weekday <= 6 ? { weekday, startTime: match[2], endTime: match[3] } : null;
+    }).filter((entry): entry is { weekday: number; startTime: string; endTime: string } => !!entry);
+  });
+}
 
- return <div className="rental-shell grid gap-3"><style>{`
- .rental-shell{width:100%;max-width:100%;min-width:0}.rental-shell>*,.rental-kpi>*{min-width:0}
-  .rental-shell .grid{display:grid}.rental-shell .flex{display:flex}.rental-shell .flex-wrap{flex-wrap:wrap}.rental-shell .items-center{align-items:center}.rental-shell .items-end{align-items:flex-end}.rental-shell .justify-between{justify-content:space-between}.rental-shell .justify-end{justify-content:flex-end}
-  .rental-shell .gap-1{gap:4px}.rental-shell .gap-2{gap:8px}.rental-shell .gap-3{gap:12px}
-  .rental-shell .grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .rental-shell .rounded-lg{border-radius:10px}.rental-shell .rounded-xl{border-radius:12px}.rental-shell .border{border:1px solid #e2e8f0}.rental-shell .border-b{border-bottom:1px solid #e2e8f0}.rental-shell .border-t{border-top:1px solid #f1f5f9}.rental-shell .border-slate-100{border-color:#f1f5f9}.rental-shell .border-slate-200{border-color:#e2e8f0}
-  .rental-shell .bg-white{background:#fff}.rental-shell .bg-rose-50{background:#fff1f2}.rental-shell .bg-indigo-50{background:#eef2ff}
-  .rental-shell .p-2{padding:8px}.rental-shell .p-3{padding:12px}.rental-shell .p-4{padding:16px}.rental-shell .py-2{padding-top:8px;padding-bottom:8px}.rental-shell .py-3{padding-top:12px;padding-bottom:12px}.rental-shell .pb-2{padding-bottom:8px}
-  .rental-shell .mb-1{margin-bottom:4px}.rental-shell .mb-2{margin-bottom:8px}.rental-shell .mb-3{margin-bottom:12px}.rental-shell .mb-4{margin-bottom:16px}.rental-shell .mt-1{margin-top:4px}.rental-shell .mt-2{margin-top:8px}.rental-shell .mt-3{margin-top:12px}.rental-shell .mt-4{margin-top:16px}
-  .rental-shell .text-left{text-align:left}.rental-shell .text-xs{font-size:12px}.rental-shell .text-sm{font-size:14px}.rental-shell .text-lg{font-size:18px}.rental-shell .font-normal{font-weight:400}.rental-shell .font-bold{font-weight:700}.rental-shell .font-black{font-weight:900}.rental-shell .uppercase{text-transform:uppercase}.rental-shell .tracking-wide{letter-spacing:.04em}
-  .rental-shell .text-slate-500{color:#64748b}.rental-shell .text-slate-600{color:#475569}.rental-shell .text-slate-800{color:#1e293b}.rental-shell .text-slate-900{color:#0f172a}.rental-shell .text-amber-700{color:#b45309}.rental-shell .text-rose-700{color:#be123c}.rental-shell .text-emerald-700{color:#047857}.rental-shell .text-indigo-700{color:#4338ca}
-  .rental-shell .truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  @media(min-width:640px){.rental-shell .sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:768px){.rental-shell .md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:1280px){.rental-shell .xl\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-  .rental-tabs{width:100%;max-width:100%;min-width:0;overflow-x:auto}.rental-tabs>div{width:max-content;min-width:max-content;flex-wrap:nowrap!important}
-  .rental-mobile,.rental-mobile-action{display:none}
-  .rental-filterbar>div:first-child{flex:1 1 220px}
-  @media(max-width:767px){.rental-desktop{display:none}.rental-mobile{display:grid}.rental-mobile-action{display:block}.rental-filterbar>div:first-child{flex-basis:100%;width:100%!important}.rental-filterbar>div:first-child input{width:100%!important}}
- `}</style>
- <PageToolbar title="Thuê phòng" actions={primaryAction?<Button size="sm" icon={primaryAction.icon} onClick={primaryAction.onClick}>{primaryAction.label}</Button>:undefined}><div className="rental-tabs"><ToolbarTabs tabs={tabs} active={view} onChange={value=>setView(value as View)}/></div></PageToolbar>
- {primaryAction&&<div className="rental-mobile-action"><Button fullWidth icon={primaryAction.icon} onClick={primaryAction.onClick}>{primaryAction.label}</Button></div>}
- {view!=='prices'&&view!=='customers'&&<ActionableKpiGrid><ActionableKpi icon={Clock3} value={kpiBookings.length} label="Số ca" sub="Theo phạm vi đang chọn" tone="primary"/><ActionableKpi icon={CircleDollarSign} value={<MoneyText value={due} compact/>} label="Phải thu" sub="Không tính ca đã hủy" tone="info"/><ActionableKpi icon={ReceiptText} value={<MoneyText value={paid} compact tone="success"/>} label="Đã thu" sub="Theo ngày giao dịch" tone="success"/><ActionableKpi icon={Wallet} value={<MoneyText value={balance} compact tone={balance>0?'warning':'success'}/>} label="Còn phải thu" sub="Cần tiếp tục đối soát" tone={balance>0?'warning':'success'}/></ActionableKpiGrid>}
- {(view==='schedule'||view==='bookings')&&<><FilterBar className="rental-filterbar" search={query} onSearch={setQuery} searchPlaceholder="Tìm lịch, khách hoặc SĐT..." filters={<><Select value={range} onChange={setRange} options={[{value:'today',label:'Hôm nay'},{value:'7d',label:'7 ngày tới'},{value:'month',label:'Tháng này'},{value:'all',label:'Tất cả thời gian'}]} size="sm" style={{width:145}}/><Select value={status} onChange={setStatus} options={[{value:'active',label:'Hiệu lực'},{value:'all',label:'Tất cả'},{value:'completed',label:'Hoàn thành'},{value:'cancelled',label:'Đã hủy'}]} size="sm" style={{width:145}}/></>} hasActiveFilter={!!query||range!=='7d'||status!=='active'} onReset={()=>{setQuery('');setRange('7d');setStatus('active');}}/>
-  {view==='bookings'?<><div className="rental-desktop"><DataTable columns={columns} data={visible} rowKey="id" loading={props.loading} emptyText="Chưa có ca thuê phù hợp" emptySub="Thử đổi thời gian hoặc trạng thái lọc."/></div><div className="rental-mobile" style={{gap:8}}>{visible.map(booking=><MobileCard key={booking.id} title={booking.name} subtitle={`${booking.date} · ${booking.startTime}-${booking.endTime}`} badge={<StatusBadge status={booking.status} label={labels[booking.status]} tone={tone(booking.status)}/>} rows={[{label:'Khách',value:booking.renterName},{label:'Còn thu',value:<MoneyText value={pay(booking,props.payments).balance} tone={pay(booking,props.payments).balance>0?'warning':'success'}/>}]} actions={bookingActions(booking)}/>)}{!visible.length&&<EmptyState compact text="Chưa có ca thuê phù hợp"/>}</div></>:<section style={{background:'#fff',border:'1px solid #e2e8f0',borderRadius:14,overflow:'hidden'}}><div className="rental-desktop" style={{padding:'4px 14px'}}>{Object.entries(groups).map(([date,list])=><div key={date} style={{padding:'10px 0 2px'}}><div style={{padding:'0 0 8px',borderBottom:'1px solid #e2e8f0',fontSize:13,fontWeight:900,color:'#334155'}}>{date} <span style={{fontSize:11,color:'#94a3b8'}}>· {list.length} ca</span></div>{list.map(booking=><div key={booking.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'9px 0',borderBottom:'1px solid #f1f5f9'}}><div><strong style={{fontSize:13,color:'#0f172a'}}>{booking.startTime}-{booking.endTime} · {booking.name}</strong><div style={{marginTop:2,fontSize:11,color:'#64748b'}}>{booking.renterName} · {pay(booking,props.payments).balance?`còn ${money(pay(booking,props.payments).balance)}`:'đã đủ'}</div></div>{bookingActions(booking)}</div>)}</div>)}{!visible.length&&<EmptyState text="Chưa có lịch thuê phù hợp" sub="Thử đổi thời gian hoặc trạng thái lọc."/>}</div><div className="rental-mobile" style={{gap:8,padding:10}}>{visible.map(booking=><MobileCard key={booking.id} title={booking.name} subtitle={`${booking.date} · ${booking.startTime}-${booking.endTime}`} badge={<StatusBadge status={booking.status} label={labels[booking.status]} tone={tone(booking.status)}/>} rows={[{label:'Khách',value:booking.renterName},{label:'Còn thu',value:<MoneyText value={pay(booking,props.payments).balance} tone={pay(booking,props.payments).balance>0?'warning':'success'}/>}]} actions={bookingActions(booking)}/>)}{!visible.length&&<EmptyState compact text="Chưa có lịch thuê phù hợp"/>}</div></section>}
- </>}
- {view==='payments'&&<><div className="rental-desktop"><DataTable columns={paymentColumns} data={paymentRows} rowKey="id" loading={props.loading} emptyText="Chưa có giao dịch" emptySub="Ghi thu hoặc hoàn tiền từ danh sách ca thuê."/></div><div className="rental-mobile" style={{gap:8}}>{paymentRows.map(row=><MobileCard key={row.id} title={row.bookingName} subtitle={`${row.payment.date} · ${row.payment.method==='bank'?'Chuyển khoản':'Tiền mặt'}`} badge={<StatusBadge status={row.payment.transactionType} label={row.payment.transactionType==='refund'?'Hoàn tiền':'Thu tiền'} tone={row.payment.transactionType==='refund'?'danger':'success'}/>} rows={[{label:'Số tiền',value:<MoneyText value={row.signedAmount} tone={row.signedAmount<0?'danger':'success'}/>},{label:'Ghi chú',value:row.payment.note||'-'}]}/>)}{!paymentRows.length&&<EmptyState compact text="Chưa có giao dịch"/>}</div></>}
- {view==='customers'&&<><div className="rental-desktop"><DataTable columns={customerColumns} data={customerRows} rowKey="id" loading={props.loading} emptyText="Chưa có khách thuê" emptySub="Khách sẽ tự tạo khi lập lịch, hoặc thêm trước tại đây."/></div><div className="rental-mobile" style={{gap:8}}>{customerRows.map(row=><MobileCard key={row.id} title={row.item.name} subtitle={row.item.phone} badge={<StatusBadge status={row.item.status} label={row.item.status==='active'?'Đang dùng':'Ngừng dùng'} tone={row.item.status==='active'?'success':'neutral'}/>} rows={[{label:'Số ca',value:row.bookingCount},{label:'Còn thu',value:<MoneyText value={row.balance} tone={row.balance>0?'warning':'success'}/>}]} actions={<Button size="xs" variant="outline" onClick={()=>setCustomer(row.item)}>Sửa</Button>}/>)}{!customerRows.length&&<EmptyState compact text="Chưa có khách thuê"/>}</div></>}
- {view==='reports'&&<><FilterBar filters={<Input type="month" value={month} onChange={setMonth} size="sm" style={{width:160}}/>}/><DataTable columns={reportColumns} data={reportRows} rowKey="id" scrollX={false}/><div style={{fontSize:11,color:'#64748b',padding:'0 4px'}}>Chỉ dùng dữ liệu Thuê phòng; không cộng vào học phí hoặc thu chi trung tâm.</div></>}
- {view==='prices'&&<><div className="rental-desktop"><DataTable columns={priceColumns} data={priceRows} rowKey={row=>row.id||row.name} emptyText="Chưa có bảng giá"/></div><div className="rental-mobile" style={{gap:8}}>{priceRows.map(row=><MobileCard key={row.id||row.name} title={row.name} subtitle={`${row.durationMinutes} phút · ${row.airConditioning?'Có điều hòa':'Không điều hòa'}`} badge={<StatusBadge status={row.status} label={row.status==='active'?'Đang áp dụng':'Ngừng áp dụng'} tone={row.status==='active'?'success':'neutral'}/>} rows={[{label:'Đơn giá',value:<MoneyText value={row.amount}/>}]} actions={<Button size="xs" variant="outline" onClick={()=>setPrice(row)}>Sửa</Button>}/> )}</div></>}
- <BookingModal key={`booking-${edit?.id||'new'}-${!!edit}`} item={edit} customers={props.customers} plans={props.pricePlans} allBookings={props.bookings} saving={props.saving} onClose={()=>setEdit(null)} onSave={props.onSaveBooking}/>
- <PaymentModal key={`payment-${collect?.id||'none'}-${!!collect}`} item={collect} paid={collect?pay(collect,props.payments).paid:0} saving={props.saving} onClose={()=>setCollect(null)} onSave={props.onSavePayment}/>
- <CustomerModal key={`customer-${customer?.id||'new'}-${!!customer}`} customer={customer} saving={props.saving} onClose={()=>setCustomer(null)} onSave={props.onSaveCustomer}/>
- <PriceModal key={`price-${price?.id||'new'}-${!!price}`} price={price} saving={props.saving} onClose={()=>setPrice(null)} onSave={props.onSavePricePlan}/>
- </div>;
+const pricePlanValue = (plan: RentalPricePlan) => plan.id || `amount:${plan.amount}`;
+const pricePlanLabel = (plan: RentalPricePlan) => `${plan.amount.toLocaleString('vi-VN')}đ — ${plan.airConditioning ? 'Có điều hòa' : 'Không điều hòa'}`;
+
+const statusBadge = (status: string) => {
+  if (status === 'paid') return <StatusBadge status="paid" label="Đã thu" tone="success"/>;
+  if (status === 'overdue') return <StatusBadge status="overdue" label="Quá hạn" tone="danger"/>;
+  return <StatusBadge status="unpaid" label="Chưa thu" tone="warning"/>;
+};
+
+function PaymentModal({ period, saving, onClose, onSave }: {
+  period: RentalMonthlyPeriod | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (input: RentalMonthlyPaymentInput) => Promise<void>;
+}) {
+  const [date, setDate] = useState(localYmd());
+  const [method, setMethod] = useState<'cash' | 'bank'>('cash');
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    if (!period) return;
+    setDate(localYmd());
+    setMethod('cash');
+    setNote('');
+  }, [period]);
+
+  const submit = async () => {
+    if (!period || period.balance <= 0) return;
+    try {
+      await onSave({ periodId: period.id, date: dmy(date), method, note: note.trim() });
+      onClose();
+    } catch {}
+  };
+
+  return (
+    <ModalForm open={!!period} onClose={onClose} onSubmit={submit} title="Thu tiền thuê" subtitle={period ? `${period.name} · ${period.startDate}–${period.endDate}` : ''} submitLabel="Xác nhận thu đủ" isSaving={saving}>
+      <div style={{ padding: '14px 16px', marginBottom: 14, border: '1px solid #c7d2fe', borderRadius: 12, background: '#eef2ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <span style={{ fontSize: 13, fontWeight: 800, color: '#475569' }}>Số tiền thu đủ</span>
+        <MoneyText value={period?.balance || 0}/>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+        <Input label="Ngày thu" type="date" value={date} onChange={setDate}/>
+        <Select label="Hình thức" value={method} onChange={value => setMethod(value as 'cash' | 'bank')} options={[{ value: 'cash', label: 'Tiền mặt' }, { value: 'bank', label: 'Chuyển khoản' }]}/>
+        <Input label="Ghi chú" value={note} onChange={setNote}/>
+      </div>
+    </ModalForm>
+  );
+}
+
+function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
+  open: boolean;
+  editing: RentalSlot | null;
+  pricePlans: RentalPricePlan[];
+  saving: boolean;
+  onClose: () => void;
+  onSave: (input: RentalSlotInput) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [renterName, setRenterName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [startDate, setStartDate] = useState(localYmd());
+  const [endDate, setEndDate] = useState('2027-05-31');
+  const [priceKey, setPriceKey] = useState('');
+  const [count, setCount] = useState('2');
+  const [schedules, setSchedules] = useState(defaultSchedules);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const availablePlans = useMemo(() => {
+    const active = pricePlans.filter(plan => plan.status === 'active' && plan.amount > 0).sort((a, b) => a.order - b.order || a.amount - b.amount);
+    if (editing?.unitPrice && !active.some(plan => plan.amount === editing.unitPrice)) {
+      return [...active, { id: '', name: 'Đơn giá hiện tại', amount: editing.unitPrice, durationMinutes: 90, airConditioning: editing.unitPrice >= 70_000, status: 'active' as const, order: 999, note: '' }];
+    }
+    return active;
+  }, [editing?.unitPrice, pricePlans]);
+  const selectedPlan = availablePlans.find(plan => pricePlanValue(plan) === priceKey) || null;
+  const basePlan = availablePlans.filter(plan => !plan.airConditioning).sort((a, b) => a.amount - b.amount)[0] || selectedPlan;
+
+  useEffect(() => {
+    if (!open) return;
+    const parsedSchedules = editing ? parseRuleSchedules(editing.weeklyRule) : [];
+    const nextSchedules = [...parsedSchedules, ...defaultSchedules].slice(0, 3);
+    const targetPlan = availablePlans.find(plan => plan.amount === (editing?.unitPrice || 60_000)) || availablePlans[0];
+    setName(editing?.name || '');
+    setRenterName(editing?.renterName || '');
+    setPhone(editing?.renterPhone || '');
+    setStartDate(editing ? inputDate(editing.startDate) : localYmd());
+    setEndDate(editing ? inputDate(editing.endDate) : '2027-05-31');
+    setPriceKey(targetPlan ? pricePlanValue(targetPlan) : '');
+    setCount(String(Math.max(parsedSchedules.length, editing?.weeklySessions || 0, 2) >= 3 ? 3 : 2));
+    setSchedules(nextSchedules);
+    setNote(editing?.note || '');
+    setError('');
+  }, [availablePlans, editing, open]);
+
+  const updateSchedule = (index: number, patch: Partial<(typeof schedules)[number]>) => setSchedules(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+  const weekdayOptions = [1, 2, 3, 4, 5, 6].map(value => ({ value: String(value), label: `Thứ ${value + 1}` }));
+
+  const submit = async () => {
+    const selected = schedules.slice(0, Number(count));
+    const normalizedPhone = phoneDigits(phone);
+    if (!name.trim() || !renterName.trim() || normalizedPhone.length < 9 || !selectedPlan) {
+      setError('Cần nhập đủ tên suất, giáo viên, số điện thoại và bảng giá.');
+      return;
+    }
+    if (endDate < startDate || selected.some(item => item.endTime <= item.startTime)) {
+      setError('Ngày kết thúc hoặc khung giờ chưa hợp lệ.');
+      return;
+    }
+    try {
+      await onSave({
+        id: editing?.id,
+        name: name.trim(),
+        renterName: renterName.trim(),
+        renterPhone: normalizedPhone,
+        roomName: 'Phòng học',
+        startDate: dmy(startDate),
+        endDate: dmy(endDate),
+        unitPrice: selectedPlan.amount,
+        pricePlanId: selectedPlan.id,
+        scheduleSlots: selected,
+        note: note.trim(),
+      });
+      onClose();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : editing ? 'Không thể cập nhật suất thuê.' : 'Không thể tạo suất thuê.');
+    }
+  };
+
+  return (
+    <ModalForm open={open} onClose={onClose} onSubmit={submit} title={editing ? 'Sửa suất thuê' : 'Thêm suất thuê'} subtitle="Lịch cố định được dùng để tự tính số buổi từng tháng." submitLabel={editing ? 'Lưu thay đổi' : 'Tạo suất thuê'} isSaving={saving}>
+      {error && <div style={{ color: '#be123c', fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{error}</div>}
+      {editing && <div style={{ padding: '9px 11px', marginBottom: 12, border: '1px solid #c7d2fe', borderRadius: 10, background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 750 }}>Kỳ đã thu được giữ nguyên. Lịch và giá mới chỉ tính lại các kỳ chưa thu.</div>}
+      <div style={{ display: 'grid', gap: 12 }}>
+        <section style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff' }}>
+          <div style={{ marginBottom: 10, fontSize: 12, fontWeight: 900, color: '#475569' }}>Thông tin suất</div>
+          <div className="rental-slot-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
+            <Input label="Tên suất" value={name} onChange={setName}/>
+            <Input label="Giáo viên" value={renterName} onChange={setRenterName}/>
+            <Input label="Số điện thoại" value={phone} onChange={setPhone}/>
+            <Input label="Ghi chú" value={note} onChange={setNote}/>
+          </div>
+        </section>
+        <section style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 12, background: '#f8fafc' }}>
+          <div style={{ marginBottom: 10, fontSize: 12, fontWeight: 900, color: '#475569' }}>Thời hạn và đơn giá</div>
+          <div className="rental-slot-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
+            <Input label="Ngày bắt đầu" type="date" value={startDate} onChange={setStartDate}/>
+            <Input label="Ngày kết thúc" type="date" value={endDate} onChange={setEndDate}/>
+            <Select label="Bảng giá" value={priceKey} onChange={setPriceKey} options={availablePlans.map(plan => ({ value: pricePlanValue(plan), label: pricePlanLabel(plan) }))}/>
+            <Select label="Số buổi/tuần" value={count} onChange={setCount} options={[{ value: '2', label: '2 buổi/tuần' }, { value: '3', label: '3 buổi/tuần' }]}/>
+          </div>
+          {selectedPlan && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 10, padding: '9px 11px', borderRadius: 9, background: selectedPlan.airConditioning ? '#fff7ed' : '#ecfdf5', color: '#475569', fontSize: 12, fontWeight: 750 }}>
+            <span>{selectedPlan.airConditioning && basePlan ? `${basePlan.amount.toLocaleString('vi-VN')}đ + ${(selectedPlan.amount - basePlan.amount).toLocaleString('vi-VN')}đ điều hòa` : 'Không điều hòa'}</span>
+            <MoneyText value={selectedPlan.amount}/>
+          </div>}
+        </section>
+      </div>
+      <section style={{ display: 'grid', gap: 10, marginTop: 12, padding: 12, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff' }}>
+        <div style={{ fontSize: 12, fontWeight: 900, color: '#475569' }}>Lịch cố định</div>
+        {schedules.slice(0, Number(count)).map((item, index) => (
+          <div key={index} className="rental-schedule-input-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+            <Select label={`Lịch ${index + 1}`} value={String(item.weekday)} onChange={value => updateSchedule(index, { weekday: Number(value) })} options={weekdayOptions}/>
+            <Input label="Bắt đầu" type="time" value={item.startTime} onChange={value => updateSchedule(index, { startTime: value })}/>
+            <Input label="Kết thúc" type="time" value={item.endTime} onChange={value => updateSchedule(index, { endTime: value })}/>
+          </div>
+        ))}
+      </section>
+    </ModalForm>
+  );
+}
+
+export default function RoomRentalTab(props: Props) {
+  const [selected, setSelected] = useState<RentalRow | null>(null);
+  const [collecting, setCollecting] = useState<RentalMonthlyPeriod | null>(null);
+  const [slotFormOpen, setSlotFormOpen] = useState(false);
+  const [editingSlot, setEditingSlot] = useState<RentalSlot | null>(null);
+
+  const slotById = useMemo(() => Object.fromEntries(props.slots.map(slot => [slot.id, slot])), [props.slots]);
+  const rows = useMemo(() => props.monthlyPeriods.map(period => {
+    const slot = slotById[period.slotId];
+    return slot ? { ...slot, period } : null;
+  }).filter((row): row is RentalRow => !!row), [props.monthlyPeriods, slotById]);
+
+  const totalSessions = rows.reduce((sum, row) => sum + row.period.plannedSessions, 0);
+  const totalDue = rows.reduce((sum, row) => sum + row.period.due, 0);
+  const totalPaid = rows.reduce((sum, row) => sum + row.period.paid, 0);
+  const totalBalance = rows.reduce((sum, row) => sum + row.period.balance, 0);
+  const monthOptions = useMemo(() => rentalMonthOptions(props.month), [props.month]);
+
+  const paymentsForSelected = selected ? props.payments.filter(payment => payment.monthlyPeriodId === selected.period.id) : [];
+  const selectedPricePlan = selected ? props.pricePlans.find(plan => plan.amount === selected.unitPrice) : null;
+  const openZalo = (phone: string) => window.open(`https://zalo.me/${phoneDigits(phone)}`, '_blank', 'noopener,noreferrer');
+  const openCollect = (period: RentalMonthlyPeriod) => { if (period.balance > 0) setCollecting(period); };
+  const openAdd = () => { setEditingSlot(null); setSlotFormOpen(true); };
+  const openEdit = (slot: RentalSlot) => { setSelected(null); setEditingSlot(slot); setSlotFormOpen(true); };
+
+  const columns = [
+    { key: 'name', label: 'Suất thuê', width: 130, render: (_: unknown, row: RentalRow) => <strong>{row.name}</strong> },
+    { key: 'schedule', label: 'Lịch', width: 190, render: (_: unknown, row: RentalRow) => <div style={{ display: 'grid', gap: 3 }}>{expandedRuleLines(row.weeklyRule).map(line => <span key={line} style={{ whiteSpace: 'nowrap' }}>{line}</span>)}</div> },
+    { key: 'period', label: 'Kỳ hiện tại', width: 165, render: (_: unknown, row: RentalRow) => `${row.period.startDate}–${row.period.endDate}` },
+    { key: 'sessions', label: 'Số buổi', width: 90, align: 'center' as const, render: (_: unknown, row: RentalRow) => row.period.plannedSessions },
+    { key: 'amount', label: 'Tiền thuê', width: 125, align: 'right' as const, render: (_: unknown, row: RentalRow) => <MoneyText value={row.period.due}/> },
+    { key: 'status', label: 'Trạng thái', width: 105, render: (_: unknown, row: RentalRow) => statusBadge(row.period.status) },
+    { key: 'actions', label: 'Thao tác', width: 145, align: 'right' as const, render: (_: unknown, row: RentalRow) => (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }} onClick={event => event.stopPropagation()}>
+        <Button size="xs" variant="outline" disabled={row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
+        <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>•••</Button>
+      </div>
+    ) },
+  ];
+
+  const tabs: { id: OperationsSub; label: string }[] = [
+    { id: 'schedule', label: 'Lịch dạy' },
+    { id: 'lessons', label: 'Buổi học' },
+    { id: 'attendance', label: 'Chuyên cần' },
+    { id: 'rental', label: 'Thuê phòng' },
+  ];
+
+  return (
+    <div className="room-rental-monthly" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, width: '100%', maxWidth: '100%', minWidth: 0 }}>
+      <style>{`
+        .room-rental-monthly .ltn-data-table{table-layout:fixed}
+        .room-rental-monthly .rental-mobile-list{display:none}
+        .rental-detail-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+        .rental-detail-content{display:grid;gap:12px}
+        .rental-detail-section{border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden}
+        .rental-detail-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e2e8f0;background:#f8fafc}
+        .rental-detail-section-title{display:flex;align-items:center;gap:7px;margin:0;color:#334155;font-size:12px;font-weight:900}
+        .rental-detail-section-count{color:#6366f1;background:#eef2ff;border:1px solid #c7d2fe;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:900;white-space:nowrap}
+        .rental-detail-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff}
+        .rental-detail-meta-item{min-width:0;padding:11px 12px;border-right:1px solid #e2e8f0}
+        .rental-detail-meta-item:last-child{border-right:0}
+        .rental-detail-meta-label{margin:0;color:#94a3b8;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.05em}
+        .rental-detail-meta-value{margin:4px 0 0;color:#0f172a;font-size:13px;font-weight:900;line-height:1.3}
+        .rental-detail-meta-note{margin:3px 0 0;color:#64748b;font-size:11px;font-weight:700;line-height:1.3}
+        .rental-detail-schedule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px 12px}
+        .rental-detail-schedule-card{min-width:0;padding:10px;border:1px solid #ddd6fe;border-left:3px solid #6366f1;border-radius:10px;background:#fafaff}
+        .rental-detail-schedule-day{display:inline-flex;padding:2px 7px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:10px;font-weight:900}
+        .rental-detail-schedule-time{margin:6px 0 0;color:#1e293b;font-size:13px;font-weight:900;white-space:nowrap}
+        .rental-detail-payment-empty{display:flex;align-items:center;gap:8px;padding:11px 12px;color:#64748b;background:#fff;font-size:12px;font-weight:750}
+        .rental-detail-payment-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid #eef2f7;font-size:12px}
+        .rental-detail-payment-row:last-child{border-bottom:0}
+        @media(max-width:720px){
+          .room-rental-monthly{overflow-x:hidden}
+          .room-rental-monthly>*{min-width:0;max-width:100%}
+          .room-rental-monthly .ltn-page-toolbar-controls{overflow-x:auto;flex-wrap:nowrap!important;width:100%;max-width:100%}
+          .room-rental-monthly .ltn-page-toolbar-controls>div:first-child button{padding:7px 8px!important;font-size:12px!important}
+          .room-rental-monthly .rental-desktop-table{display:none}
+          .room-rental-monthly .rental-mobile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;min-width:0}
+          .room-rental-monthly .rental-schedule-input-row,.rental-slot-grid-2{grid-template-columns:1fr!important}
+          .rental-detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .rental-detail-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .rental-detail-meta-item{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0}
+          .rental-detail-meta-item:nth-child(2n){border-right:0}
+          .rental-detail-meta-item:nth-last-child(-n+2){border-bottom:0}
+          .rental-detail-schedule-grid{grid-template-columns:1fr}
+        }
+      `}</style>
+      <PageToolbar title="Vận hành" actions={<Button size="sm" icon={<Plus size={15}/>} onClick={openAdd}>Thêm suất</Button>} controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
+        <ToolbarTabs tabs={tabs} active={props.sub} onChange={props.setSub}/>
+        <Select value={props.month} onChange={props.setMonth} options={monthOptions} size="sm" style={{ width: 116, flexShrink: 0 }}/>
+      </PageToolbar>
+
+      {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
+
+      <ActionableKpiGrid>
+        <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>
+        <ActionableKpi icon={ReceiptText} value={<MoneyText value={totalDue} compact/>} label="Phải thu" tone="info"/>
+        <ActionableKpi icon={Banknote} value={<MoneyText value={totalPaid} compact tone="success"/>} label="Đã thu" tone="success"/>
+        <ActionableKpi icon={Wallet} value={<MoneyText value={totalBalance} compact tone={totalBalance ? 'warning' : 'success'}/>} label="Còn thu" tone={totalBalance ? 'warning' : 'success'}/>
+      </ActionableKpiGrid>
+
+      <div className="rental-desktop-table">
+        <DataTable<RentalRow> columns={columns} data={rows} rowKey="id" loading={props.loading} emptyText={props.loading ? 'Đang tải dữ liệu thuê phòng...' : 'Không có suất thuê trong tháng này'} onRowClick={row => setSelected(row)}/>
+      </div>
+
+      <div className="rental-mobile-list">
+        {props.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13, fontWeight: 700 }}>Đang tải dữ liệu thuê phòng...</div>}
+        {rows.map(row => (
+          <MobileCard
+            key={row.id}
+            title={row.name}
+            subtitle={<span style={{ display: 'grid', gap: 2 }}>{expandedRuleLines(row.weeklyRule).map(line => <span key={line}>{line}</span>)}</span>}
+            badge={statusBadge(row.period.status)}
+            rows={[
+              { label: 'Kỳ hiện tại', value: `${row.period.startDate}–${row.period.endDate}` },
+              { label: 'Số buổi', value: row.period.plannedSessions },
+              { label: 'Tiền thuê', value: <MoneyText value={row.period.due}/> },
+            ]}
+            actions={<div style={{ display: 'flex', gap: 6 }} onClick={event => event.stopPropagation()}>
+              <Button size="xs" variant="outline" disabled={row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
+              <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>Chi tiết</Button>
+            </div>}
+            onClick={() => setSelected(row)}
+          />
+        ))}
+        {!props.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13, fontWeight: 700 }}>Không có suất thuê trong tháng này.</div>}
+      </div>
+
+      <PaymentModal period={collecting} saving={props.saving} onClose={() => setCollecting(null)} onSave={props.onSaveMonthlyPayment}/>
+      <SlotFormModal open={slotFormOpen} editing={editingSlot} pricePlans={props.pricePlans} saving={props.saving} onClose={() => setSlotFormOpen(false)} onSave={props.onSaveSlot}/>
+
+      {selected && <DetailModal
+        open
+        onClose={() => setSelected(null)}
+        title={selected.name}
+        subtitle={`${selected.renterName} · ${phoneDigits(selected.renterPhone)}`}
+        status={statusBadge(selected.period.status)}
+        primaryAction={<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
+          <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>
+          <Button size="sm" variant="outline" icon={<MessageCircle size={14}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
+        </div>}
+        width={720}
+        summary={<div className="rental-detail-summary">
+          <DetailMetric label="Số buổi" value={selected.period.plannedSessions} tone="sky" valueSize={18}/>
+          <DetailMetric label="Tiền thuê" value={`${selected.period.due.toLocaleString('vi-VN')}đ`} tone="violet" valueSize={18} truncate/>
+          <DetailMetric label="Đã thu" value={`${selected.period.paid.toLocaleString('vi-VN')}đ`} tone="emerald" valueSize={18} truncate/>
+          <DetailMetric label="Còn thu" value={`${selected.period.balance.toLocaleString('vi-VN')}đ`} tone={selected.period.balance > 0 ? 'amber' : 'emerald'} valueSize={18} truncate/>
+        </div>}
+      >
+        <div className="rental-detail-content">
+          <section className="rental-detail-section">
+            <div className="rental-detail-meta">
+              <div className="rental-detail-meta-item">
+                <p className="rental-detail-meta-label">Phòng</p>
+                <p className="rental-detail-meta-value">{selected.roomName}</p>
+                <p className="rental-detail-meta-note">Lịch thuê cố định</p>
+              </div>
+              <div className="rental-detail-meta-item">
+                <p className="rental-detail-meta-label">Thời hạn thuê</p>
+                <p className="rental-detail-meta-value">{selected.startDate}–{selected.endDate}</p>
+                <p className="rental-detail-meta-note">Đến hết thời hạn đã đăng ký</p>
+              </div>
+              <div className="rental-detail-meta-item">
+                <p className="rental-detail-meta-label">Kỳ tháng</p>
+                <p className="rental-detail-meta-value">{selected.period.startDate}–{selected.period.endDate}</p>
+                <p className="rental-detail-meta-note">Buổi cuối {selected.period.lastSessionDate || '—'}</p>
+              </div>
+              <div className="rental-detail-meta-item">
+                <p className="rental-detail-meta-label">Đơn giá</p>
+                <p className="rental-detail-meta-value">{selected.unitPrice.toLocaleString('vi-VN')}đ/buổi</p>
+                <p className="rental-detail-meta-note">{selectedPricePlan?.airConditioning ? 'Có điều hòa · +10.000đ' : 'Không điều hòa'}</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="rental-detail-section">
+            <div className="rental-detail-section-head">
+              <p className="rental-detail-section-title"><CalendarDays size={15} color="#4f46e5"/>Lịch cố định</p>
+              <span className="rental-detail-section-count">{expandedRuleLines(selected.weeklyRule).length} buổi/tuần</span>
+            </div>
+            <div className="rental-detail-schedule-grid">
+              {expandedRuleLines(selected.weeklyRule).map(line => {
+                const [day, ...timeParts] = line.split('·');
+                const dayLabel = day.trim().replace(/^T(\d)$/i, 'Thứ $1');
+                return <div key={line} className="rental-detail-schedule-card">
+                  <span className="rental-detail-schedule-day">{dayLabel}</span>
+                  <p className="rental-detail-schedule-time">{timeParts.join('·').trim()}</p>
+                </div>;
+              })}
+            </div>
+          </section>
+
+          <section className="rental-detail-section">
+            <div className="rental-detail-section-head">
+              <p className="rental-detail-section-title"><ReceiptText size={15} color="#059669"/>Phiếu thu tháng</p>
+              {paymentsForSelected.length > 0 && <span className="rental-detail-section-count">{paymentsForSelected.length} phiếu</span>}
+            </div>
+            {paymentsForSelected.length === 0
+              ? <div className="rental-detail-payment-empty"><ReceiptText size={15}/>Chưa có phiếu thu trong kỳ này.</div>
+              : paymentsForSelected.map(payment => <div key={payment.id} className="rental-detail-payment-row"><span>{payment.date} · {payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>)}
+          </section>
+        </div>
+      </DetailModal>}
+    </div>
+  );
 }

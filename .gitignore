@@ -19,3 +19,6 @@ playwright-report/
 .clasp.json
 client_secret*.json
 service-account*.json
+
+.vercel
+.env*

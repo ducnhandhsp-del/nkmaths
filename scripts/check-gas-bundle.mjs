@@ -11,6 +11,12 @@ const [code, manifestRaw] = await Promise.all([
   readFile(manifestPath, 'utf8'),
 ]);
 
+try {
+  new Function(code);
+} catch (err) {
+  throw new Error(`apps-script/Code.gs has invalid JavaScript syntax: ${err.message}`);
+}
+
 const requiredPatterns = [
   ['doGet', /\bfunction\s+doGet\s*\(/],
   ['doPost', /\bfunction\s+doPost\s*\(/],
@@ -28,6 +34,7 @@ const requiredActions = [
   'getData',
   'saveHS',
   'updateHS',
+  'transferStudents',
   'deleteHS',
   'saveClass',
   'updateClass',
@@ -38,11 +45,6 @@ const requiredActions = [
   'saveExpense',
   'updateExpense',
   'deleteExpense',
-  'getRoomRental',
-  'saveRentalBooking',
-  'updateRentalBooking',
-  'deleteRentalBooking',
-  'saveRentalPayment',
   'getScores',
   'saveAssessment',
   'updateAssessment',
@@ -52,6 +54,7 @@ const requiredActions = [
   'saveDiary',
   'updateDiary',
   'deleteDiary',
+  'repairCoreIntegrity',
   'saveTeacher',
   'updateTeacher',
   'deleteTeacher',
@@ -61,6 +64,39 @@ for (const action of requiredActions) {
   if (!code.includes(`${action}: ${action}`)) {
     throw new Error(`apps-script/Code.gs is missing action mapping: ${action}`);
   }
+}
+
+const requiredIntegrityFunctions = [
+  'findLessonSlotConflict',
+  'closeActiveEnrollments',
+  'buildCoreIntegrityAudit',
+  'mergeDuplicateLessonGroup',
+];
+
+for (const fn of requiredIntegrityFunctions) {
+  if (!new RegExp(`\\bfunction\\s+${fn}\\s*\\(`).test(code)) {
+    throw new Error(`apps-script/Code.gs is missing integrity guard: ${fn}`);
+  }
+}
+
+const requiredRentalMappings = [
+  'getRoomRental: getRoomRentalV5',
+  'saveRentalSlot: saveRentalSlotV5',
+  'updateRentalSlot: updateRentalSlotV5',
+  'saveRentalMonthlyPayment: saveRentalMonthlyPaymentV5',
+];
+
+for (const mapping of requiredRentalMappings) {
+  if (!code.includes(mapping)) throw new Error(`apps-script/Code.gs is missing rental V5 mapping: ${mapping}`);
+}
+
+for (const removedMapping of ['getRoomRentalSlotSessions:', 'markRentalSessionAbsent:', 'rescheduleRentalSession:', 'createRentalMakeup:']) {
+  const action = removedMapping.slice(0, -1);
+  if (new RegExp(`\\n\\s+${action}:\\s+[A-Za-z_]`).test(code)) throw new Error(`Removed rental session action is still exposed: ${removedMapping}`);
+}
+
+for (const legacyAction of ['saveRentalBooking', 'updateRentalBooking', 'deleteRentalBooking', 'saveRentalPayment', 'saveRentalCustomer', 'saveRentalPricePlan']) {
+  if (new RegExp(`\\n\\s+${legacyAction}:\\s+[A-Za-z_]`).test(code)) throw new Error(`Legacy rental action must not be exposed: ${legacyAction}`);
 }
 
 let manifest;

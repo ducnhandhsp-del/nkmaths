@@ -150,9 +150,9 @@ export default function StudentsTab({
   const hasActiveFilter = !!qS || !!fCls || statusFilter !== 'active';
   const statusOptions = [
     { value: 'active', label: 'Đang học' },
-    { value: 'all', label: 'Tất cả' },
+    { value: 'all', label: 'Trạng thái' },
     { value: 'inactive', label: 'Đã nghỉ' },
-    { value: 'unassigned', label: 'Chưa có lớp' },
+    { value: 'unassigned', label: 'Xếp lớp' },
   ];
   const setStudentStatusFilter = (value: string) => {
     const next = value as typeof statusFilter;
@@ -289,7 +289,7 @@ export default function StudentsTab({
       <style>{`
         .student-toolbar-title{display:flex;align-items:center;gap:12px}
         .student-mobile-add{display:none}
-        .student-toolbar-filters{width:234px;display:grid;grid-template-columns:66px 70px minmax(0,1fr);align-items:center;gap:8px}
+        .student-toolbar-filters{width:250px;display:grid;grid-template-columns:76px 70px minmax(88px,1fr);align-items:center;gap:8px}
         .student-toolbar-search{width:100%;min-width:0;height:34px;border:1px solid #dbe3ef;border-radius:8px;background:#fff;padding:0 8px;font-size:12px;font-weight:800;color:#0f172a;outline:none}
         .student-toolbar-search::placeholder{color:#94a3b8;font-weight:800}
         .student-toolbar-reset{height:32px;padding:0 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:900;cursor:pointer}
@@ -339,7 +339,7 @@ export default function StudentsTab({
             className="student-toolbar-search"
             value={qS}
             onChange={e => { setQS(e.target.value); setPgS(1); }}
-            placeholder="Tìm"
+            placeholder="Học sinh"
             aria-label="Tìm học sinh"
           />
           <Select value={fCls} onChange={v => { setFCls(v); setPgS(1); }} options={classOptions} style={{ width: '100%', minWidth: 0 }} />

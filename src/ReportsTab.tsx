@@ -33,7 +33,7 @@ import {
   MoneyText,
   PageToolbar,
 } from './uiSystem';
-import type { Expense, Payment, ReportsSub, Student, SummaryData } from './types';
+import type { CoreIntegritySummary, Expense, Payment, ReportsSub, Student, SummaryData } from './types';
 
 interface Props {
   reportsSubtab?: ReportsSub;
@@ -44,6 +44,7 @@ interface Props {
   tlogs: any[];
   uClasses: any[];
   summary: SummaryData | null;
+  integrity?: CoreIntegritySummary;
   curMo: number;
   curYr: number;
   isPaid: (sid: string, mo: number, yr: number) => boolean;
@@ -101,6 +102,7 @@ export default function ReportsTab({
   tlogs,
   uClasses,
   summary,
+  integrity,
   curMo,
   curYr,
   isPaid,
@@ -242,8 +244,8 @@ export default function ReportsTab({
   const yearlyReceiptCount = monthlyRevenue.reduce((sum, row) => sum + row.count, 0);
   const totalClassStudents = classStudentRows.reduce((sum, row) => sum + row.students, 0);
   const dataHealth = useMemo(
-    () => buildDataHealthReport({ students, classes: uClasses, payments, tlogs }),
-    [students, uClasses, payments, tlogs],
+    () => buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity }),
+    [students, uClasses, payments, tlogs, integrity],
   );
   const visibleHealthIssues = dataHealth.issues.filter(issue => issue.count > 0);
   const reportAsOfTs = useMemo(() => {
@@ -325,7 +327,7 @@ export default function ReportsTab({
         .report-health-count{font-size:18px;font-weight:950;color:#0f172a}
         .report-health-detail{margin:0;font-size:11px;line-height:1.35;color:#94a3b8;font-weight:750}
         .report-health-ok{margin:14px;padding:14px 16px;border:1px solid #bbf7d0;border-radius:12px;background:#ecfdf5;display:flex;align-items:center;justify-content:space-between;gap:12px}
-        .report-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:14px}
+        .report-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px}
         .report-toolbar-actions{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
         .report-toolbar-actions button{min-width:54px;justify-content:center}
         @media(max-width:767px){
@@ -358,7 +360,7 @@ export default function ReportsTab({
             </button>
             {!isCurrentPeriod && (
               <button type="button" onClick={() => { setFilterMo(curMo); setFilterYr(curYr); }} style={{ padding: '3px 8px', border: 'none', background: '#eef2ff', color: '#4f46e5', fontSize: 10, fontWeight: 900, cursor: 'pointer', borderRadius: 999, flexShrink: 0 }}>
-                Hiện tại
+                Tháng này
               </button>
             )}
           </div>

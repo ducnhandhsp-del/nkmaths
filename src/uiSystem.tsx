@@ -494,7 +494,7 @@ export function ToolbarTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', flexShrink: 0, maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
       {tabs.map(tab => {
         const selected = active === tab.id;
         return (
@@ -1059,7 +1059,7 @@ export function DrawerPanel({
   children: React.ReactNode;
   width?: number;
 }) {
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 150, display: 'flex', justifyContent: 'flex-end' }} onClick={onClose}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.35)', backdropFilter: 'blur(4px)' }} />
@@ -1850,8 +1850,8 @@ export function ConfirmDialog({
       ? { tone: TONE.warning, icon: AlertTriangle }
       : { tone: TONE.info, icon: Info };
   const Icon = cfg.icon;
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, zIndex: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(4px)' }} onClick={onClose}>
       <section style={{ width: '100%', maxWidth: 420, background: 'white', borderRadius: radius.lg, boxShadow: shadows.xl, padding: 20 }} onClick={e => e.stopPropagation()}>
         <div style={{ width: 52, height: 52, borderRadius: 16, background: cfg.tone.bg, border: `1px solid ${cfg.tone.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' }}>
           <Icon size={24} color={cfg.tone.text} />
@@ -1863,7 +1863,8 @@ export function ConfirmDialog({
           <Button intent={variant === 'danger' ? 'danger' : variant === 'warning' ? 'warning' : 'primary'} onClick={onConfirm} loading={loading}>{confirmLabel}</Button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

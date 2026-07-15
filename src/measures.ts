@@ -12,7 +12,7 @@
  *   - debtStatus tính inline trong FinanceTab
  */
 
-import type { Student, Payment, Expense, TeachingLog, ClassRecord } from './types';
+import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary } from './types';
 import { RULES } from './rules';
 import { isLessonOffLog, parseDMY } from './helpers';
 
@@ -921,11 +921,13 @@ export const buildDataHealthReport = ({
   classes,
   payments,
   tlogs,
+  integrity,
 }: {
   students: Student[];
   classes: Array<Partial<ClassRecord> | Record<string, any>>;
   payments: Payment[];
   tlogs: TeachingLog[];
+  integrity?: CoreIntegritySummary;
 }): DataHealthReport => {
   const classIds = new Set(classes.map(classIdOf).filter(Boolean));
   const studentIds = new Set(students.map(s => String(s.id || '').trim()).filter(Boolean));
@@ -940,6 +942,12 @@ export const buildDataHealthReport = ({
   const paymentWithoutStudent = payments.filter(p => !studentIds.has(String(p.studentId || '').trim())).length;
   const paymentWithoutPeriod = payments.filter(p => !hasExplicitPaymentTuitionPeriod(p)).length;
   const lessonWithoutAttendance = tlogs.filter(log => !isLessonOffLog(log) && (!Array.isArray(log.attendanceList) || log.attendanceList.length === 0)).length;
+  const orphanAttendance = tlogs.reduce((count, log) => count + (Array.isArray(log.attendanceList)
+    ? log.attendanceList.filter(row => !studentIds.has(String(row.maHS || '').trim())).length
+    : 0), 0);
+  const duplicateLessonGroups = Number(integrity?.counts.duplicateLessonGroups || 0);
+  const overlappingEnrollments = Number(integrity?.counts.overlappingEnrollments || 0);
+  const inactiveOpenEnrollments = Number(integrity?.counts.inactiveOpenEnrollments || 0);
 
   const issues: DataHealthIssue[] = [
     {
@@ -983,6 +991,34 @@ export const buildDataHealthReport = ({
       count: lessonWithoutAttendance,
       tone: lessonWithoutAttendance > 0 ? 'warning' : 'success',
       detail: 'Nhật ký buổi học chưa có attendanceList.',
+    },
+    {
+      key: 'duplicate-lessons',
+      label: 'Buổi học trùng',
+      count: duplicateLessonGroups,
+      tone: duplicateLessonGroups > 0 ? 'danger' : 'success',
+      detail: 'Có nhiều mã buổi cho cùng lớp, ngày và giờ học.',
+    },
+    {
+      key: 'orphan-attendance',
+      label: 'Điểm danh lệch HS',
+      count: orphanAttendance,
+      tone: orphanAttendance > 0 ? 'danger' : 'success',
+      detail: 'Điểm danh tham chiếu học sinh không còn trong danh sách.',
+    },
+    {
+      key: 'overlap-enrollment',
+      label: 'Đăng ký chồng lấn',
+      count: overlappingEnrollments,
+      tone: overlappingEnrollments > 0 ? 'danger' : 'success',
+      detail: 'Khoảng thời gian lớp cũ và lớp mới đang chồng lên nhau.',
+    },
+    {
+      key: 'inactive-open-enrollment',
+      label: 'HS nghỉ còn mở lớp',
+      count: inactiveOpenEnrollments,
+      tone: inactiveOpenEnrollments > 0 ? 'danger' : 'success',
+      detail: 'Học sinh đã nghỉ nhưng đăng ký lớp chưa có ngày kết thúc.',
     },
   ];
   const totalIssues = issues.reduce((sum, issue) => sum + issue.count, 0);

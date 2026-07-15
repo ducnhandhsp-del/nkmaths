@@ -110,8 +110,8 @@ export function useDomains(cfg: DomainConfig) {
     if (!res.ok) throw new Error(`Server lỗi HTTP ${res.status}`);
     const data = await res.json().catch(() => null);
     // GAS trả về { ok: false, error: "..." } khi ghi Sheet thất bại
-    if (data && data.ok === false) {
-      throw new Error(data.error || 'GAS ghi thất bại');
+    if (!data || data.ok !== true) {
+      throw new Error(data?.error || 'GAS không xác nhận thao tác thành công.');
     }
     return data;
   }, [adminToken, scriptUrl]);
@@ -245,6 +245,10 @@ export function useDomains(cfg: DomainConfig) {
         ? { ...st, status: isInactive ? 'active' : 'inactive', endDate: isInactive ? '' : endDateStr }
         : st
       ));
+      const statusChangedAt = new Date();
+      const statusChangeDate = isInactive
+        ? `${statusChangedAt.getDate().toString().padStart(2,'0')}/${(statusChangedAt.getMonth()+1).toString().padStart(2,'0')}/${statusChangedAt.getFullYear()}`
+        : endDateStr;
       await api({
         action: 'updateHS', id: s.id, name: s.name, dob: s.dob, branch: s.branch,
         grade: s.grade, school: s.school, teacher: s.teacher, parentName: s.parentName,
@@ -254,6 +258,7 @@ export function useDomains(cfg: DomainConfig) {
         classId: s.classId, startDate: s.startDate,
         endDate: isInactive ? '' : endDateStr,
         status:  isInactive ? 'active' : 'inactive',
+        statusChangeDate,
       });
       requestReloadAfterSave();
     }, isInactive ? '✅ Đã kích hoạt lại!' : '✅ Đã đánh dấu nghỉ học!');
@@ -361,9 +366,12 @@ export function useDomains(cfg: DomainConfig) {
       setStudents(prev => prev.map(s =>
         bulkStudents.some(b => b.id === s.id) ? { ...s, classId: newClassId } : s
       ));
-      await Promise.all(bulkStudents.map(s =>
-        api({ action: 'updateHS', ...s, classId: newClassId, fromClassId: s.classId, transferDate: dateStr })
-      ));
+      await api({
+        action: 'transferStudents',
+        students: bulkStudents,
+        targetClassId: newClassId,
+        transferDate: dateStr,
+      });
       setBulkStudents([]);
       requestReloadAfterSave();
     }, `✅ Đã chuyển ${bulkStudents.length} học sinh!`)

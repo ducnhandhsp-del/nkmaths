@@ -651,4 +651,22 @@ const health = buildDataHealthReport({
 assert.equal(health.totalIssues, 3, 'data health counts unknown class, unknown payment student, and missing attendance');
 assert.equal(health.tone, 'danger', 'data health is danger when payment/student or class relation is broken');
 
+const integrityHealth = buildDataHealthReport({
+  students: [baseStudent],
+  classes: [twoSlotClass],
+  payments: [],
+  tlogs: [{ ...logs[0], attendanceList: [{ maHS: 'HS999', trangThai: 'Có mặt' }] }],
+  integrity: {
+    counts: {
+      duplicateLessonGroups: 1,
+      overlappingEnrollments: 2,
+      inactiveOpenEnrollments: 4,
+    },
+  },
+});
+assert.equal(integrityHealth.totalIssues, 8, 'data health includes orphan attendance and backend integrity counts');
+assert.equal(integrityHealth.issues.find(issue => issue.key === 'duplicate-lessons')?.count, 1, 'duplicate lessons are visible');
+assert.equal(integrityHealth.issues.find(issue => issue.key === 'overlap-enrollment')?.count, 2, 'overlapping enrollments are visible');
+assert.equal(integrityHealth.issues.find(issue => issue.key === 'inactive-open-enrollment')?.count, 4, 'inactive open enrollments are visible');
+
 console.log('domain rules ok');

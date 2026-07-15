@@ -15,7 +15,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import toast from 'react-hot-toast';
 
-import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState } from './types';
+import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState, CoreIntegritySummary } from './types';
 import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText } from './helpers';
 import { buildChartData } from './measures';
 import { RULES } from './rules';
@@ -247,6 +247,7 @@ type CachePayload = {
   teachers?: Teacher[];
   materials?: Material[];
   leaveRequests?: LeaveRequest[];
+  integrity?: CoreIntegritySummary;
   meta?: CacheMeta;
 };
 
@@ -299,6 +300,7 @@ const buildCachePayload = ({
   teachers,
   materials,
   leaveRequests,
+  integrity,
   meta,
 }: {
   hs: Student[];
@@ -309,6 +311,7 @@ const buildCachePayload = ({
   teachers: Teacher[];
   materials: Material[];
   leaveRequests: LeaveRequest[];
+  integrity?: CoreIntegritySummary;
   meta: CacheMeta;
 }): CachePayload => ({
   hs,
@@ -319,6 +322,7 @@ const buildCachePayload = ({
   teachers,
   materials,
   leaveRequests,
+  integrity,
   meta,
 });
 
@@ -346,6 +350,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   const [teachers,      setTeachers]      = useState<Teacher[]>(() => initialCache?.teachers || loadLocal<Teacher[]>('ltn-teachers', []));
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>(() => initialCache?.leaveRequests || loadLocal<LeaveRequest[]>('ltn-leaves', []));
   const [materials,     setMaterials]     = useState<Material[]>(() => initialCache?.materials || loadLocal<Material[]>('ltn-materials', []));
+  const [integrity,     setIntegrity]     = useState<CoreIntegritySummary | undefined>(() => initialCache?.integrity);
   const [loading,       setLoading]       = useState(!hasInitialData);
   const [gsOk,          setGsOk]          = useState<boolean | null>(null);
   const [cacheMeta,     setCacheMeta]     = useState<CacheMeta | null>(() => initialCache?.meta || null);
@@ -381,6 +386,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     setExpenses(cache.ex || []);
     setUClasses(cache.uCls || []);
     setTlogs(cache.logs || []);
+    setIntegrity(cache.integrity);
     if (cache.teachers) setTeachers(cache.teachers);
     if (cache.materials) setMaterials(cache.materials);
     if (cache.leaveRequests) setLeaveRequests(cache.leaveRequests);
@@ -441,12 +447,14 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const newTeachers  = txTeachers(rawTeachers);
       const newMaterials = txMaterials(rawMaterials);
       const newLeaves    = (raw.leaveRequests || []).map((r: any) => ({ ...r }));
+      const newIntegrity = raw.integrity as CoreIntegritySummary | undefined;
 
       setStudents(hs);
       setPayments(py);
       setExpenses(ex);
       setUClasses(cls);
       setTlogs(logs);
+      setIntegrity(newIntegrity);
 
       /* FIX L2: field-existence check → đồng bộ được xóa sạch khi GAS trả mảng rỗng thực sự */
       if ('tv' in raw || 'teachers' in raw) {
@@ -477,6 +485,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
           teachers: newTeachers,
           materials: newMaterials,
           leaveRequests: newLeaves,
+          integrity: newIntegrity,
           meta,
         })));
         /* Backward compat: vẫn giữ key riêng */
@@ -588,7 +597,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
   return {
     students, uClasses, payments, expenses, tlogs,
-    teachers, leaveRequests, materials, summary,
+    teachers, leaveRequests, materials, summary, integrity,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,

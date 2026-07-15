@@ -241,7 +241,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
   const appData = useAppData({ scriptUrl, teacherList, adminToken });
   const {
     students, uClasses, payments, expenses, tlogs,
-    teachers, leaveRequests, materials, summary,
+    teachers, leaveRequests, materials, summary, integrity,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
@@ -259,8 +259,13 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
     lastLoadTimeRef,
     isSavingRef,
   });
-  const rental = useRoomRental({ scriptUrl, adminToken, enabled: screen === 'room-rental' });
-  const scoreDomain = useScores({ scriptUrl, adminToken, enabled: screen === 'scores' });
+  const rental = useRoomRental({
+    scriptUrl,
+    adminToken,
+    enabled: screen === 'operations' && operationsSubtab === 'rental',
+  });
+  // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
+  const scoreDomain = useScores({ scriptUrl, adminToken });
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);
@@ -506,38 +511,38 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
 
             {screen === 'operations' && (
               <ErrorBoundary fallbackLabel="Vận hành">
-                <OperationsTab
-                  key={operationsSubtab}
-                  sub={operationsSubtab} setSub={setOperationsSubtab}
-                  filtD={d.filtD} pgD={d.pgD} setPgD={d.setPgD} qD={d.qD} setQD={d.setQD}
-                  dCls={d.dCls} setDCls={d.setDCls} uClasses={uClasses}
-                  IPP={RULES.pagination.defaultIPP}
-                  students={students} tlogs={tlogs} leaveRequests={leaveRequests}
-                  onViewDiary={log => setVDiary(log)}
-                  onEditDiary={log => { d.setEditDiary(log); setShowDiary(true); }}
-                  onAddDiary={handleAddDiary}
-                  onMarkLessonOff={handleMarkLessonOff}
-                  onApproveLeave={d.handleApproveLeave} onRejectLeave={d.handleRejectLeave}
-                />
-              </ErrorBoundary>
-            )}
-
-            {screen === 'room-rental' && (
-              <ErrorBoundary fallbackLabel="Thuê phòng">
-                <RoomRentalTab
-                  bookings={rental.bookings}
-                  payments={rental.payments}
-                  customers={rental.customers}
-                  pricePlans={rental.pricePlans}
-                  loading={rental.loading}
-                  saving={rental.saving}
-                  onSaveBooking={rental.saveBooking}
-                  onSavePayment={rental.savePayment}
-                  onCancelBooking={rental.cancelBooking}
-                  onCancelSeries={rental.cancelSeries}
-                  onSaveCustomer={rental.saveCustomer}
-                  onSavePricePlan={rental.savePricePlan}
-                />
+                {operationsSubtab === 'rental' ? (
+                  <RoomRentalTab
+                    sub={operationsSubtab}
+                    setSub={setOperationsSubtab}
+                    month={rental.month}
+                    setMonth={rental.setMonth}
+                    payments={rental.payments}
+                    slots={rental.slots}
+                    monthlyPeriods={rental.monthlyPeriods}
+                    pricePlans={rental.pricePlans}
+                    loading={rental.loading}
+                    loadError={rental.loadError}
+                    saving={rental.saving}
+                    onReload={rental.reload}
+                    onSaveMonthlyPayment={rental.saveMonthlyPayment}
+                    onSaveSlot={rental.saveSlot}
+                  />
+                ) : (
+                  <OperationsTab
+                    key={operationsSubtab}
+                    sub={operationsSubtab} setSub={setOperationsSubtab}
+                    filtD={d.filtD} pgD={d.pgD} setPgD={d.setPgD} qD={d.qD} setQD={d.setQD}
+                    dCls={d.dCls} setDCls={d.setDCls} uClasses={uClasses}
+                    IPP={RULES.pagination.defaultIPP}
+                    students={students} tlogs={tlogs} leaveRequests={leaveRequests}
+                    onViewDiary={log => setVDiary(log)}
+                    onEditDiary={log => { d.setEditDiary(log); setShowDiary(true); }}
+                    onAddDiary={handleAddDiary}
+                    onMarkLessonOff={handleMarkLessonOff}
+                    onApproveLeave={d.handleApproveLeave} onRejectLeave={d.handleRejectLeave}
+                  />
+                )}
               </ErrorBoundary>
             )}
 
@@ -546,10 +551,13 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
                 <ScoresTab
                   assessments={scoreDomain.assessments}
                   scores={scoreDomain.scores}
-                  enrollments={scoreDomain.enrollments}
+                  rosters={scoreDomain.rosters}
+                  versions={scoreDomain.versions}
+                  contractReady={scoreDomain.contractReady}
                   students={students}
                   uClasses={uClasses}
                   loading={scoreDomain.loading}
+                  syncing={scoreDomain.syncing}
                   saving={scoreDomain.saving}
                   onSaveAssessment={scoreDomain.saveAssessment}
                   onSaveScores={scoreDomain.saveScoreDraft}
@@ -642,6 +650,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
                   tlogs={tlogs}
                   uClasses={uClasses}
                   summary={summary}
+                  integrity={integrity}
                   curMo={d.curMo}
                   curYr={d.curYr}
                   isPaid={d.isPaid}

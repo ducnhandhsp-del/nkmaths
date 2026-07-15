@@ -87,7 +87,7 @@ export interface BadgeProps {
 }
 export interface InputProps {
   label?:string; placeholder?:string; value:string; onChange:(value:string)=>void;
-  type?:'text'|'email'|'password'|'number'|'date'|'month'|'search';
+  type?:'text'|'email'|'password'|'number'|'date'|'month'|'time'|'search';
   error?:string; hint?:string; disabled?:boolean; required?:boolean;
   prefix?:React.ReactNode; suffix?:React.ReactNode; clearable?:boolean;
   size?:'sm'|'md'|'lg'; style?:React.CSSProperties;

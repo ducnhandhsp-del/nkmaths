@@ -696,7 +696,7 @@ export default function FinanceTab({
             <Select value={fFC} onChange={v => { setFFC(v); setPgF(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
           <div className="finance-desktop-only">
-            <SearchBar value={qF} onChange={v => { setQF(v); setPgF(1); }} placeholder="Tìm HS" width={116} size="md" />
+            <SearchBar value={qF} onChange={v => { setQF(v); setPgF(1); }} placeholder="Học sinh" width={116} size="md" />
           </div>
           <div className="finance-mobile-only">
             <Select
@@ -715,7 +715,7 @@ export default function FinanceTab({
             <Select value={lFilterCls} onChange={v => { setLFilterCls(v); setPgLedger(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
           <div className="finance-desktop-only">
-            <SearchBar value={ledgerQuery} onChange={v => { setLedgerQuery(v); setPgLedger(1); }} placeholder="Tìm HS / số phiếu" width={108} size="sm" />
+            <SearchBar value={ledgerQuery} onChange={v => { setLedgerQuery(v); setPgLedger(1); }} placeholder="Học sinh/phiếu" width={128} size="sm" />
           </div>
           <div className="finance-mobile-only">
             <Select value={lFilterCls} onChange={v => { setLFilterCls(v); setPgLedger(1); }} options={classOptions} size="md" />

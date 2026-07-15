@@ -12,6 +12,20 @@
 export const SCRIPT_URL_DEFAULT =
   'https://script.google.com/macros/s/AKfycbyy01Rm_1gPNG-HABlHki-RzACtWFJskwcLCP-qqbkc6yoJRzkY9kaa4EBH14vu1X4EOg/exec';
 
+const GOOGLE_APPS_SCRIPT_WEB_APP_RE = /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/i;
+
+/**
+ * The admin app has one canonical GAS backend. Older deployments can remain in
+ * localStorage after GAS is upgraded, which makes a new frontend call an old
+ * contract. Keep explicit non-GAS URLs for local development, but migrate every
+ * saved GAS web-app deployment to the current production endpoint.
+ */
+export const normalizeScriptUrl = (raw: unknown): string => {
+  const value = String(raw || '').trim();
+  if (!value) return SCRIPT_URL_DEFAULT;
+  return GOOGLE_APPS_SCRIPT_WEB_APP_RE.test(value) ? SCRIPT_URL_DEFAULT : value;
+};
+
 export const FEE_DEFAULT    = 600_000;
 export const IPP            = 25;
 export const FETCH_TIMEOUT  = 30000;
@@ -381,6 +395,11 @@ export const loadSettings = () => {
     ['centerName', 'teacher', 'addr1', 'addr2', 'accountName', 'zaloTpl'].forEach(key => {
       if (typeof parsed?.[key] === 'string') parsed[key] = fixVietnameseText(parsed[key]);
     });
+    const normalizedScriptUrl = normalizeScriptUrl(parsed?.scriptUrl);
+    if (parsed?.scriptUrl !== normalizedScriptUrl) {
+      parsed.scriptUrl = normalizedScriptUrl;
+      localStorage.setItem('ltn-settings', JSON.stringify(parsed));
+    }
     return parsed;
   } catch {
     return null;

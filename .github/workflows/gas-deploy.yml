@@ -87,4 +87,5 @@ jobs:
       - name: Smoke test Web App
         env:
           GAS_WEB_APP_URL_PROD: ${{ secrets.GAS_WEB_APP_URL_PROD }}
+          GAS_SMOKE_ADMIN_TOKEN: ${{ secrets.GAS_ADMIN_TOKEN_PROD }}
         run: npm run gas:smoke -- "$GAS_WEB_APP_URL_PROD"

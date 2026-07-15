@@ -619,16 +619,16 @@ export default function TeachersTab({
       >
         {toolbarPrefix}
         <div className="teacher-toolbar-filters">
-          <SearchBar value={teacherQuery} onChange={setTeacherQuery} placeholder="Tìm GV" width={136} />
+          <SearchBar value={teacherQuery} onChange={setTeacherQuery} placeholder="Giáo viên" width={136} />
           <Select
             value={teacherStatusFilter}
             onChange={v => setTeacherStatusFilter(v as typeof teacherStatusFilter)}
             options={[
               { value: 'active', label: 'Đang dạy' },
-              { value: 'all', label: 'Tất cả' },
+              { value: 'all', label: 'Trạng thái' },
               { value: 'onleave', label: 'Tạm nghỉ' },
               { value: 'inactive', label: 'Đã nghỉ' },
-              { value: 'noClass', label: 'Chưa có lớp' },
+              { value: 'noClass', label: 'Xếp lớp' },
             ]}
             style={{ width: 124, minWidth: 116 }}
           />
