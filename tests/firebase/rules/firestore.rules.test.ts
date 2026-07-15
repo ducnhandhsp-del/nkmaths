@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
+
+const projectId = 'demo-nk-local';
+const testEnv = await initializeTestEnvironment({
+  projectId,
+  firestore: {
+    host: '127.0.0.1',
+    port: 8080,
+    rules: readFileSync('firestore.rules', 'utf8'),
+  },
+});
+
+try {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/owner-1'), { role: 'owner', status: 'active' });
+    await setDoc(doc(db, 'users/admin-1'), { role: 'admin', status: 'active' });
+    await setDoc(doc(db, 'users/disabled-1'), { role: 'admin', status: 'disabled' });
+    await setDoc(doc(db, 'students/HS001'), { name: 'Fixture Student' });
+    await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
+    await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
+    await setDoc(doc(db, 'portalSnapshots/HS001'), { status: 'fresh' });
+    await setDoc(doc(db, 'rentalPrivateProfiles/PROFILE-1'), { legalName: 'Restricted' });
+  });
+
+  const ownerDb = testEnv.authenticatedContext('owner-1').firestore();
+  const adminDb = testEnv.authenticatedContext('admin-1').firestore();
+  const disabledDb = testEnv.authenticatedContext('disabled-1').firestore();
+  const anonymousDb = testEnv.unauthenticatedContext().firestore();
+
+  await assertSucceeds(getDoc(doc(ownerDb, 'students/HS001')));
+  await assertSucceeds(getDoc(doc(adminDb, 'rentalSlots/SLOT-1')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'students'), limit(100))));
+  await assertFails(getDocs(collection(adminDb, 'students')));
+  await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
+  await assertFails(getDoc(doc(anonymousDb, 'students/HS001')));
+  await assertFails(getDoc(doc(disabledDb, 'students/HS001')));
+  await assertFails(getDoc(doc(adminDb, 'portalSnapshots/HS001')));
+  await assertFails(getDoc(doc(ownerDb, 'rentalPrivateProfiles/PROFILE-1')));
+  await assertSucceeds(getDoc(doc(adminDb, 'users/admin-1')));
+  await assertFails(getDoc(doc(adminDb, 'users/owner-1')));
+  await assertSucceeds(getDocs(query(collection(ownerDb, 'users'), limit(20))));
+  await assertFails(getDocs(query(collection(adminDb, 'users'), limit(20))));
+
+  assert.equal(true, true);
+  console.log('firebase firestore rules tests ok');
+} finally {
+  await testEnv.cleanup();
+}

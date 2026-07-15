@@ -1,0 +1,185 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function currentUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function hasAppAccess() {
+      return isSignedIn()
+        && currentUser().data.status == 'active'
+        && currentUser().data.role in ['owner', 'admin'];
+    }
+
+    function isOwner() {
+      return hasAppAccess() && currentUser().data.role == 'owner';
+    }
+
+    function bounded(maximum) {
+      return request.query.limit != null && request.query.limit <= maximum;
+    }
+
+    function canReadBusinessCollection() {
+      return hasAppAccess();
+    }
+
+    match /users/{uid} {
+      allow get: if hasAppAccess() && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner() && bounded(20);
+      allow create, update, delete: if false;
+    }
+
+    match /settings/{documentId} {
+      allow get: if hasAppAccess();
+      allow list: if hasAppAccess() && bounded(50);
+      allow create, update, delete: if false;
+    }
+
+    match /students/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /teachers/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /classes/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /enrollments/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /lessonSessions/{sessionId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+
+      match /attendance/{studentId} {
+        allow get: if canReadBusinessCollection();
+        allow list: if canReadBusinessCollection() && bounded(100);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+
+      match /scores/{studentId} {
+        allow get: if canReadBusinessCollection();
+        allow list: if canReadBusinessCollection() && bounded(100);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /tuitionAccounts/{studentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+
+      match /cycles/{cycleId} {
+        allow get: if canReadBusinessCollection();
+        allow list: if canReadBusinessCollection() && bounded(100);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /payments/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /expenses/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /rentalSlots/{slotId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(20);
+      allow create, update, delete: if false;
+
+      match /scheduleRules/{ruleId} {
+        allow get: if canReadBusinessCollection();
+        allow list: if canReadBusinessCollection() && bounded(20);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /rentalPeriods/{periodId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(50);
+      allow create, update, delete: if false;
+    }
+
+    match /rentalPayments/{paymentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /monthlySummaries/{summaryId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(50);
+      allow create, update, delete: if false;
+    }
+
+    match /rentalPrivateProfiles/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /portalLookups/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /portalSnapshots/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /auditLogs/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /idempotencyKeys/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /migrationBatches/{batchId} {
+      allow read, write: if false;
+
+      match /issues/{issueId} {
+        allow read, write: if false;
+      }
+    }
+
+    match /uniqueKeys/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{documentId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
