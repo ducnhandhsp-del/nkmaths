@@ -8,7 +8,15 @@ export async function requireAdminActor(request: CallableRequest<unknown>, db: F
   const snapshot = await db.doc(`users/${request.auth.uid}`).get();
   const role = snapshot.get('role');
   const status = snapshot.get('status');
-  if (!snapshot.exists || status !== 'active' || (role !== 'owner' && role !== 'admin')) {
+  const tokenRole = request.auth.token.role;
+  const appAccess = request.auth.token.appAccess;
+  if (
+    !snapshot.exists
+    || status !== 'active'
+    || (role !== 'owner' && role !== 'admin')
+    || appAccess !== true
+    || tokenRole !== role
+  ) {
     throw new HttpsError('permission-denied', 'Tài khoản chưa được cấp quyền ứng dụng.');
   }
   return { uid: request.auth.uid, role };

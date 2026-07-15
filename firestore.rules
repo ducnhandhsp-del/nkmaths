@@ -12,8 +12,10 @@ service cloud.firestore {
 
     function hasAppAccess() {
       return isSignedIn()
+        && request.auth.token.appAccess == true
+        && request.auth.token.role in ['owner', 'admin']
         && currentUser().data.status == 'active'
-        && currentUser().data.role in ['owner', 'admin'];
+        && currentUser().data.role == request.auth.token.role;
     }
 
     function isOwner() {

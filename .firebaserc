@@ -1,5 +1,19 @@
 {
   "projects": {
-    "default": "demo-nk-local"
+    "default": "demo-nk-local",
+    "dev": "ltnk-dev-20260715",
+    "staging": "ltnk-staging-20260715"
+  },
+  "targets": {
+    "ltnk-staging-20260715": {
+      "hosting": {
+        "staging-admin": [
+          "ltnk-staging-20260715"
+        ],
+        "staging-portal": [
+          "ltnk-portal-stg-20260715"
+        ]
+      }
+    }
   }
 }

@@ -27,9 +27,11 @@ try {
     await setDoc(doc(db, 'rentalPrivateProfiles/PROFILE-1'), { legalName: 'Restricted' });
   });
 
-  const ownerDb = testEnv.authenticatedContext('owner-1').firestore();
-  const adminDb = testEnv.authenticatedContext('admin-1').firestore();
-  const disabledDb = testEnv.authenticatedContext('disabled-1').firestore();
+  const ownerDb = testEnv.authenticatedContext('owner-1', { role: 'owner', appAccess: true }).firestore();
+  const adminDb = testEnv.authenticatedContext('admin-1', { role: 'admin', appAccess: true }).firestore();
+  const disabledDb = testEnv.authenticatedContext('disabled-1', { role: 'admin', appAccess: true }).firestore();
+  const missingClaimsDb = testEnv.authenticatedContext('owner-1').firestore();
+  const mismatchedClaimsDb = testEnv.authenticatedContext('owner-1', { role: 'admin', appAccess: true }).firestore();
   const anonymousDb = testEnv.unauthenticatedContext().firestore();
 
   await assertSucceeds(getDoc(doc(ownerDb, 'students/HS001')));
@@ -39,6 +41,8 @@ try {
   await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
   await assertFails(getDoc(doc(anonymousDb, 'students/HS001')));
   await assertFails(getDoc(doc(disabledDb, 'students/HS001')));
+  await assertFails(getDoc(doc(missingClaimsDb, 'students/HS001')));
+  await assertFails(getDoc(doc(mismatchedClaimsDb, 'students/HS001')));
   await assertFails(getDoc(doc(adminDb, 'portalSnapshots/HS001')));
   await assertFails(getDoc(doc(ownerDb, 'rentalPrivateProfiles/PROFILE-1')));
   await assertSucceeds(getDoc(doc(adminDb, 'users/admin-1')));

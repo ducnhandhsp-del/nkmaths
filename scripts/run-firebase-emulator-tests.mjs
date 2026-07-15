@@ -1,13 +1,21 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+if (nodeMajor !== 22) {
+  console.error(`Firebase Functions tests require Node.js 22; current runtime is ${process.version}.`);
+  process.exit(1);
+}
 
 const env = {
   ...process.env,
   FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true',
   XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || join(tmpdir(), 'ltn-firebase-config'),
 };
+const pathKey = process.platform === 'win32' ? 'Path' : 'PATH';
+env[pathKey] = `${dirname(process.execPath)}${delimiter}${env[pathKey] || ''}`;
 
 if (process.platform === 'win32' && !env.JAVA_HOME) {
   const microsoftRoot = 'C:\\Program Files\\Microsoft';
@@ -21,7 +29,9 @@ if (process.platform === 'win32' && !env.JAVA_HOME) {
   }
 }
 
-if (env.JAVA_HOME) env.Path = `${join(env.JAVA_HOME, 'bin')};${env.Path || ''}`;
+if (env.JAVA_HOME) {
+  env[pathKey] = `${join(env.JAVA_HOME, 'bin')}${delimiter}${env[pathKey] || ''}`;
+}
 
 const firebaseCli = join(process.cwd(), 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js');
 const testCommand = process.platform === 'win32' ? 'npm.cmd run test:firebase:emulated' : 'npm run test:firebase:emulated';

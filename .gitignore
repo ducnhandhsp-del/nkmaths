@@ -1,10 +1,12 @@
 node_modules/
+.local-tools/
 build/
 dist/
 coverage/
 output/
 test-results/
 playwright-report/
+.firebase/
 .playwright-cli/
 .DS_Store
 *.log

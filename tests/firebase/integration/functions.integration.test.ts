@@ -28,6 +28,28 @@ const authData = await authResponse.json() as { localId: string; idToken: string
 assert.ok(authData.localId);
 assert.ok(authData.idToken);
 
+const claimsResponse = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-api-key', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer owner',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    localId: authData.localId,
+    customAttributes: JSON.stringify({ role: 'owner', appAccess: true }),
+  }),
+});
+assert.equal(claimsResponse.status, 200);
+
+const renewedAuthResponse = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'owner@example.test', password: 'local-only-password', returnSecureToken: true }),
+});
+assert.equal(renewedAuthResponse.status, 200);
+const renewedAuthData = await renewedAuthResponse.json() as { idToken: string };
+assert.ok(renewedAuthData.idToken);
+
 const testEnv = await initializeTestEnvironment({
   projectId: 'demo-nk-local',
   firestore: { host: '127.0.0.1', port: 8080 },
@@ -43,7 +65,7 @@ try {
   const capabilityResponse = await fetch(callableUrl, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${authData.idToken}`,
+      Authorization: `Bearer ${renewedAuthData.idToken}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ data: { requestId: '00000000-0000-4000-8000-000000000001' } }),

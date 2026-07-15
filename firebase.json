@@ -18,6 +18,44 @@
       ]
     }
   ],
+  "hosting": [
+    {
+      "target": "staging-admin",
+      "public": "dist/firebase-staging-admin",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            { "key": "Cache-Control", "value": "no-store" },
+            { "key": "X-Content-Type-Options", "value": "nosniff" },
+            { "key": "Referrer-Policy", "value": "no-referrer" }
+          ]
+        }
+      ],
+      "rewrites": [
+        { "source": "**", "destination": "/firebase-appcheck-smoke.html" }
+      ]
+    },
+    {
+      "target": "staging-portal",
+      "public": "dist/firebase-staging-portal",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            { "key": "Cache-Control", "value": "no-store" },
+            { "key": "X-Content-Type-Options", "value": "nosniff" },
+            { "key": "Referrer-Policy", "value": "no-referrer" }
+          ]
+        }
+      ],
+      "rewrites": [
+        { "source": "**", "destination": "/firebase-appcheck-smoke.html" }
+      ]
+    }
+  ],
   "emulators": {
     "auth": {
       "host": "127.0.0.1",
