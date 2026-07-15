@@ -214,6 +214,7 @@ Collection matrix:
 | `idempotencyKeys` | Không | Không | Không | Full |
 | `migrationBatches` | Owner qua Function | Không | Không | Full |
 | `portalLookups` | Không | Không | Không | Full |
+| `portalSnapshots` | Không direct | Không | Không | Full |
 
 Rules phải kiểm soát query, không chỉ document access. Query không đúng filter/limit được từ chối nếu có thể làm lộ collection rộng.
 

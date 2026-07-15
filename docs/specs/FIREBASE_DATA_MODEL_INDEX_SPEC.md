@@ -137,6 +137,7 @@ auditLogs
 idempotencyKeys
 migrationBatches
 portalLookups
+portalSnapshots
 uniqueKeys
 rateLimits
 ```
@@ -655,6 +656,32 @@ Append-only, server-only write.
 
 Theo Migration Tooling Spec. Issues là subcollection để không làm batch document phình lớn.
 
+### 13.5 `portalSnapshots/{studentId}`
+
+Read model server-only cho Parent Portal, được thêm theo decision `C-001` tại `FIREBASE_GATE_C_INDEX.md`.
+
+Document chỉ chứa DTO public đã giới hạn: student identity tối thiểu, tuition snapshot đã tính, tối đa 8 phiếu thu, attendance summary và tối đa 10 buổi gần nhất. Không chứa phone, address, school, internal note hoặc raw ledger metadata.
+
+Mỗi document có:
+
+```ts
+{
+  schemaVersion: 1;
+  contractVersion: 'portal-v2-firestore';
+  studentId: string;
+  sourceMode: 'legacy-mirror' | 'firebase-native';
+  sourceBatchId: string;
+  sourceFingerprint: string;
+  calculationVersion: string;
+  generatedAt: Timestamp;
+  sourceUpdatedAt: Timestamp;
+  status: 'fresh' | 'stale' | 'error';
+  // bounded public DTO fields theo Parent Portal Firebase Spec
+}
+```
+
+`portalSnapshots` là derived cache, không là ledger/source of truth. Browser portal và admin đều không đọc trực tiếp; chỉ Portal Function trả whitelist DTO sau khi lookup credential hợp lệ.
+
 ## 14. Referential integrity policy
 
 Firestore không có foreign key. Commands phải kiểm tra:
@@ -687,6 +714,7 @@ Dữ liệu dẫn xuất:
 - tuitionAccounts/cycles
 - rentalPeriods
 - monthlySummaries
+- portalSnapshots
 
 Mỗi derived document có calculation/source version và rebuild command. Nếu rebuild lỗi:
 

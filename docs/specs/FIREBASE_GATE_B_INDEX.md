@@ -6,7 +6,7 @@
 
 **Baseline:** `pre-firebase-2026-07-15` / `e18c5da`
 
-**Trạng thái:** Thiết kế trước triển khai; không cấp quyền viết code Firebase hoặc tạo cloud project
+**Trạng thái:** Đã được người dùng duyệt ngày 15/07/2026; không tự cấp quyền viết code Firebase hoặc tạo cloud project
 
 ## 1. Mục tiêu Gate B
 
@@ -40,6 +40,11 @@ Gate C sau Gate B gồm:
 
 - `PARENT_PORTAL_FIREBASE_SPEC.md`
 - `RENTAL_FIREBASE_PILOT_SPEC.md`
+
+Chỉ mục và roadmap Gate C nằm tại:
+
+- `FIREBASE_GATE_C_INDEX.md`
+- `FIREBASE_FOUNDATION_IMPLEMENTATION_ROADMAP.md`
 
 Hai tài liệu Gate C không được dùng để thay đổi các quyết định nền đã khóa tại Gate B. Nếu cần thay đổi, phải cập nhật spec nguồn và ghi decision record.
 
