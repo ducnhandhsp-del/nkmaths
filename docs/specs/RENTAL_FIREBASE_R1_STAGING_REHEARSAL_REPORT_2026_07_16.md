@@ -71,7 +71,8 @@ Checkpoint trước staging: `0051e93` (`feat(firebase): complete rental R1 dev 
 
 ## 4. Phần chưa đạt của R1 staging
 
-- Chưa hoàn tất smoke tương tác Google Auth + App Check trên trình duyệt sau khi trang R1 smoke được cập nhật.
+- Google Auth và App Check tương tác đã đạt theo lần kiểm tra ngày 16/07/2026.
+- Lần smoke đầu tiên phát hiện test UI dùng nhầm baseline fixture 39 buổi/2.340.000đ; dữ liệu thật đã đối soát là 40 buổi/2.400.000đ. Điều kiện smoke đã được sửa theo snapshot thật.
 - Màn Thuê phòng của app quản trị chính vẫn gọi `useRoomRental` qua GAS; Firebase repository adapter chưa được nối vào hook/UI.
 - Vì write lock đang bật, chưa chạy create/edit/collect bằng tài khoản staging thật.
 - Chưa diễn tập backup/restore và rollback backend/frontend.
@@ -82,14 +83,14 @@ Trang smoke staging đã được cập nhật để sau khi Google Login sẽ k
 - App Check token;
 - capability/environment;
 - `rentalGetMonth` tháng 07/2026;
-- baseline 4 suất, 39 buổi, 2.340.000đ;
+- baseline 4 suất, 40 buổi, 2.400.000đ;
 - không hiển thị token hoặc PII.
 
 URL: `https://ltnk-staging-20260715.web.app`
 
 ## 5. Kế hoạch tiếp theo
 
-1. Chạy smoke tương tác Google Auth + App Check trên URL staging bằng một trong hai tài khoản allowlist.
+1. Xác nhận lại Rental smoke màu xanh sau khi deploy baseline đã sửa.
 2. Nối Firebase Rental Repository vào `useRoomRental` theo profile, giữ nguyên legacy/GAS production.
 3. Build một admin staging chỉ cho Rental Firebase read; kiểm tra desktop/mobile và parity với GAS.
 4. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.

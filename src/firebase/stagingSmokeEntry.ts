@@ -78,7 +78,7 @@ adminTestButton.addEventListener('click', async () => {
     const rentalEnvelope = parseRentalMonthEnvelope(rentalResponse.data);
     if (!rentalEnvelope.ok || !rentalEnvelope.data) throw new Error('Rental staging contract không hợp lệ.');
     const rental = rentalEnvelope.data;
-    if (rental.slots.length !== 4 || rental.kpis.totalSessions !== 39 || rental.kpis.amountDue !== 2_340_000) {
+    if (rental.slots.length !== 4 || rental.kpis.totalSessions !== 40 || rental.kpis.amountDue !== 2_400_000) {
       throw new Error('Rental staging baseline tháng 07/2026 không khớp dữ liệu đã đối soát.');
     }
     setStatus(
