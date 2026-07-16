@@ -105,6 +105,29 @@ async function verifyPlan(db: Firestore, documents: PlannedDocument[]): Promise<
   return { checked: documents.length, matched, mismatches };
 }
 
+async function verifyControls(db: Firestore, snapshotId: string, environment: TargetEnvironment, projectId: string, planHash: string): Promise<{ verified: boolean; checks: Record<string, boolean> }> {
+  const [routingSnapshot, batchSnapshot] = await Promise.all([
+    db.doc('settings/backendRouting').get(),
+    db.doc(`migrationBatches/${snapshotId}`).get(),
+  ]);
+  const routing = routingSnapshot.data() || {};
+  const domains = routing.domains && typeof routing.domains === 'object' ? routing.domains as Record<string, unknown> : {};
+  const rental = domains.rental && typeof domains.rental === 'object' ? domains.rental as Record<string, unknown> : {};
+  const batch = batchSnapshot.data() || {};
+  const checks = {
+    routingExists: routingSnapshot.exists,
+    globalWriteLocked: routing.globalWriteLocked === true,
+    rentalReadState: rental.state === 'FIREBASE_READ' && rental.readSource === 'firebase',
+    rentalWriteLocked: rental.writeSource === 'locked' && rental.writesEnabled === false,
+    routingBatchMatches: rental.migrationBatchId === snapshotId,
+    batchExists: batchSnapshot.exists,
+    batchVerified: batch.status === 'verified',
+    batchTargetMatches: batch.environment === environment && batch.projectId === projectId,
+    batchPlanMatches: batch.planHash === planHash,
+  };
+  return { verified: Object.values(checks).every(Boolean), checks };
+}
+
 async function main(): Promise<void> {
   const args = argsOf(process.argv.slice(2));
   const snapshot = JSON.parse(readFileSync(args.snapshot, 'utf8')) as GasRentalSnapshot;
@@ -142,14 +165,16 @@ async function main(): Promise<void> {
       await writePlan(db, plan.documents, plan.snapshotId);
     }
     const verification = await verifyPlan(db, plan.documents);
-    const verified = verification.mismatches.length === 0 && verification.matched === verification.checked;
+    const documentsVerified = verification.mismatches.length === 0 && verification.matched === verification.checked;
     if (args.mode === 'apply') {
       await db.doc(`migrationBatches/${plan.snapshotId}`).set({
-        status: verified ? 'verified' : 'failed', verification, completedAt: Timestamp.now(),
+        status: documentsVerified ? 'verified' : 'failed', verification, completedAt: Timestamp.now(),
       }, { merge: true });
     }
-    writeFileSync(args.report, JSON.stringify({ ...baseReport, mode: args.mode, verification, verified }, null, 2) + '\n', 'utf8');
-    console.log(`Rental migration ${args.mode}: verified=${verified} checked=${verification.checked} matched=${verification.matched} mismatches=${verification.mismatches.length}`);
+    const controlVerification = await verifyControls(db, plan.snapshotId, environment, args.project, plan.planHash);
+    const verified = documentsVerified && controlVerification.verified;
+    writeFileSync(args.report, JSON.stringify({ ...baseReport, mode: args.mode, verification, controlVerification, verified }, null, 2) + '\n', 'utf8');
+    console.log(`Rental migration ${args.mode}: verified=${verified} checked=${verification.checked} matched=${verification.matched} mismatches=${verification.mismatches.length} controls=${controlVerification.verified}`);
     if (!verified) process.exitCode = 3;
   } finally {
     await deleteApp(app);
