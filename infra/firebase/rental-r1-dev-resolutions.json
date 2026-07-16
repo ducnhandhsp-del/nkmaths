@@ -1,0 +1,9 @@
+[
+  {
+    "refHash": "e07e755b75d6aa09",
+    "action": "preserve-source-period",
+    "reason": "Owner confirmed Hoa 12 actually started on 2026-06-14; preserve the GAS/Sheets June historical period at 6 sessions, 360000 VND, due 2026-06-27.",
+    "approvedBy": "owner",
+    "approvedAt": "2026-07-16T00:00:00.000+07:00"
+  }
+]

@@ -5,6 +5,7 @@ import { doc, setDoc } from 'firebase/firestore';
 
 const baseUrl = 'http://127.0.0.1:5001/demo-nk-local/asia-southeast1/foundationHealth';
 const callableUrl = 'http://127.0.0.1:5001/demo-nk-local/asia-southeast1/systemGetCapabilities';
+const callableBase = 'http://127.0.0.1:5001/demo-nk-local/asia-southeast1';
 
 const response = await fetch(baseUrl, { headers: { Accept: 'application/json' } });
 assert.equal(response.status, 200);
@@ -56,10 +57,20 @@ const testEnv = await initializeTestEnvironment({
 });
 
 try {
+  await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, `users/${authData.localId}`), { role: 'owner', status: 'active' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true, domains: {} });
+    await setDoc(doc(db, 'rentalPricePlans/standard-90'), {
+      schemaVersion: 1,
+      name: '90 phút - không điều hòa',
+      unitPrice: 60000,
+      airConditioning: false,
+      durationMinutes: 90,
+      status: 'active',
+      order: 1,
+    });
   });
 
   const capabilityResponse = await fetch(callableUrl, {
@@ -85,7 +96,89 @@ try {
     body: JSON.stringify({ data: { requestId: '00000000-0000-4000-8000-000000000002' } }),
   });
   assert.notEqual(unauthenticated.status, 200);
+
+  const call = async (name: string, data: Record<string, unknown>, token = renewedAuthData.idToken) => {
+    const response = await fetch(`${callableBase}/${name}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data }),
+    });
+    const body = await response.json() as { result?: { ok: boolean; data: Record<string, unknown> }; error?: unknown };
+    return { response, body };
+  };
+
+  const create = await call('rentalCreateSlot', {
+    requestId: '00000000-0000-4000-8000-000000000101',
+    payload: {
+      name: 'Fixture Rental', renterName: 'Fixture Renter', renterPhone: '0900000000',
+      startDate: '2026-07-01', endDate: '2027-05-31', pricePlanId: 'standard-90', note: '',
+      schedules: [
+        { weekday: 2, startTime: '09:15', endTime: '10:45' },
+        { weekday: 6, startTime: '09:15', endTime: '10:45' },
+      ],
+    },
+  });
+  assert.equal(create.response.status, 200);
+  assert.equal(create.body.result?.ok, true);
+  const created = create.body.result?.data as { id: string; version: number };
+  assert.ok(created.id);
+  assert.equal(created.version, 1);
+
+  const replay = await call('rentalCreateSlot', {
+    requestId: '00000000-0000-4000-8000-000000000101',
+    payload: {
+      name: 'Fixture Rental', renterName: 'Fixture Renter', renterPhone: '0900000000',
+      startDate: '2026-07-01', endDate: '2027-05-31', pricePlanId: 'standard-90', note: '',
+      schedules: [
+        { weekday: 2, startTime: '09:15', endTime: '10:45' },
+        { weekday: 6, startTime: '09:15', endTime: '10:45' },
+      ],
+    },
+  });
+  assert.equal(replay.response.status, 200);
+  assert.equal((replay.body.result?.data as { id: string }).id, created.id);
+
+  const rebuild = await call('rentalRebuildPeriods', {
+    requestId: '00000000-0000-4000-8000-000000000102', monthKey: '2026-07',
+  });
+  assert.equal(rebuild.response.status, 200, JSON.stringify(rebuild.body));
+  assert.equal((rebuild.body.result?.data as { rebuilt: number }).rebuilt, 1);
+
+  const month = await call('rentalGetMonth', {
+    requestId: '00000000-0000-4000-8000-000000000103', monthKey: '2026-07',
+  });
+  assert.equal(month.response.status, 200);
+  const monthData = month.body.result?.data as { periods: Array<{ id: string; version: number; amountDue: number }>; kpis: { amountDue: number } };
+  assert.equal(monthData.periods.length, 1);
+  assert.equal(monthData.periods[0].amountDue, monthData.kpis.amountDue);
+
+  const collectRequest = {
+    requestId: '00000000-0000-4000-8000-000000000104',
+    periodId: monthData.periods[0].id, expectedVersion: monthData.periods[0].version,
+    paidDate: '2026-07-01', method: 'bank', note: 'Emulator payment',
+  };
+  const collected = await call('rentalCollectPeriod', collectRequest);
+  assert.equal(collected.response.status, 200);
+  const collectedData = collected.body.result?.data as { paymentId: string; amount: number };
+  assert.ok(collectedData.paymentId);
+  assert.equal(collectedData.amount, monthData.periods[0].amountDue);
+  const collectedReplay = await call('rentalCollectPeriod', collectRequest);
+  assert.equal(collectedReplay.response.status, 200);
+  assert.equal((collectedReplay.body.result?.data as { paymentId: string }).paymentId, collectedData.paymentId);
+
+  const reconciliation = await call('rentalReconcileMonth', {
+    requestId: '00000000-0000-4000-8000-000000000105', monthKey: '2026-07',
+  });
+  assert.equal(reconciliation.response.status, 200);
+  assert.equal((reconciliation.body.result?.data as { ok: boolean }).ok, true);
+
+  const unauthenticatedRental = await fetch(`${callableBase}/rentalGetMonth`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { requestId: '00000000-0000-4000-8000-000000000106', monthKey: '2026-07' } }),
+  });
+  assert.notEqual(unauthenticatedRental.status, 200);
 } finally {
+  await testEnv.clearFirestore();
   await testEnv.cleanup();
 }
 

@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node lib/shared/foundation.test.js"
+    "test": "npm run build && node lib/shared/foundation.test.js && node lib/rental/domain.test.js && node lib/rental/migrationPlan.test.js"
   },
   "dependencies": {
     "firebase-admin": "13.10.0",

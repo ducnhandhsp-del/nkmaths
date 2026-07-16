@@ -138,6 +138,12 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /rentalPricePlans/{planId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(10);
+      allow create, update, delete: if false;
+    }
+
     match /monthlySummaries/{summaryId} {
       allow get: if canReadBusinessCollection();
       allow list: if canReadBusinessCollection() && bounded(50);

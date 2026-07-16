@@ -23,6 +23,10 @@ try {
     await setDoc(doc(db, 'students/HS001'), { name: 'Fixture Student' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
+    await setDoc(doc(db, 'rentalSlots/SLOT-1/scheduleRules/RULE-1'), { weekday: 2 });
+    await setDoc(doc(db, 'rentalPeriods/SLOT-1_2026-07'), { monthKey: '2026-07' });
+    await setDoc(doc(db, 'rentalPayments/PAYMENT-1'), { monthKey: '2026-07' });
+    await setDoc(doc(db, 'rentalPricePlans/standard-90'), { unitPrice: 60000, status: 'active' });
     await setDoc(doc(db, 'portalSnapshots/HS001'), { status: 'fresh' });
     await setDoc(doc(db, 'rentalPrivateProfiles/PROFILE-1'), { legalName: 'Restricted' });
   });
@@ -36,6 +40,15 @@ try {
 
   await assertSucceeds(getDoc(doc(ownerDb, 'students/HS001')));
   await assertSucceeds(getDoc(doc(adminDb, 'rentalSlots/SLOT-1')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'rentalSlots'), limit(20))));
+  await assertFails(getDocs(query(collection(adminDb, 'rentalSlots'), limit(21))));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'rentalSlots/SLOT-1/scheduleRules'), limit(20))));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'rentalPeriods'), limit(20))));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'rentalPayments'), limit(100))));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'rentalPricePlans'), limit(10))));
+  await assertFails(setDoc(doc(adminDb, 'rentalSlots/SLOT-2'), { name: 'Denied' }));
+  await assertFails(setDoc(doc(adminDb, 'rentalPayments/PAYMENT-2'), { amount: 1 }));
+  await assertFails(setDoc(doc(adminDb, 'rentalPricePlans/custom'), { unitPrice: 1 }));
   await assertSucceeds(getDocs(query(collection(adminDb, 'students'), limit(100))));
   await assertFails(getDocs(collection(adminDb, 'students')));
   await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
@@ -53,5 +66,6 @@ try {
   assert.equal(true, true);
   console.log('firebase firestore rules tests ok');
 } finally {
+  await testEnv.clearFirestore();
   await testEnv.cleanup();
 }

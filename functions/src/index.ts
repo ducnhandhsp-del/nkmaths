@@ -7,6 +7,18 @@ import { requireAdminActor } from './shared/auth';
 import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent } from './shared/logging';
+import { RENTAL_CONTRACT_VERSION } from './rental/domain';
+import {
+  collectRentalPeriod,
+  createRentalSlot,
+  endRentalSlot,
+  getRentalMonth,
+  rebuildRentalPeriods,
+  reconcileRentalMonth,
+  requireRentalWritesEnabled,
+  updateRentalSlot,
+  voidRentalPayment,
+} from './rental/service';
 
 initializeApp({ credential: applicationDefault() });
 setGlobalOptions({ region: REGION, maxInstances: 10, memory: '256MiB', timeoutSeconds: 30 });
@@ -45,4 +57,80 @@ export const systemGetCapabilities = onCall({
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'Không tải được cấu hình hệ thống.');
   }
+});
+
+const rentalCallableOptions = { region: REGION, enforceAppCheck: !emulator } as const;
+const rentalRequestId = (data: unknown): string => {
+  const value = data && typeof data === 'object' ? (data as Record<string, unknown>).requestId : undefined;
+  return typeof value === 'string' && value ? value : crypto.randomUUID();
+};
+
+export const rentalGetMonth = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  const result = await getRentalMonth(db, request.data);
+  logEvent('rental_get_month', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalCreateSlot = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await createRentalSlot(db, actor, request.data);
+  logEvent('rental_create_slot', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalUpdateSlot = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await updateRentalSlot(db, actor, request.data);
+  logEvent('rental_update_slot', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalEndSlot = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await endRentalSlot(db, actor, request.data);
+  logEvent('rental_end_slot', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalCollectPeriod = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await collectRentalPeriod(db, actor, request.data);
+  logEvent('rental_collect_period', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalVoidPayment = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await voidRentalPayment(db, actor, request.data);
+  logEvent('rental_void_payment', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalRebuildPeriods = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  await requireRentalWritesEnabled(db);
+  const result = await rebuildRentalPeriods(db, actor, request.data);
+  logEvent('rental_rebuild_periods', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalReconcileMonth = onCall(rentalCallableOptions, async request => {
+  const requestId = rentalRequestId(request.data);
+  const actor = await requireAdminActor(request, db);
+  const result = await reconcileRentalMonth(db, request.data);
+  logEvent('rental_reconcile_month', { requestId, actorRole: actor.role, outcome: 'success' });
+  return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
 });
