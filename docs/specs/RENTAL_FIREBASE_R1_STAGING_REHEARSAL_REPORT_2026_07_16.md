@@ -7,7 +7,7 @@
 
 ## 1. Kết luận
 
-Phần backend và dữ liệu của R1 staging rehearsal đã hoàn thành, đối soát 100% và vẫn khóa ghi.
+Phần backend, dữ liệu và màn Thuê phòng đọc từ Firebase của R1 staging rehearsal đã hoàn thành, đối soát 100% và vẫn khóa ghi.
 
 - Deploy Firestore Rules, Indexes và 10 Functions thành công.
 - 8 Rental Functions đã được tạo trên staging; 2 Foundation Functions được cập nhật.
@@ -21,6 +21,9 @@ Phần backend và dữ liệu của R1 staging rehearsal đã hoàn thành, đ�
 - Callable Thuê phòng thiếu Auth/App Check bị từ chối HTTP 401.
 - Smoke tương tác bằng tài khoản allowlist đạt: App Check, Google Auth, contract và environment đều khớp.
 - `rentalGetMonth` staging hiển thị đúng baseline tháng 07/2026: 4 suất, 40 buổi, 2.400.000đ, nguồn Firebase.
+- Màn Thuê phòng thật đã được nối qua profile staging tại `/app`, giữ nguyên bố cục desktop/mobile và chạy chỉ đọc.
+- Cache Thuê phòng được tách theo nguồn `gas`/`firebase`, tránh dùng lẫn snapshot giữa hai profile.
+- App production và bundle production tiếp tục dùng GAS, không kéo Firebase runtime vào entry chính.
 - Không deploy hoặc ghi dữ liệu vào Firebase production.
 
 Plan hash dữ liệu:
@@ -68,15 +71,28 @@ Resolution lịch sử tiếp tục được áp dụng:
 - Secret scan và `git diff --check` sạch trước checkpoint.
 - Staging cloud deploy và health/security negative smoke đạt.
 - Apply verification và independent verification đều 100%.
+- Contract parity Firebase → UI đạt cho lịch, kỳ tháng, bảng giá, phiếu thu và KPI.
+- Desktop/mobile visual QA đạt; không tràn ngang, đủ 4 suất và các thao tác ghi đều bị khóa.
+- Production build kiểm tra lại chỉ có legacy entry; không có Firebase chunk.
 
 Checkpoint trước staging: `0051e93` (`feat(firebase): complete rental R1 dev migration`).
 
-## 4. Phần chưa đạt của R1 staging
+## 4. Màn Thuê phòng staging đã nối
 
 - Google Auth và App Check tương tác đã đạt theo lần kiểm tra ngày 16/07/2026.
 - Lần smoke đầu tiên phát hiện test UI dùng nhầm baseline fixture 39 buổi/2.340.000đ; dữ liệu thật đã đối soát là 40 buổi/2.400.000đ. Điều kiện smoke đã được sửa theo snapshot thật.
 - Lần kiểm tra lại sau deploy đạt cả ba trạng thái xanh: App Check, backend/Auth và Thuê phòng Firebase.
-- Màn Thuê phòng của app quản trị chính vẫn gọi `useRoomRental` qua GAS; Firebase repository adapter chưa được nối vào hook/UI.
+- `useRoomRental` nhận bridge theo profile: không truyền bridge thì tiếp tục gọi GAS; entry staging truyền Firebase bridge.
+- Firebase bridge kiểm tra App Check, Google Auth, capability, environment và routing trước khi đọc tháng.
+- Mapper chuyển snapshot Firebase về đúng data shape UI hiện hữu, gồm cả lịch sử phiếu thu.
+- UI staging hiển thị nguồn Firebase, trạng thái đã đối soát và chế độ chỉ đọc.
+- Nút thêm suất, ghi thu, sửa và các write handler đều bị khóa fail-closed trong profile staging.
+- Đã deploy riêng `functions:rentalGetMonth` và `hosting:staging-admin`; không deploy production.
+
+URL màn Thuê phòng staging: `https://ltnk-staging-20260715.web.app/app`
+
+## 5. Phần chưa đạt của R1 staging
+
 - Vì write lock đang bật, chưa chạy create/edit/collect bằng tài khoản staging thật.
 - Chưa diễn tập backup/restore và rollback backend/frontend.
 - Chưa có shadow compare chạy theo lịch hoặc theo giao dịch.
@@ -91,10 +107,10 @@ Trang smoke staging đã được cập nhật để sau khi Google Login sẽ k
 
 URL: `https://ltnk-staging-20260715.web.app`
 
-## 5. Kế hoạch tiếp theo
+## 6. Kế hoạch tiếp theo
 
-1. Nối Firebase Rental Repository vào `useRoomRental` theo profile, giữ nguyên legacy/GAS production.
-2. Build một admin staging chỉ cho Rental Firebase read; kiểm tra desktop/mobile và parity với GAS.
-3. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.
+1. Owner đăng nhập smoke rồi xác nhận trực tiếp màn `/app` bằng tài khoản allowlist.
+2. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.
+3. Bổ sung shadow compare chạy theo lịch hoặc theo giao dịch.
 4. Chỉ sau các gate trên mới xin mở write staging để E2E create/edit/collect/void.
 5. Production Foundation F3 và production cutover vẫn là phase riêng, cần owner duyệt riêng.

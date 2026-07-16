@@ -26,13 +26,17 @@ export type RentalSlotInput = {
   note: string;
 };
 
-type RentalSnapshot = {
+export type RentalSnapshot = {
   month: string;
   slots: RentalSlot[];
   monthlyPeriods: RentalMonthlyPeriod[];
   payments: RentalPayment[];
   pricePlans: RentalPricePlan[];
   cachedAt: number;
+};
+
+export type RentalFirebaseBridge = {
+  loadMonth: (monthKey: string) => Promise<RentalSnapshot>;
 };
 
 type RentalCache = { months: Record<string, RentalSnapshot> };
@@ -48,22 +52,22 @@ const currentMonthKey = () => {
 
 const requestId = () => globalThis.crypto?.randomUUID?.() || `rr-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-function readCache(): RentalCache {
+function readCache(cacheKey: string): RentalCache {
   try {
-    const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    const parsed = JSON.parse(localStorage.getItem(cacheKey) || '{}');
     return { months: parsed?.months && typeof parsed.months === 'object' ? parsed.months : {} };
   } catch {
     return { months: {} };
   }
 }
 
-function writeCache(snapshot: RentalSnapshot) {
+function writeCache(cacheKey: string, snapshot: RentalSnapshot) {
   try {
-    const cache = readCache();
+    const cache = readCache(cacheKey);
     cache.months[snapshot.month] = snapshot;
     const keys = Object.keys(cache.months).sort().slice(-6);
     cache.months = Object.fromEntries(keys.map(key => [key, cache.months[key]]));
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    localStorage.setItem(cacheKey, JSON.stringify(cache));
   } catch {}
 }
 
@@ -144,9 +148,11 @@ const FALLBACK_PRICE_PLANS: RentalPricePlan[] = [
   { id: '', name: '90 phút - có điều hòa', amount: 70_000, durationMinutes: 90, airConditioning: true, status: 'active', order: 2, note: '' },
 ];
 
-export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scriptUrl: string; adminToken: string; enabled?: boolean }) {
+export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseBridge }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseBridge?: RentalFirebaseBridge }) {
+  const dataSource: 'firebase' | 'gas' = firebaseBridge ? 'firebase' : 'gas';
+  const cacheKey = `${CACHE_KEY}:${dataSource}`;
   const initialMonth = currentMonthKey();
-  const initialSnapshot = readCache().months[initialMonth];
+  const initialSnapshot = readCache(cacheKey).months[initialMonth];
   const [month, setMonthState] = useState(initialMonth);
   const [slots, setSlots] = useState<RentalSlot[]>(initialSnapshot?.slots || []);
   const [monthlyPeriods, setMonthlyPeriods] = useState<RentalMonthlyPeriod[]>(initialSnapshot?.monthlyPeriods || []);
@@ -155,6 +161,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
   const [loading, setLoading] = useState(!initialSnapshot);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [readOnly, setReadOnly] = useState(dataSource === 'firebase');
   const monthRef = useRef(month);
   const inFlightRef = useRef<Record<string, Promise<void>>>({});
 
@@ -183,13 +190,13 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
   }, []);
 
   const loadMonth = useCallback((targetMonth: string, force = false) => {
-    if (!scriptUrl || !adminToken) {
+    if (dataSource === 'gas' && (!scriptUrl || !adminToken)) {
       setLoading(false);
       setLoadError('Thiếu cấu hình kết nối Google Sheets.');
       return Promise.resolve();
     }
-    const cached = readCache().months[targetMonth];
-    if (!force && cached && Date.now() - cached.cachedAt < CACHE_TTL) {
+    const cached = readCache(cacheKey).months[targetMonth];
+    if (dataSource === 'gas' && !force && cached && Date.now() - cached.cachedAt < CACHE_TTL) {
       if (monthRef.current === targetMonth) applySnapshot(cached);
       setLoading(false);
       return Promise.resolve();
@@ -200,18 +207,26 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
       if (!cached && monthRef.current === targetMonth) setLoading(true);
       if (monthRef.current === targetMonth) setLoadError('');
       try {
-        const data = await request({ action: 'getRoomRental', month: targetMonth });
+        let snapshot: RentalSnapshot;
+        if (dataSource === 'firebase') {
+          if (!firebaseBridge) throw new Error('Firebase Rental Bridge chưa sẵn sàng.');
+          setReadOnly(true);
+          snapshot = await firebaseBridge.loadMonth(targetMonth);
+        } else {
+          setReadOnly(false);
+          const data = await request({ action: 'getRoomRental', month: targetMonth });
         if (data?.contractVersion !== CONTRACT_VERSION) throw new Error('Nguồn dữ liệu Thuê phòng chưa dùng phiên bản tính theo tháng.');
         if (!Array.isArray(data.slots) || !Array.isArray(data.monthlyPeriods) || !Array.isArray(data.payments)) throw new Error('Dữ liệu thuê phòng trả về chưa đầy đủ.');
-        const snapshot: RentalSnapshot = {
+          snapshot = {
           month: targetMonth,
           slots: data.slots.map(txSlot),
           monthlyPeriods: data.monthlyPeriods.map(txPeriod),
           payments: data.payments.map(txPayment),
           pricePlans: Array.isArray(data.pricePlans) && data.pricePlans.length ? data.pricePlans.map(txPricePlan) : FALLBACK_PRICE_PLANS,
           cachedAt: Date.now(),
-        };
-        writeCache(snapshot);
+          };
+        }
+        writeCache(cacheKey, snapshot);
         if (monthRef.current === targetMonth) applySnapshot(snapshot);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Chưa tải được dữ liệu thuê phòng.';
@@ -226,13 +241,13 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
     })();
     inFlightRef.current[targetMonth] = task;
     return task;
-  }, [adminToken, applySnapshot, request, scriptUrl]);
+  }, [adminToken, applySnapshot, cacheKey, dataSource, firebaseBridge, request, scriptUrl]);
 
   const setMonth = useCallback((nextMonth: string) => {
     if (!/^\d{4}-\d{2}$/.test(nextMonth)) return;
     monthRef.current = nextMonth;
     setMonthState(nextMonth);
-    const cached = readCache().months[nextMonth];
+    const cached = readCache(cacheKey).months[nextMonth];
     if (cached) {
       applySnapshot(cached);
       setLoading(false);
@@ -243,7 +258,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
       setPricePlans(FALLBACK_PRICE_PLANS);
       setLoading(true);
     }
-  }, [applySnapshot]);
+  }, [applySnapshot, cacheKey]);
 
   useEffect(() => {
     if (enabled) void loadMonth(month);
@@ -252,6 +267,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
   const saveMonthlyPayment = useCallback(async (input: RentalMonthlyPaymentInput) => {
     setSaving(true);
     try {
+      if (dataSource === 'firebase') throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
       const data = await request({ action: 'saveRentalMonthlyPayment', requestId: requestId(), month, ...input });
       if (!data.period || !data.payment) throw new Error('Phiếu thu đã ghi nhưng dữ liệu trả về chưa đầy đủ.');
       const nextPeriod = txPeriod(data.period);
@@ -260,7 +276,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
       const nextPayments = [...payments.filter(item => item.id !== nextPayment.id), nextPayment];
       const snapshot: RentalSnapshot = { month, slots, monthlyPeriods: nextPeriods, payments: nextPayments, pricePlans, cachedAt: Date.now() };
       applySnapshot(snapshot);
-      writeCache(snapshot);
+      writeCache(cacheKey, snapshot);
       toast.success('Đã thu đủ tiền thuê tháng.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Không thể lưu phiếu thu tiền thuê.');
@@ -268,11 +284,12 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
     } finally {
       setSaving(false);
     }
-  }, [applySnapshot, month, monthlyPeriods, payments, pricePlans, request, slots]);
+  }, [applySnapshot, cacheKey, dataSource, month, monthlyPeriods, payments, pricePlans, request, slots]);
 
   const saveSlot = useCallback(async (input: RentalSlotInput) => {
     setSaving(true);
     try {
+      if (dataSource === 'firebase') throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
       await request({ action: input.id ? 'updateRentalSlot' : 'saveRentalSlot', requestId: requestId(), ...input });
       await loadMonth(month, true);
       toast.success(input.id ? 'Đã cập nhật suất thuê.' : 'Đã tạo suất thuê.');
@@ -282,7 +299,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
     } finally {
       setSaving(false);
     }
-  }, [loadMonth, month, request]);
+  }, [dataSource, loadMonth, month, request]);
 
   return useMemo(() => ({
     month,
@@ -294,8 +311,10 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true }: { scrip
     loading,
     loadError,
     saving,
+    readOnly,
+    source: dataSource,
     reload: () => loadMonth(month, true),
     saveSlot,
     saveMonthlyPayment,
-  }), [loadError, loadMonth, loading, month, monthlyPeriods, payments, pricePlans, saveMonthlyPayment, saveSlot, saving, setMonth, slots]);
+  }), [dataSource, loadError, loadMonth, loading, month, monthlyPeriods, payments, pricePlans, readOnly, saveMonthlyPayment, saveSlot, saving, setMonth, slots]);
 }

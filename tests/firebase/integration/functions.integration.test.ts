@@ -166,6 +166,17 @@ try {
   assert.equal(collectedReplay.response.status, 200);
   assert.equal((collectedReplay.body.result?.data as { paymentId: string }).paymentId, collectedData.paymentId);
 
+  const monthAfterCollect = await call('rentalGetMonth', {
+    requestId: '00000000-0000-4000-8000-000000000106', monthKey: '2026-07',
+  });
+  assert.equal(monthAfterCollect.response.status, 200);
+  const collectedMonthData = monthAfterCollect.body.result?.data as { payments: Array<{ id: string; periodId: string; amount: number; status: string }> };
+  assert.equal(collectedMonthData.payments.length, 1);
+  assert.equal(collectedMonthData.payments[0].id, collectedData.paymentId);
+  assert.equal(collectedMonthData.payments[0].periodId, monthData.periods[0].id);
+  assert.equal(collectedMonthData.payments[0].amount, collectedData.amount);
+  assert.equal(collectedMonthData.payments[0].status, 'confirmed');
+
   const reconciliation = await call('rentalReconcileMonth', {
     requestId: '00000000-0000-4000-8000-000000000105', monthKey: '2026-07',
   });

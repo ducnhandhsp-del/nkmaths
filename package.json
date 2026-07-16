@@ -15,7 +15,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test:domain": "tsx tests/domainRules.test.ts",
-    "test:firebase:contracts": "tsx tests/firebase/contracts/foundation.test.ts && npm.cmd --prefix functions test",
+    "test:firebase:contracts": "tsx tests/firebase/contracts/foundation.test.ts && tsx tests/firebase/contracts/rentalParity.test.ts && npm.cmd --prefix functions test",
     "test:firebase:rules": "tsx tests/firebase/rules/firestore.rules.test.ts",
     "test:firebase:integration": "tsx tests/firebase/integration/functions.integration.test.ts",
     "test:firebase:emulated": "npm.cmd run test:firebase:rules && npm.cmd run test:firebase:integration",

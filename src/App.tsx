@@ -524,6 +524,8 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
                     loading={rental.loading}
                     loadError={rental.loadError}
                     saving={rental.saving}
+                    readOnly={rental.readOnly}
+                    source={rental.source}
                     onReload={rental.reload}
                     onSaveMonthlyPayment={rental.saveMonthlyPayment}
                     onSaveSlot={rental.saveSlot}

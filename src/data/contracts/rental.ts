@@ -59,11 +59,25 @@ export type FirebaseRentalPricePlan = {
   order: number;
 };
 
+export type FirebaseRentalPayment = {
+  id: string;
+  periodId: string;
+  monthKey: string;
+  paidDate: string;
+  amount: number;
+  method: 'cash' | 'bank';
+  transactionType: 'collection' | 'void';
+  status: 'confirmed' | 'voided';
+  note: string;
+  createdAt: string;
+};
+
 export type FirebaseRentalMonth = {
   contractVersion: typeof RENTAL_FIREBASE_CONTRACT;
   monthKey: string;
   slots: FirebaseRentalSlot[];
   periods: FirebaseRentalPeriod[];
+  payments: FirebaseRentalPayment[];
   kpis: { totalSessions: number; amountDue: number; amountPaid: number; balance: number };
   pricePlans: FirebaseRentalPricePlan[];
   generatedAt: string;
@@ -130,14 +144,30 @@ function parsePricePlan(value: unknown): FirebaseRentalPricePlan {
   };
 }
 
+function parsePayment(value: unknown): FirebaseRentalPayment {
+  if (!isRecord(value)) throw new Error('Rental payment không hợp lệ.');
+  const method = stringField(value.method, 'payment.method');
+  const transactionType = stringField(value.transactionType, 'payment.transactionType');
+  const status = stringField(value.status, 'payment.status');
+  if (method !== 'cash' && method !== 'bank') throw new Error('Rental payment method không hợp lệ.');
+  if (transactionType !== 'collection' && transactionType !== 'void') throw new Error('Rental payment transaction type không hợp lệ.');
+  if (status !== 'confirmed' && status !== 'voided') throw new Error('Rental payment status không hợp lệ.');
+  return {
+    id: stringField(value.id, 'payment.id'), periodId: stringField(value.periodId, 'payment.periodId'),
+    monthKey: stringField(value.monthKey, 'payment.monthKey'), paidDate: stringField(value.paidDate, 'payment.paidDate'),
+    amount: numberField(value.amount, 'payment.amount'), method, transactionType, status,
+    note: stringField(value.note, 'payment.note'), createdAt: stringField(value.createdAt, 'payment.createdAt'),
+  };
+}
+
 export function parseRentalMonth(value: unknown): FirebaseRentalMonth {
-  if (!isRecord(value) || !Array.isArray(value.slots) || !Array.isArray(value.periods) || !Array.isArray(value.pricePlans) || !isRecord(value.kpis)) {
+  if (!isRecord(value) || !Array.isArray(value.slots) || !Array.isArray(value.periods) || !Array.isArray(value.payments) || !Array.isArray(value.pricePlans) || !isRecord(value.kpis)) {
     throw new Error('Rental month contract không hợp lệ.');
   }
   if (value.contractVersion !== RENTAL_FIREBASE_CONTRACT || value.source !== 'firebase') throw new Error('Rental month contract/source không khớp.');
   return {
     contractVersion: RENTAL_FIREBASE_CONTRACT, monthKey: stringField(value.monthKey, 'monthKey'),
-    slots: value.slots.map(parseSlot), periods: value.periods.map(parsePeriod), pricePlans: value.pricePlans.map(parsePricePlan),
+    slots: value.slots.map(parseSlot), periods: value.periods.map(parsePeriod), payments: value.payments.map(parsePayment), pricePlans: value.pricePlans.map(parsePricePlan),
     kpis: {
       totalSessions: numberField(value.kpis.totalSessions, 'kpis.totalSessions'), amountDue: numberField(value.kpis.amountDue, 'kpis.amountDue'),
       amountPaid: numberField(value.kpis.amountPaid, 'kpis.amountPaid'), balance: numberField(value.kpis.balance, 'kpis.balance'),

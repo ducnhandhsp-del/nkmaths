@@ -18,6 +18,8 @@ type Props = {
   loading: boolean;
   loadError: string;
   saving: boolean;
+  readOnly: boolean;
+  source: 'gas' | 'firebase';
   onReload: () => Promise<void>;
   onSaveMonthlyPayment: (input: RentalMonthlyPaymentInput) => Promise<void>;
   onSaveSlot: (input: RentalSlotInput) => Promise<void>;
@@ -267,9 +269,9 @@ export default function RoomRentalTab(props: Props) {
   const paymentsForSelected = selected ? props.payments.filter(payment => payment.monthlyPeriodId === selected.period.id) : [];
   const selectedPricePlan = selected ? props.pricePlans.find(plan => plan.amount === selected.unitPrice) : null;
   const openZalo = (phone: string) => window.open(`https://zalo.me/${phoneDigits(phone)}`, '_blank', 'noopener,noreferrer');
-  const openCollect = (period: RentalMonthlyPeriod) => { if (period.balance > 0) setCollecting(period); };
-  const openAdd = () => { setEditingSlot(null); setSlotFormOpen(true); };
-  const openEdit = (slot: RentalSlot) => { setSelected(null); setEditingSlot(slot); setSlotFormOpen(true); };
+  const openCollect = (period: RentalMonthlyPeriod) => { if (!props.readOnly && period.balance > 0) setCollecting(period); };
+  const openAdd = () => { if (!props.readOnly) { setEditingSlot(null); setSlotFormOpen(true); } };
+  const openEdit = (slot: RentalSlot) => { if (!props.readOnly) { setSelected(null); setEditingSlot(slot); setSlotFormOpen(true); } };
 
   const columns = [
     { key: 'name', label: 'Suất thuê', width: 130, render: (_: unknown, row: RentalRow) => <strong>{row.name}</strong> },
@@ -280,7 +282,7 @@ export default function RoomRentalTab(props: Props) {
     { key: 'status', label: 'Trạng thái', width: 105, render: (_: unknown, row: RentalRow) => statusBadge(row.period.status) },
     { key: 'actions', label: 'Thao tác', width: 145, align: 'right' as const, render: (_: unknown, row: RentalRow) => (
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }} onClick={event => event.stopPropagation()}>
-        <Button size="xs" variant="outline" disabled={row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
+        <Button size="xs" variant="outline" disabled={props.readOnly || row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
         <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>•••</Button>
       </div>
     ) },
@@ -333,12 +335,13 @@ export default function RoomRentalTab(props: Props) {
           .rental-detail-schedule-grid{grid-template-columns:1fr}
         }
       `}</style>
-      <PageToolbar title="Vận hành" actions={<Button size="sm" icon={<Plus size={15}/>} onClick={openAdd}>Thêm suất</Button>} controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
+      <PageToolbar title="Vận hành" actions={<Button size="sm" icon={<Plus size={15}/>} disabled={props.readOnly} onClick={openAdd}>Thêm suất</Button>} controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
         <ToolbarTabs tabs={tabs} active={props.sub} onChange={props.setSub}/>
         <Select value={props.month} onChange={props.setMonth} options={monthOptions} size="sm" style={{ width: 116, flexShrink: 0 }}/>
       </PageToolbar>
 
       {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
+      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800 }}>Firebase staging · Dữ liệu đã đối soát · Chế độ chỉ đọc</div>}
 
       <ActionableKpiGrid>
         <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>
@@ -365,7 +368,7 @@ export default function RoomRentalTab(props: Props) {
               { label: 'Tiền thuê', value: <MoneyText value={row.period.due}/> },
             ]}
             actions={<div style={{ display: 'flex', gap: 6 }} onClick={event => event.stopPropagation()}>
-              <Button size="xs" variant="outline" disabled={row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
+              <Button size="xs" variant="outline" disabled={props.readOnly || row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
               <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>Chi tiết</Button>
             </div>}
             onClick={() => setSelected(row)}
@@ -384,8 +387,8 @@ export default function RoomRentalTab(props: Props) {
         subtitle={`${selected.renterName} · ${phoneDigits(selected.renterPhone)}`}
         status={statusBadge(selected.period.status)}
         primaryAction={<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
-          <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>
+          {!props.readOnly && selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
+          {!props.readOnly && <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>}
           <Button size="sm" variant="outline" icon={<MessageCircle size={14}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
         </div>}
         width={720}

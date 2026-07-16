@@ -13,7 +13,12 @@ export default defineConfig(({ mode }) => {
       outDir: `dist/firebase-staging-${surface}`,
       emptyOutDir: true,
       rollupOptions: {
-        input: resolve(process.cwd(), 'firebase-appcheck-smoke.html'),
+        input: surface === 'admin'
+          ? {
+              smoke: resolve(process.cwd(), 'firebase-appcheck-smoke.html'),
+              app: resolve(process.cwd(), 'firebase-admin-app.html'),
+            }
+          : resolve(process.cwd(), 'firebase-appcheck-smoke.html'),
       },
     },
   };

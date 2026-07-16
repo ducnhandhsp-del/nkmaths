@@ -34,6 +34,8 @@
         }
       ],
       "rewrites": [
+        { "source": "/app", "destination": "/firebase-admin-app.html" },
+        { "source": "/app/**", "destination": "/firebase-admin-app.html" },
         { "source": "**", "destination": "/firebase-appcheck-smoke.html" }
       ]
     },

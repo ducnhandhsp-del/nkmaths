@@ -464,14 +464,24 @@ function periodTotals(periods: Array<DocumentData>): { totalSessions: number; am
   }), { totalSessions: 0, amountDue: 0, amountPaid: 0, balance: 0 });
 }
 
+function publicPayment(id: string, data: DocumentData): Record<string, unknown> {
+  const createdAt = data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : String(data.createdAt || '');
+  return {
+    id, periodId: data.periodId, monthKey: data.monthKey, paidDate: data.paidDate,
+    amount: Number(data.amount), method: data.method, transactionType: data.transactionType,
+    status: data.status, note: String(data.note || ''), createdAt,
+  };
+}
+
 export async function getRentalMonth(db: Firestore, raw: unknown): Promise<Record<string, unknown>> {
   try {
     const request = record(raw);
     knownKeys(request, ['requestId', 'monthKey']);
     const monthKey = assertMonthKey(String(request.monthKey || ''));
-    const [slotsSnapshot, periodsSnapshot, plansSnapshot] = await Promise.all([
+    const [slotsSnapshot, periodsSnapshot, paymentsSnapshot, plansSnapshot] = await Promise.all([
       db.collection('rentalSlots').limit(20).get(),
       db.collection('rentalPeriods').where('monthKey', '==', monthKey).limit(20).get(),
+      db.collection('rentalPayments').where('monthKey', '==', monthKey).limit(50).get(),
       db.collection('rentalPricePlans').where('status', '==', 'active').limit(10).get(),
     ]);
     const slots = await Promise.all(slotsSnapshot.docs.map(async document => {
@@ -479,10 +489,11 @@ export async function getRentalMonth(db: Firestore, raw: unknown): Promise<Recor
       return publicSlot(document.data() as RentalSlotDocument, rules.docs.map(item => ruleFromData(item.id, item.data())));
     }));
     const periods = periodsSnapshot.docs.map(document => publicPeriod(document.id, document.data()));
+    const payments = paymentsSnapshot.docs.map(document => publicPayment(document.id, document.data()));
     const kpis = periodTotals(periods);
     const pricePlans: Array<Record<string, unknown>> = plansSnapshot.docs.map(document => ({ id: document.id, ...document.data() }));
     pricePlans.sort((a, b) => Number(a.order || 0) - Number(b.order || 0));
-    return { contractVersion: RENTAL_CONTRACT_VERSION, monthKey, slots, periods, kpis, pricePlans, generatedAt: new Date().toISOString(), source: 'firebase' };
+    return { contractVersion: RENTAL_CONTRACT_VERSION, monthKey, slots, periods, payments, kpis, pricePlans, generatedAt: new Date().toISOString(), source: 'firebase' };
   } catch (error) { return errorCode(error); }
 }
 
