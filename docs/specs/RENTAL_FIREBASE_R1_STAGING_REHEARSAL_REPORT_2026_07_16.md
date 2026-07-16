@@ -74,6 +74,9 @@ Resolution lịch sử tiếp tục được áp dụng:
 - Contract parity Firebase → UI đạt cho lịch, kỳ tháng, bảng giá, phiếu thu và KPI.
 - Desktop/mobile visual QA đạt; không tràn ngang, đủ 4 suất và các thao tác ghi đều bị khóa.
 - Production build kiểm tra lại chỉ có legacy entry; không có Firebase chunk.
+- Backup staging chỉ-đọc đạt 80 document, checksum được xác minh và write lock được ghi vào manifest.
+- Restore backup staging vào Firestore Emulator cô lập đạt `80/80`, RPO document `0`, thời gian restore + đối soát `3.590 ms`.
+- Shadow compare đúng migration batch đạt `78/78`, mismatch `0`, chênh lệch `0đ`.
 
 Checkpoint trước staging: `0051e93` (`feat(firebase): complete rental R1 dev migration`).
 
@@ -91,11 +94,25 @@ Checkpoint trước staging: `0051e93` (`feat(firebase): complete rental R1 dev 
 
 URL màn Thuê phòng staging: `https://ltnk-staging-20260715.web.app/app`
 
-## 5. Phần chưa đạt của R1 staging
+## 5. Backup, restore và shadow compare
+
+- Backup ID: `rental-backup-2026-07-16T11-49-05-953Z-63be90c94ac8`.
+- Backup checksum: `63be90c94ac8299fe43fd45a10d43e291684c26285ed2ad1d8e704f47027c931`.
+- Backup gồm 80 document: 78 document migration, routing và migration batch/control liên quan.
+- Backup chỉ chạy khi `globalWriteLocked=true` và Rental `writeSource=locked`, `writesEnabled=false`.
+- Restore bị từ chối nếu không có `FIRESTORE_EMULATOR_HOST`, project không bắt đầu bằng `demo-*`, hoặc target đã có document trùng.
+- Restore drill ID: `rental-restore-2026-07-16T11-52-38-441Z`.
+- Restore và verify đạt `80/80`; RPO document `0`; RTO drill `3.590 ms`, thấp hơn mục tiêu 2 giờ.
+- Shadow compare dùng đúng snapshot batch `rental-2026-07-16T08-32-25-679Z-b872f6c8bd7f`, đạt `78/78`, mismatch `0`, chênh lệch `0đ`.
+- Report shadow chỉ chứa path/mã mismatch và tổng tiền, không ghi phone/private profile.
+
+Runbook: `docs/specs/RENTAL_FIREBASE_R1_RECOVERY_RUNBOOK.md`.
+
+## 6. Phần chưa đạt của R1 staging
 
 - Vì write lock đang bật, chưa chạy create/edit/collect bằng tài khoản staging thật.
-- Chưa diễn tập backup/restore và rollback backend/frontend.
-- Chưa có shadow compare chạy theo lịch hoặc theo giao dịch.
+- Chưa diễn tập rollback frontend/Functions/Rules release thật; hiện mới đạt data restore và route chỉ-đọc.
+- Shadow compare đã chạy thủ công sạch nhưng chưa có lịch tự động hoặc cảnh báo drift.
 
 Trang smoke staging đã được cập nhật để sau khi Google Login sẽ kiểm tra:
 
@@ -107,10 +124,10 @@ Trang smoke staging đã được cập nhật để sau khi Google Login sẽ k
 
 URL: `https://ltnk-staging-20260715.web.app`
 
-## 6. Kế hoạch tiếp theo
+## 7. Kế hoạch tiếp theo
 
 1. Owner đăng nhập smoke rồi xác nhận trực tiếp màn `/app` bằng tài khoản allowlist.
-2. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.
-3. Bổ sung shadow compare chạy theo lịch hoặc theo giao dịch.
+2. Diễn tập rollback frontend/Functions/Rules và xác nhận lại route chỉ-đọc.
+3. Đưa shadow compare vào job theo lịch/cảnh báo nhưng vẫn không ghi dữ liệu.
 4. Chỉ sau các gate trên mới xin mở write staging để E2E create/edit/collect/void.
 5. Production Foundation F3 và production cutover vẫn là phase riêng, cần owner duyệt riêng.
