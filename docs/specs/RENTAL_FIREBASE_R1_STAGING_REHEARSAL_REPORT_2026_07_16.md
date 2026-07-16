@@ -19,6 +19,8 @@ Phần backend và dữ liệu của R1 staging rehearsal đã hoàn thành, đ�
 - Rental routing ở `FIREBASE_READ`, `writeSource=locked`, `writesEnabled=false`.
 - Health smoke trả đúng `staging` và `asia-southeast1`.
 - Callable Thuê phòng thiếu Auth/App Check bị từ chối HTTP 401.
+- Smoke tương tác bằng tài khoản allowlist đạt: App Check, Google Auth, contract và environment đều khớp.
+- `rentalGetMonth` staging hiển thị đúng baseline tháng 07/2026: 4 suất, 40 buổi, 2.400.000đ, nguồn Firebase.
 - Không deploy hoặc ghi dữ liệu vào Firebase production.
 
 Plan hash dữ liệu:
@@ -73,6 +75,7 @@ Checkpoint trước staging: `0051e93` (`feat(firebase): complete rental R1 dev 
 
 - Google Auth và App Check tương tác đã đạt theo lần kiểm tra ngày 16/07/2026.
 - Lần smoke đầu tiên phát hiện test UI dùng nhầm baseline fixture 39 buổi/2.340.000đ; dữ liệu thật đã đối soát là 40 buổi/2.400.000đ. Điều kiện smoke đã được sửa theo snapshot thật.
+- Lần kiểm tra lại sau deploy đạt cả ba trạng thái xanh: App Check, backend/Auth và Thuê phòng Firebase.
 - Màn Thuê phòng của app quản trị chính vẫn gọi `useRoomRental` qua GAS; Firebase repository adapter chưa được nối vào hook/UI.
 - Vì write lock đang bật, chưa chạy create/edit/collect bằng tài khoản staging thật.
 - Chưa diễn tập backup/restore và rollback backend/frontend.
@@ -90,9 +93,8 @@ URL: `https://ltnk-staging-20260715.web.app`
 
 ## 5. Kế hoạch tiếp theo
 
-1. Xác nhận lại Rental smoke màu xanh sau khi deploy baseline đã sửa.
-2. Nối Firebase Rental Repository vào `useRoomRental` theo profile, giữ nguyên legacy/GAS production.
-3. Build một admin staging chỉ cho Rental Firebase read; kiểm tra desktop/mobile và parity với GAS.
-4. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.
-5. Chỉ sau các gate trên mới xin mở write staging để E2E create/edit/collect/void.
-6. Production Foundation F3 và production cutover vẫn là phase riêng, cần owner duyệt riêng.
+1. Nối Firebase Rental Repository vào `useRoomRental` theo profile, giữ nguyên legacy/GAS production.
+2. Build một admin staging chỉ cho Rental Firebase read; kiểm tra desktop/mobile và parity với GAS.
+3. Chuẩn bị backup/restore target và diễn tập rollback khi write vẫn khóa.
+4. Chỉ sau các gate trên mới xin mở write staging để E2E create/edit/collect/void.
+5. Production Foundation F3 và production cutover vẫn là phase riêng, cần owner duyệt riêng.
