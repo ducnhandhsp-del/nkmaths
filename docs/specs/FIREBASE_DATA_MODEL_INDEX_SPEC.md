@@ -314,7 +314,7 @@ Invariants server-side:
 
 ```ts
 interface LessonSessionDocument extends DocumentMeta {
-  classId: string;
+  classId?: string;
   teacherId?: string;
   businessDate: BusinessDate;
   startTime: LocalTime;
@@ -338,6 +338,8 @@ interface LessonSessionDocument extends DocumentMeta {
 
 `attendanceCount` là derived snapshot cập nhật cùng record command; có thể rebuild từ subcollection.
 
+`classId` chỉ được phép thiếu với buổi `extra` legacy không gắn lớp. Migration phải đánh dấu `legacyClassUnassigned=true`; không tạo lớp giả để lấp reference. Học sinh chỉ còn trong lịch sử điểm danh nhưng không còn canonical student row được giữ bằng student tombstone `inactive`, `visibility='historical-only'` để tránh orphan và phải bị ẩn khỏi danh sách vận hành hiện tại.
+
 ### 9.2 Attendance subcollection
 
 `lessonSessions/{sessionId}/attendance/{studentId}`:
@@ -353,6 +355,23 @@ interface AttendanceDocument extends DocumentMeta {
 ```
 
 Document ID bằng studentId tạo uniqueness trong buổi. Collection-group query chỉ dùng cho các báo cáo đã có index/phạm vi rõ.
+
+### 9.3 `leaveRequests/{leaveRequestId}`
+
+```ts
+interface LeaveRequestDocument extends DocumentMeta {
+  studentId: string;
+  classId?: string;
+  lessonSessionId?: string;
+  businessDate: BusinessDate;
+  reason?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  approvedBy?: string;
+  approvedAt?: Timestamp;
+}
+```
+
+`studentId + businessDate` là business reference nhưng không ép unique vì một học sinh có thể có nhiều ca trong ngày. `lessonSessionId` chỉ được gắn khi source xác định duy nhất một buổi; migration không đoán khi ambiguous.
 
 ## 10. Scores domain
 

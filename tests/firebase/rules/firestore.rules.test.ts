@@ -21,6 +21,7 @@ try {
     await setDoc(doc(db, 'users/admin-1'), { role: 'admin', status: 'active' });
     await setDoc(doc(db, 'users/disabled-1'), { role: 'admin', status: 'disabled' });
     await setDoc(doc(db, 'students/HS001'), { name: 'Fixture Student' });
+    await setDoc(doc(db, 'leaveRequests/LEAVE-1'), { studentId: 'HS001', status: 'pending' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
     await setDoc(doc(db, 'rentalSlots/SLOT-1/scheduleRules/RULE-1'), { weekday: 2 });
@@ -50,6 +51,10 @@ try {
   await assertFails(setDoc(doc(adminDb, 'rentalPayments/PAYMENT-2'), { amount: 1 }));
   await assertFails(setDoc(doc(adminDb, 'rentalPricePlans/custom'), { unitPrice: 1 }));
   await assertSucceeds(getDocs(query(collection(adminDb, 'students'), limit(100))));
+  await assertSucceeds(getDoc(doc(adminDb, 'leaveRequests/LEAVE-1')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'leaveRequests'), limit(100))));
+  await assertFails(getDocs(collection(adminDb, 'leaveRequests')));
+  await assertFails(setDoc(doc(adminDb, 'leaveRequests/LEAVE-2'), { studentId: 'HS001' }));
   await assertFails(getDocs(collection(adminDb, 'students')));
   await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
   await assertFails(getDoc(doc(anonymousDb, 'students/HS001')));

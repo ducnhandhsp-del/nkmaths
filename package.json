@@ -34,6 +34,8 @@
     "students:migrate": "npm.cmd run functions:build && node functions/lib/training/studentMigrationCli.js",
     "training:extract": "node scripts/migration/training/extract-gas.mjs",
     "training:migrate": "npm.cmd run functions:build && node functions/lib/training/rosterMigrationCli.js",
+    "operations:extract": "node scripts/migration/operations/extract-gas.mjs",
+    "operations:migrate": "npm.cmd run functions:build && node functions/lib/operations/migrationCli.js",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
