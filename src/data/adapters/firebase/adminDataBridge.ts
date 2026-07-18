@@ -36,7 +36,25 @@ export async function loadFirebaseAdminCore(config: FirebaseClientConfig = readF
   const expenses = expenseDocs.map(item => ({ id: item.id, MaPhieuChi: item.voucherNumber || item.id, NgayChi: item.expenseDate || '', SoTien: Number(item.amount || 0), HangMuc: item.category || '', NoiDung: item.content || '', NguoiChi: item.spenderName || '', status: item.status, CreatedAt: item.createdAt, UpdatedAt: item.updatedAt }));
   const teachers = teacherDocs.map(item => ({ id: item.id, MaGV: item.teacherCode || item.id, HoTen: item.name || '', phone: item.phone || '', email: item.email || '', specialization: item.specialty || '', baseSalary: Number(item.baseSalary || 0), hourlyRate: Number(item.perSessionRate || 0), allowance: Number(item.allowance || 0), status: item.status || 'active', createdAt: item.createdAt }));
   const leaveRequests = leaveDocs.map(item => ({ id: item.id, studentId: item.studentId || '', classId: item.classId || '', date: item.businessDate || '', reason: item.reason || '', status: item.status || '', approvedBy: item.approvedBy || '', approvedAt: item.approvedAt || '' }));
-  return { ok: true, source: 'firebase', contractVersion: 'admin-read-v1', hs: students, tv: teachers, uCls: classes, logs, py: payments, ex: expenses, leaveRequests, integrity: {} };
+  return {
+    ok: true,
+    source: 'firebase',
+    contractVersion: 'admin-read-v1',
+    hs: students,
+    tv: teachers,
+    uCls: classes,
+    logs,
+    py: payments,
+    ex: expenses,
+    leaveRequests,
+    integrity: {
+      counts: {
+        duplicateLessonGroups: 0,
+        overlappingEnrollments: 0,
+        inactiveOpenEnrollments: 0,
+      },
+    },
+  };
 }
 
 export async function loadFirebaseAdminScores(config: FirebaseClientConfig = readFirebaseClientConfig()): Promise<FirebaseAdminScoresSnapshot> {

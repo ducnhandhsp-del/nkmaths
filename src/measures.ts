@@ -945,9 +945,9 @@ export const buildDataHealthReport = ({
   const orphanAttendance = tlogs.reduce((count, log) => count + (Array.isArray(log.attendanceList)
     ? log.attendanceList.filter(row => !studentIds.has(String(row.maHS || '').trim())).length
     : 0), 0);
-  const duplicateLessonGroups = Number(integrity?.counts.duplicateLessonGroups || 0);
-  const overlappingEnrollments = Number(integrity?.counts.overlappingEnrollments || 0);
-  const inactiveOpenEnrollments = Number(integrity?.counts.inactiveOpenEnrollments || 0);
+  const duplicateLessonGroups = Number(integrity?.counts?.duplicateLessonGroups || 0);
+  const overlappingEnrollments = Number(integrity?.counts?.overlappingEnrollments || 0);
+  const inactiveOpenEnrollments = Number(integrity?.counts?.inactiveOpenEnrollments || 0);
 
   const issues: DataHealthIssue[] = [
     {
