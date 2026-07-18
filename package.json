@@ -10,6 +10,8 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "build:admin": "vite build",
+    "build:admin:dev": "vite build --config vite.admin.config.ts --mode firebase.dev-admin",
+    "build:admin:staging": "vite build --config vite.admin.config.ts --mode firebase.staging-admin",
     "build:portal": "vite build --config vite.portal.config.ts && node scripts/promote-portal-build.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
@@ -44,6 +46,8 @@
     "reports:extract": "node scripts/migration/reports/extract-gas.mjs",
     "reports:migrate": "npm.cmd run functions:build && node functions/lib/reports/migrationCli.js",
     "reports:parity": "npm.cmd run functions:build && tsx scripts/migration/reports/verify-ui-parity.ts",
+    "admin:observe": "npm.cmd run functions:build && node functions/lib/admin/observationCli.js",
+    "admin:rollback-drill": "node scripts/release/admin-rollback-drill.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"

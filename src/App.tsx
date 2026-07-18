@@ -43,6 +43,8 @@ import ReportsTab     from './ReportsTab';
 import SettingsTab    from './SettingsTab';
 import RoomRentalTab  from './RoomRentalTab';
 import ScoresTab      from './ScoresTab';
+import { readFirebaseClientConfig } from './firebase/config';
+import { createRentalStagingBridge } from './firebase/rentalStagingBridge';
 
 const ADMIN_SESSION_TOKEN_KEY = 'ltn-admin-token';
 
@@ -191,6 +193,9 @@ function AdminGate() {
 }
 
 function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onChangeAdminAccess: () => void }) {
+  const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
+  const writesLocked = backendConfig.profile !== 'legacy';
+  const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
 
   /* ── Routing ── */
   const [screen, setScreen] = useState<Screen>('overview');
@@ -250,6 +255,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
 
   /* ── Domain hooks (business logic + CRUD) ── */
   const d = useDomains({
+    writesLocked,
     scriptUrl, adminToken, schoolYear, students, payments, expenses, tlogs, uClasses,
     teachers, materials,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
@@ -263,6 +269,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
     scriptUrl,
     adminToken,
     enabled: screen === 'operations' && operationsSubtab === 'rental',
+    firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
   const scoreDomain = useScores({ scriptUrl, adminToken });
@@ -495,6 +502,11 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
             style={{ flex: 1, width: '100%', padding: isDesktop ? '24px 28px 32px' : '14px 16px 24px', boxSizing: 'border-box' }}
             className="print:p-0 mobile-main-content"
           >
+            {backendConfig.enabled && (
+              <div role="status" style={{ marginBottom: 12, padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 850 }}>
+                Firebase {backendConfig.environment} · {backendConfig.profile === 'hybrid' ? 'đọc Firebase + đối soát Sheets song song' : 'đọc Firebase'} · ghi dữ liệu đang khóa · nguồn hiện tại: {cacheMeta?.source || 'đang tải'}
+              </div>
+            )}
             {screen === 'overview' && (
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab

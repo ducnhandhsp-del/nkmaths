@@ -19,6 +19,9 @@ import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, CacheM
 import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText } from './helpers';
 import { buildChartData } from './measures';
 import { RULES } from './rules';
+import { readFirebaseClientConfig } from './firebase/config';
+import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
+import { compareAdminSnapshots } from './data/shadow/adminShadow';
 
 /* ═══════════════════════════════════════════════════════════════════
    MODULE-LEVEL PURE TRANSFORM FUNCTIONS
@@ -338,6 +341,7 @@ type LoadDataOptions = {
 };
 
 export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: string; teacherList: string[]; adminToken: string }) {
+  const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot());
   const initialCache = initialCacheRef.current;
   const hasInitialData = hasCacheData(initialCache);
@@ -418,18 +422,29 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     const timeout = options.timeout ?? (foreground ? RULES.network.initialFetchTimeout : RULES.network.fetchTimeout);
 
     try {
-      const res = await fetchWithTimeout(scriptUrl, {
-        method:   'POST',
-        redirect: 'follow',
-        timeout,
-        headers:  { 'Content-Type': 'text/plain' },
-        body:     JSON.stringify({ action: 'getData', adminToken }),
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'GAS error');
-
-      const raw = data;
+      const loadSheets = async () => {
+        const res = await fetchWithTimeout(scriptUrl, {
+          method: 'POST', redirect: 'follow', timeout,
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ action: 'getData', adminToken }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'GAS error');
+        return data;
+      };
+      let raw: any;
+      let source: CacheMeta['source'] = 'gas';
+      if (backendConfig.profile === 'legacy') raw = await loadSheets();
+      else if (backendConfig.profile === 'hybrid') {
+        const [firebase, sheets] = await Promise.all([loadFirebaseAdminCore(backendConfig), loadSheets()]);
+        const shadow = compareAdminSnapshots(firebase, sheets);
+        raw = firebase;
+        source = shadow.matched ? 'shadow' : 'firebase';
+      } else {
+        raw = await loadFirebaseAdminCore(backendConfig);
+        source = 'firebase';
+      }
       const rawStudents  = raw.hs  || raw.students    || [];
       const rawPayments  = raw.py  || raw.payments     || [];
       const rawExpenses  = raw.ex  || raw.expenses     || [];
@@ -473,7 +488,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       initialRetryRef.current = 0;
       const meta: CacheMeta = {
         cachedAt: new Date().toISOString(),
-        source: 'gas',
+        source,
         version: CACHE_VERSION,
       };
       setCacheMeta(meta);
@@ -527,7 +542,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
         }, 0);
       }
     }
-  }, [adminToken, applyCache, scriptUrl]);
+  }, [adminToken, applyCache, backendConfig, scriptUrl]);
   loadDataRef.current = loadData;
 
   /* ── Initial load ── */

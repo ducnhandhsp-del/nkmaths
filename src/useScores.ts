@@ -3,6 +3,8 @@ import toast from 'react-hot-toast';
 import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
 import { RULES } from './rules';
+import { readFirebaseClientConfig } from './firebase/config';
+import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
 
 export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string;
@@ -126,6 +128,7 @@ function requestId(action: string) {
 }
 
 export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl: string; adminToken: string; enabled?: boolean }) {
+  const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache());
   const initial = initialCacheRef.current;
   const hasInitialSnapshot = Boolean(initial);
@@ -194,7 +197,19 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
     liveContractReadyRef.current = false;
     setContractReady(false);
     try {
-      const data = await request({ action: 'getScores' });
+      let data: any;
+      if (backendConfig.profile === 'legacy') data = await request({ action: 'getScores' });
+      else if (backendConfig.profile === 'hybrid') {
+        const [firebase, sheets] = await Promise.all([loadFirebaseAdminScores(backendConfig), request({ action: 'getScores' })]);
+        data = firebase;
+        const checks = {
+          assessmentCount: { firebase: firebase.assessments.length, sheets: Array.isArray(sheets.assessments) ? sheets.assessments.length : 0 },
+          scoreCount: { firebase: firebase.scores.length, sheets: Array.isArray(sheets.scores) ? sheets.scores.length : 0 },
+          enrollmentCount: { firebase: firebase.enrollments.length, sheets: Array.isArray(sheets.enrollments) ? sheets.enrollments.length : 0 },
+        };
+        const report = { contractVersion: 'scores-shadow-v1', comparedAt: new Date().toISOString(), matched: Object.values(checks).every(item => item.firebase === item.sheets), checks };
+        try { localStorage.setItem('ltn-scores-shadow-v1', JSON.stringify(report)); } catch {}
+      } else data = await loadFirebaseAdminScores(backendConfig);
       const nextAssessments = (data.assessments || []).map(txAssessment);
       const nextScores = (data.scores || []).map(txScore);
       const nextEnrollments = (data.enrollments || []).map(txEnrollment);
@@ -207,7 +222,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
       setRosters(nextRosters);
       setVersions(nextVersions);
       snapshotReadyRef.current = true;
-      const safeContract = isSafeScoreResponse(data, nextAssessments);
+      const safeContract = backendConfig.profile === 'legacy' && isSafeScoreResponse(data, nextAssessments);
       liveContractReadyRef.current = safeContract;
       setContractReady(safeContract);
       persist(nextAssessments, nextScores, nextEnrollments, nextRosters, nextVersions, nextContract);
@@ -220,7 +235,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
       setSyncing(false);
       loadingRef.current = false;
     }
-  }, [adminToken, persist, request, scriptUrl]);
+  }, [adminToken, backendConfig, persist, request, scriptUrl]);
 
   useEffect(() => {
     if (enabled) void load();

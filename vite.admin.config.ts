@@ -1,0 +1,18 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+import { defineConfig, loadEnv } from 'vite';
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const environment = env.VITE_FIREBASE_ENV;
+  if (environment !== 'dev' && environment !== 'staging') throw new Error('Admin Firebase build chỉ chấp nhận dev/staging.');
+  return {
+    plugins: [react(), tailwindcss()],
+    resolve: { alias: { '@': path.resolve(__dirname, '.') } },
+    build: {
+      outDir: `dist/firebase-${environment}-admin`, emptyOutDir: true,
+      rollupOptions: { input: { smoke: path.resolve(__dirname, 'firebase-appcheck-smoke.html'), app: path.resolve(__dirname, 'firebase-admin-app.html') } },
+    },
+  };
+});

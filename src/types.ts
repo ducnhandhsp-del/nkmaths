@@ -288,7 +288,7 @@ export interface CoreIntegritySummary {
 
 export interface CacheMeta {
   cachedAt: string;
-  source:   'gas' | 'cache';
+  source:   'gas' | 'firebase' | 'shadow' | 'cache';
   version:  number;
 }
 

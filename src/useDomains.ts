@@ -23,6 +23,7 @@ import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStuden
 import { RULES } from './rules';
 
 interface DomainConfig {
+  writesLocked?: boolean;
   scriptUrl:   string;
   adminToken:  string;
   schoolYear:  string;
@@ -77,7 +78,7 @@ export function useDomains(cfg: DomainConfig) {
     teachers, materials,
     setStudents, setPayments, setExpenses, setTlogs, setUClasses, setTeachers, setMaterials, setLeaveRequests,
     loadData,
-    silentRef, lastLoadTimeRef, isSavingRef,
+    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false,
   } = cfg;
 
   const [saving,      setSaving]      = useState(false);
@@ -118,6 +119,12 @@ export function useDomains(cfg: DomainConfig) {
 
   /* ── withSave ── */
   const withSave = useCallback(async (scope: SaveScope, fn: () => Promise<void>, successMsg?: string, propagateError = false) => {
+    if (writesLocked) {
+      const error = new Error('Firebase dev/staging đang chạy chỉ đọc; thao tác ghi đã bị khóa.');
+      toast.error(error.message);
+      if (propagateError) throw error;
+      return;
+    }
     if (savingScopesRef.current.has(scope)) {
       if (propagateError) throw new Error('Thao tác đang được lưu');
       return;
@@ -154,7 +161,7 @@ export function useDomains(cfg: DomainConfig) {
         void loadData();
       }
     }
-  }, [isSavingRef, silentRef, loadData]);
+  }, [isSavingRef, silentRef, loadData, writesLocked]);
 
   const isSaving = useCallback((scope: SaveScope) => savingScopes.has(scope), [savingScopes]);
 
