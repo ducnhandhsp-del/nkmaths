@@ -3,6 +3,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { defineSecret } from 'firebase-functions/params';
 
 import { requireAdminActor } from './shared/auth';
 import { buildSystemCapabilities } from './shared/capabilities';
@@ -10,6 +11,7 @@ import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/
 import { logEvent } from './shared/logging';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
 import { runRentalIntegritySweep } from './rental/integrity';
+import { captureGasRentalObservation, observeRentalParity } from './rental/observation';
 import {
   collectRentalPeriod,
   createRentalSlot,
@@ -27,6 +29,8 @@ setGlobalOptions({ region: REGION, maxInstances: 10, memory: '256MiB', timeoutSe
 
 const db = getFirestore();
 const emulator = process.env.FUNCTIONS_EMULATOR === 'true';
+const rentalGasScriptUrl = defineSecret('RENTAL_GAS_SCRIPT_URL');
+const rentalGasAdminToken = defineSecret('RENTAL_GAS_ADMIN_TOKEN');
 
 export const foundationHealth = onRequest({ region: REGION, cors: false }, (request, response) => {
   if (request.method !== 'GET') {
@@ -155,4 +159,35 @@ export const rentalIntegritySweep = onSchedule({
     driftMonthCount: result.driftMonthCount,
   });
   if (!result.ok) throw new Error(`RENTAL_INTEGRITY_DRIFT:${result.driftMonthCount}`);
+});
+
+export const rentalShadowObservation = onSchedule({
+  region: REGION,
+  schedule: '15 3 * * *',
+  timeZone: 'Asia/Ho_Chi_Minh',
+  retryCount: 0,
+  secrets: [rentalGasScriptUrl, rentalGasAdminToken],
+}, async () => {
+  const environment = emulator ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown';
+  if (environment !== 'staging') {
+    logEvent('rental_shadow_observation', { outcome: 'skipped', reason: 'environment_not_staging' });
+    return;
+  }
+  const routing = (await db.doc('settings/backendRouting').get()).data() || {};
+  const rental = ((routing.domains as Record<string, unknown> | undefined)?.rental || {}) as Record<string, unknown>;
+  if (routing.globalWriteLocked !== true || rental.writesEnabled !== false || rental.writeSource !== 'locked') {
+    logEvent('rental_shadow_observation', { outcome: 'blocked', reason: 'write_not_locked' });
+    throw new Error('RENTAL_OBSERVATION_WRITE_NOT_LOCKED');
+  }
+  const snapshot = await captureGasRentalObservation(rentalGasScriptUrl.value(), rentalGasAdminToken.value(), '2026-06', '2027-05');
+  const report = await observeRentalParity(db, 'ltnk-staging-20260715', snapshot, [{
+    refHash: 'e07e755b75d6aa09', action: 'preserve-source-period', approvedBy: 'owner',
+    approvedAt: '2026-07-16T00:00:00.000+07:00',
+    reason: 'Owner confirmed Hóa 12 actually started on 2026-06-14; preserve the June historical period.',
+  }]);
+  logEvent('rental_shadow_observation', {
+    outcome: report.verified ? 'success' : 'drift', checked: report.checked, matched: report.matched,
+    mismatchCount: report.mismatches.length, moneyDifference: report.moneyDifference,
+  });
+  if (!report.verified) throw new Error(`RENTAL_SHADOW_DRIFT:${report.mismatches.length}:${report.moneyDifference}`);
 });
