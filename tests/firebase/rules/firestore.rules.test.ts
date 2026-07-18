@@ -28,6 +28,7 @@ try {
     await setDoc(doc(db, 'tuitionAccounts/HS001/cycles/cycle-001'), { studentId: 'HS001', status: 'due' });
     await setDoc(doc(db, 'payments/PT001'), { studentId: 'HS001', amount: 600000, status: 'confirmed' });
     await setDoc(doc(db, 'expenses/PC001'), { amount: 100000, status: 'confirmed' });
+    await setDoc(doc(db, 'monthlySummaries/finance_2026-07'), { domain: 'finance', monthKey: '2026-07' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
     await setDoc(doc(db, 'rentalSlots/SLOT-1/scheduleRules/RULE-1'), { weekday: 2 });
@@ -83,6 +84,10 @@ try {
   await assertSucceeds(getDocs(query(collection(adminDb, 'expenses'), limit(100))));
   await assertFails(getDocs(collection(adminDb, 'expenses')));
   await assertFails(setDoc(doc(adminDb, 'expenses/PC002'), { amount: 1 }));
+  await assertSucceeds(getDoc(doc(adminDb, 'monthlySummaries/finance_2026-07')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'monthlySummaries'), limit(50))));
+  await assertFails(getDocs(query(collection(adminDb, 'monthlySummaries'), limit(51))));
+  await assertFails(setDoc(doc(adminDb, 'monthlySummaries/training_2026-07'), { domain: 'training' }));
   await assertFails(getDocs(collection(adminDb, 'students')));
   await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
   await assertFails(getDoc(doc(anonymousDb, 'students/HS001')));

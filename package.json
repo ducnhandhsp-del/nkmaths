@@ -41,6 +41,9 @@
     "finance:extract": "node scripts/migration/finance/extract-gas.mjs",
     "finance:migrate": "npm.cmd run functions:build && node functions/lib/finance/migrationCli.js",
     "finance:parity": "npm.cmd run functions:build && tsx scripts/migration/finance/verify-ui-parity.ts",
+    "reports:extract": "node scripts/migration/reports/extract-gas.mjs",
+    "reports:migrate": "npm.cmd run functions:build && node functions/lib/reports/migrationCli.js",
+    "reports:parity": "npm.cmd run functions:build && tsx scripts/migration/reports/verify-ui-parity.ts",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
