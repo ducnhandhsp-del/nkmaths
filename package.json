@@ -30,6 +30,8 @@
     "rental:routing": "npm.cmd run functions:build && node functions/lib/rental/routingCli.js",
     "rental:pilot-cleanup": "npm.cmd run functions:build && node functions/lib/rental/pilotCleanupCli.js",
     "rental:pilot-lookup": "npm.cmd run functions:build && node functions/lib/rental/pilotLookupCli.js",
+    "students:extract": "node scripts/migration/students/extract-gas.mjs",
+    "students:migrate": "npm.cmd run functions:build && node functions/lib/training/studentMigrationCli.js",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
