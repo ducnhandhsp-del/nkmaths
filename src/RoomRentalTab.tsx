@@ -3,7 +3,7 @@ import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, ReceiptText, Walle
 
 import { Button, Input, Select } from './dsComponents';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
-import type { RentalMonthlyPaymentInput, RentalSlotInput } from './useRoomRental';
+import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, MobileCard, ModalForm, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
 
 type Props = {
@@ -23,6 +23,7 @@ type Props = {
   onReload: () => Promise<void>;
   onSaveMonthlyPayment: (input: RentalMonthlyPaymentInput) => Promise<void>;
   onSaveSlot: (input: RentalSlotInput) => Promise<void>;
+  onVoidPayment?: (input: RentalVoidPaymentInput) => Promise<void>;
 };
 
 type RentalRow = RentalSlot & { period: RentalMonthlyPeriod };
@@ -125,6 +126,32 @@ function PaymentModal({ period, saving, onClose, onSave }: {
       </div>
     </ModalForm>
   );
+}
+
+function VoidPaymentModal({ payment, saving, onClose, onSave }: {
+  payment: RentalPayment | null;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (input: RentalVoidPaymentInput) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => { if (payment) { setReason(''); setError(''); } }, [payment]);
+  const submit = async () => {
+    if (!payment) return;
+    if (reason.trim().length < 5) { setError('Cần nhập lý do hủy ít nhất 5 ký tự.'); return; }
+    try {
+      await onSave({ paymentId: payment.id, reason: reason.trim() });
+      onClose();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Không thể hủy phiếu thu.');
+    }
+  };
+  return <ModalForm open={!!payment} onClose={onClose} onSubmit={submit} title="Hủy phiếu thu" subtitle={payment ? `${payment.date} · ${payment.amount.toLocaleString('vi-VN')}đ` : ''} submitLabel="Xác nhận hủy" isSaving={saving}>
+    <div style={{ padding: '10px 12px', marginBottom: 12, border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#9f1239', fontSize: 12, fontWeight: 750 }}>Hủy phiếu sẽ trả kỳ thuê về chưa thu và được lưu audit.</div>
+    {error && <div style={{ color: '#be123c', fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{error}</div>}
+    <Input label="Lý do hủy" value={reason} onChange={setReason}/>
+  </ModalForm>;
 }
 
 function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
@@ -253,6 +280,7 @@ export default function RoomRentalTab(props: Props) {
   const [collecting, setCollecting] = useState<RentalMonthlyPeriod | null>(null);
   const [slotFormOpen, setSlotFormOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<RentalSlot | null>(null);
+  const [voidingPayment, setVoidingPayment] = useState<RentalPayment | null>(null);
 
   const slotById = useMemo(() => Object.fromEntries(props.slots.map(slot => [slot.id, slot])), [props.slots]);
   const rows = useMemo(() => props.monthlyPeriods.map(period => {
@@ -322,7 +350,8 @@ export default function RoomRentalTab(props: Props) {
         @media(max-width:720px){
           .room-rental-monthly{overflow-x:hidden}
           .room-rental-monthly>*{min-width:0;max-width:100%}
-          .room-rental-monthly .ltn-page-toolbar-controls{overflow-x:auto;flex-wrap:nowrap!important;width:100%;max-width:100%}
+          .room-rental-monthly .ltn-page-toolbar-controls{overflow-x:visible;flex-wrap:wrap!important;width:100%;max-width:100%}
+          .room-rental-monthly .ltn-page-toolbar-controls>div:first-child{max-width:100%;overflow-x:auto}
           .room-rental-monthly .ltn-page-toolbar-controls>div:first-child button{padding:7px 8px!important;font-size:12px!important}
           .room-rental-monthly .rental-desktop-table{display:none}
           .room-rental-monthly .rental-mobile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;min-width:0}
@@ -341,7 +370,7 @@ export default function RoomRentalTab(props: Props) {
       </PageToolbar>
 
       {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
-      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800 }}>Firebase staging · Dữ liệu đã đối soát · Chế độ chỉ đọc</div>}
+      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: `1px solid ${props.readOnly ? '#bfdbfe' : '#fdba74'}`, borderRadius: 10, background: props.readOnly ? '#eff6ff' : '#fff7ed', color: props.readOnly ? '#1d4ed8' : '#9a3412', fontSize: 12, fontWeight: 800 }}>{props.readOnly ? 'Firebase staging · Dữ liệu đã đối soát · Chế độ chỉ đọc' : 'Firebase staging · Write pilot có kiểm soát · Tự khóa khi hết hạn'}</div>}
 
       <ActionableKpiGrid>
         <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>
@@ -378,6 +407,7 @@ export default function RoomRentalTab(props: Props) {
       </div>
 
       <PaymentModal period={collecting} saving={props.saving} onClose={() => setCollecting(null)} onSave={props.onSaveMonthlyPayment}/>
+      {props.onVoidPayment && <VoidPaymentModal payment={voidingPayment} saving={props.saving} onClose={() => setVoidingPayment(null)} onSave={props.onVoidPayment}/>}
       <SlotFormModal open={slotFormOpen} editing={editingSlot} pricePlans={props.pricePlans} saving={props.saving} onClose={() => setSlotFormOpen(false)} onSave={props.onSaveSlot}/>
 
       {selected && <DetailModal
@@ -449,7 +479,7 @@ export default function RoomRentalTab(props: Props) {
             </div>
             {paymentsForSelected.length === 0
               ? <div className="rental-detail-payment-empty"><ReceiptText size={15}/>Chưa có phiếu thu trong kỳ này.</div>
-              : paymentsForSelected.map(payment => <div key={payment.id} className="rental-detail-payment-row"><span>{payment.date} · {payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>)}
+              : paymentsForSelected.map(payment => <div key={payment.id} className="rental-detail-payment-row"><span>{payment.date} · {payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong>{!props.readOnly && props.onVoidPayment && <Button size="xs" variant="ghost" onClick={() => setVoidingPayment(payment)}>Hủy</Button>}</span></div>)}
           </section>
         </div>
       </DetailModal>}

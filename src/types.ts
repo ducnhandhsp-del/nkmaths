@@ -74,6 +74,7 @@ export interface RentalBooking {
 
 export interface RentalPayment {
   id: string;
+  version?: number;
   bookingId: string;
   cycleId?: string;
   monthlyPeriodId?: string;
@@ -102,6 +103,7 @@ export interface RentalCycle {
 
 export interface RentalMonthlyPeriod {
   id: string;
+  version?: number;
   slotId: string;
   name: string;
   startDate: string;
@@ -122,6 +124,7 @@ export interface RentalMonthlyPeriod {
 
 export interface RentalSlot {
   id: string;
+  version?: number;
   name: string;
   customerId: string;
   renterName: string;

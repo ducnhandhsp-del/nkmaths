@@ -2,12 +2,14 @@ import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { requireAdminActor } from './shared/auth';
 import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent } from './shared/logging';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
+import { runRentalIntegritySweep } from './rental/integrity';
 import {
   collectRentalPeriod,
   createRentalSlot,
@@ -133,4 +135,24 @@ export const rentalReconcileMonth = onCall(rentalCallableOptions, async request 
   const result = await reconcileRentalMonth(db, request.data);
   logEvent('rental_reconcile_month', { requestId, actorRole: actor.role, outcome: 'success' });
   return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const rentalIntegritySweep = onSchedule({
+  region: REGION,
+  schedule: '30 2 * * *',
+  timeZone: 'Asia/Ho_Chi_Minh',
+  retryCount: 0,
+}, async () => {
+  const environment = emulator ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown';
+  if (environment !== 'dev' && environment !== 'staging' && environment !== 'local') {
+    logEvent('rental_integrity_sweep', { outcome: 'skipped', reason: 'environment_not_enabled' });
+    return;
+  }
+  const result = await runRentalIntegritySweep(db);
+  logEvent('rental_integrity_sweep', {
+    outcome: result.ok ? 'success' : 'drift',
+    monthCount: result.monthCount,
+    driftMonthCount: result.driftMonthCount,
+  });
+  if (!result.ok) throw new Error(`RENTAL_INTEGRITY_DRIFT:${result.driftMonthCount}`);
 });

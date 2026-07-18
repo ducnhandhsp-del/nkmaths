@@ -32,6 +32,7 @@ function RentalStagingPreview() {
           onReload={rental.reload}
           onSaveMonthlyPayment={rental.saveMonthlyPayment}
           onSaveSlot={rental.saveSlot}
+          onVoidPayment={rental.voidPayment}
         />
       </main>
     </div>

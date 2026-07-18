@@ -170,12 +170,48 @@ try {
     requestId: '00000000-0000-4000-8000-000000000106', monthKey: '2026-07',
   });
   assert.equal(monthAfterCollect.response.status, 200);
-  const collectedMonthData = monthAfterCollect.body.result?.data as { payments: Array<{ id: string; periodId: string; amount: number; status: string }> };
+  const collectedMonthData = monthAfterCollect.body.result?.data as { payments: Array<{ id: string; periodId: string; amount: number; status: string; version: number }> };
   assert.equal(collectedMonthData.payments.length, 1);
   assert.equal(collectedMonthData.payments[0].id, collectedData.paymentId);
   assert.equal(collectedMonthData.payments[0].periodId, monthData.periods[0].id);
   assert.equal(collectedMonthData.payments[0].amount, collectedData.amount);
   assert.equal(collectedMonthData.payments[0].status, 'confirmed');
+  assert.equal(collectedMonthData.payments[0].version, 1);
+
+  const voidRequest = {
+    requestId: '00000000-0000-4000-8000-000000000107',
+    paymentId: collectedData.paymentId,
+    expectedVersion: collectedMonthData.payments[0].version,
+    reason: 'Emulator controlled void',
+  };
+  const voided = await call('rentalVoidPayment', voidRequest);
+  assert.equal(voided.response.status, 200, JSON.stringify(voided.body));
+  const voidedData = voided.body.result?.data as { paymentId: string; status: string; version: number };
+  assert.equal(voidedData.paymentId, collectedData.paymentId);
+  assert.equal(voidedData.status, 'voided');
+  assert.equal(voidedData.version, 2);
+
+  const voidedReplay = await call('rentalVoidPayment', voidRequest);
+  assert.equal(voidedReplay.response.status, 200, JSON.stringify(voidedReplay.body));
+  assert.deepEqual(voidedReplay.body.result?.data, voided.body.result?.data);
+
+  const monthAfterVoid = await call('rentalGetMonth', {
+    requestId: '00000000-0000-4000-8000-000000000108', monthKey: '2026-07',
+  });
+  assert.equal(monthAfterVoid.response.status, 200);
+  const voidedMonthData = monthAfterVoid.body.result?.data as {
+    periods: Array<{ amountDue: number; amountPaid: number; balance: number; status: string; paymentId?: string }>;
+    payments: Array<{ id: string; status: string; version: number }>;
+    kpis: { amountDue: number; amountPaid: number; balance: number };
+  };
+  assert.equal(voidedMonthData.payments[0].id, collectedData.paymentId);
+  assert.equal(voidedMonthData.payments[0].status, 'voided');
+  assert.equal(voidedMonthData.payments[0].version, 2);
+  assert.equal(voidedMonthData.periods[0].amountPaid, 0);
+  assert.equal(voidedMonthData.periods[0].balance, voidedMonthData.periods[0].amountDue);
+  assert.equal(voidedMonthData.periods[0].paymentId == null, true);
+  assert.equal(voidedMonthData.kpis.amountPaid, 0);
+  assert.equal(voidedMonthData.kpis.balance, voidedMonthData.kpis.amountDue);
 
   const reconciliation = await call('rentalReconcileMonth', {
     requestId: '00000000-0000-4000-8000-000000000105', monthKey: '2026-07',

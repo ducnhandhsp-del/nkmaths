@@ -61,6 +61,7 @@ export type FirebaseRentalPricePlan = {
 
 export type FirebaseRentalPayment = {
   id: string;
+  version: number;
   periodId: string;
   monthKey: string;
   paidDate: string;
@@ -153,7 +154,7 @@ function parsePayment(value: unknown): FirebaseRentalPayment {
   if (transactionType !== 'collection' && transactionType !== 'void') throw new Error('Rental payment transaction type không hợp lệ.');
   if (status !== 'confirmed' && status !== 'voided') throw new Error('Rental payment status không hợp lệ.');
   return {
-    id: stringField(value.id, 'payment.id'), periodId: stringField(value.periodId, 'payment.periodId'),
+    id: stringField(value.id, 'payment.id'), version: numberField(value.version, 'payment.version'), periodId: stringField(value.periodId, 'payment.periodId'),
     monthKey: stringField(value.monthKey, 'payment.monthKey'), paidDate: stringField(value.paidDate, 'payment.paidDate'),
     amount: numberField(value.amount, 'payment.amount'), method, transactionType, status,
     note: stringField(value.note, 'payment.note'), createdAt: stringField(value.createdAt, 'payment.createdAt'),

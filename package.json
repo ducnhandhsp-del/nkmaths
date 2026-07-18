@@ -25,6 +25,10 @@
     "rental:extract": "node scripts/migration/rental/extract-gas.mjs",
     "rental:migrate": "npm.cmd run functions:build && node functions/lib/rental/migrationCli.js",
     "rental:recovery": "npm.cmd run functions:build && node functions/lib/rental/recoveryCli.js",
+    "rental:integrity": "npm.cmd run functions:build && node functions/lib/rental/integrityCli.js",
+    "rental:routing": "npm.cmd run functions:build && node functions/lib/rental/routingCli.js",
+    "rental:pilot-cleanup": "npm.cmd run functions:build && node functions/lib/rental/pilotCleanupCli.js",
+    "rental:pilot-lookup": "npm.cmd run functions:build && node functions/lib/rental/pilotLookupCli.js",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"

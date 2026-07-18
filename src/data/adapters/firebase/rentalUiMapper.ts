@@ -20,6 +20,7 @@ export function mapFirebaseRentalMonthToUi(month: FirebaseRentalMonth, cachedAt 
     month: month.monthKey,
     slots: month.slots.map(slot => ({
       id: slot.id,
+      version: slot.version,
       name: slot.name,
       customerId: '',
       renterName: slot.renterName,
@@ -35,6 +36,7 @@ export function mapFirebaseRentalMonthToUi(month: FirebaseRentalMonth, cachedAt 
     })),
     monthlyPeriods: month.periods.map(period => ({
       id: period.id,
+      version: period.version,
       slotId: period.slotId,
       name: period.name,
       startDate: formatDate(period.startDate),
@@ -56,6 +58,7 @@ export function mapFirebaseRentalMonthToUi(month: FirebaseRentalMonth, cachedAt 
       .filter(payment => payment.status === 'confirmed')
       .map(payment => ({
         id: payment.id,
+        version: payment.version,
         bookingId: '',
         monthlyPeriodId: payment.periodId,
         date: formatDate(payment.paidDate),

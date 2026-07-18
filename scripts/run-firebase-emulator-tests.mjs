@@ -12,6 +12,7 @@ if (nodeMajor !== 22) {
 const env = {
   ...process.env,
   FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true',
+  FUNCTIONS_DISCOVERY_TIMEOUT: process.env.FUNCTIONS_DISCOVERY_TIMEOUT || '30000',
   XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || join(tmpdir(), 'ltn-firebase-config'),
 };
 const pathKey = process.platform === 'win32' ? 'Path' : 'PATH';

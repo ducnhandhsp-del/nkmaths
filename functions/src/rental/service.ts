@@ -199,12 +199,21 @@ function ruleDocument(slot: RentalSlotDocument, rule: RentalScheduleRule): Recor
 
 export async function requireRentalWritesEnabled(db: Firestore): Promise<void> {
   if (process.env.FUNCTIONS_EMULATOR === 'true') return;
-  if (process.env.LTN_FIREBASE_ENV !== 'dev') throw new HttpsError('failed-precondition', 'R1-dev chưa cho phép ghi ngoài Firebase dev.');
+  const environment = process.env.LTN_FIREBASE_ENV;
+  if (environment !== 'dev' && environment !== 'staging') throw new HttpsError('failed-precondition', 'Thuê phòng Firebase chưa cho phép ghi ở môi trường này.');
   const routing = await db.doc('settings/backendRouting').get();
   const data = routing.data() || {};
   const rental = record(record(data.domains).rental);
   if (data.globalWriteLocked !== false || rental.writesEnabled !== true || rental.writeSource !== 'firebase') {
     throw new HttpsError('failed-precondition', 'Ghi Thuê phòng Firebase đang khóa.');
+  }
+  if (environment === 'staging') {
+    const pilotId = String(rental.writePilotId || '');
+    const expiresAt = String(rental.writePilotExpiresAt || '');
+    const remaining = Date.parse(expiresAt) - Date.now();
+    if (!pilotId.startsWith('r1-staging-') || !Number.isFinite(remaining) || remaining <= 0 || remaining > 30 * 60_000) {
+      throw new HttpsError('failed-precondition', 'Cửa sổ write pilot staging không hợp lệ hoặc đã hết hạn.');
+    }
   }
 }
 
@@ -467,7 +476,7 @@ function periodTotals(periods: Array<DocumentData>): { totalSessions: number; am
 function publicPayment(id: string, data: DocumentData): Record<string, unknown> {
   const createdAt = data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : String(data.createdAt || '');
   return {
-    id, periodId: data.periodId, monthKey: data.monthKey, paidDate: data.paidDate,
+    id, version: Number(data.version), periodId: data.periodId, monthKey: data.monthKey, paidDate: data.paidDate,
     amount: Number(data.amount), method: data.method, transactionType: data.transactionType,
     status: data.status, note: String(data.note || ''), createdAt,
   };

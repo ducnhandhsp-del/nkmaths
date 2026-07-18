@@ -23,7 +23,7 @@ const firebaseMonth: FirebaseRentalMonth = {
     paymentId: 'payment-1', frozen: true, sourceFingerprint: 'fixture',
   }],
   payments: [{
-    id: 'payment-1', periodId: 'slot-1_2026-07', monthKey: '2026-07', paidDate: '2026-07-16',
+    id: 'payment-1', version: 1, periodId: 'slot-1_2026-07', monthKey: '2026-07', paidDate: '2026-07-16',
     amount: 780_000, method: 'bank', transactionType: 'collection', status: 'confirmed', note: '',
     createdAt: '2026-07-16T00:00:00.000Z',
   }],

@@ -529,6 +529,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
                     onReload={rental.reload}
                     onSaveMonthlyPayment={rental.saveMonthlyPayment}
                     onSaveSlot={rental.saveSlot}
+                    onVoidPayment={rental.source === 'firebase' ? rental.voidPayment : undefined}
                   />
                 ) : (
                   <OperationsTab
