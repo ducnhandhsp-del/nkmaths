@@ -38,6 +38,9 @@
     "operations:migrate": "npm.cmd run functions:build && node functions/lib/operations/migrationCli.js",
     "scores:extract": "node scripts/migration/scores/extract-gas.mjs",
     "scores:migrate": "npm.cmd run functions:build && node functions/lib/scores/migrationCli.js",
+    "finance:extract": "node scripts/migration/finance/extract-gas.mjs",
+    "finance:migrate": "npm.cmd run functions:build && node functions/lib/finance/migrationCli.js",
+    "finance:parity": "npm.cmd run functions:build && tsx scripts/migration/finance/verify-ui-parity.ts",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"

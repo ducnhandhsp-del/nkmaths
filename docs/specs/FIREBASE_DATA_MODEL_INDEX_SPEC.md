@@ -443,7 +443,7 @@ Không lưu `score=0` cho absent. Score finalized vẫn giữ trong subcollectio
 ```ts
 interface TuitionAccountDocument extends DocumentMeta {
   studentId: string;
-  status: 'not_due' | 'due' | 'overdue' | 'needs_review' | 'inactive' | 'no_schedule';
+  status: 'not_started' | 'paid' | 'not_due' | 'due' | 'overdue' | 'needs_review' | 'inactive' | 'no_schedule';
   currentCycleId?: string;
   currentCycleOrdinal?: number;
   currentProgress: number;
@@ -468,14 +468,14 @@ interface TuitionAccountDocument extends DocumentMeta {
 interface TuitionCycleDocument extends DocumentMeta {
   studentId: string;
   ordinal: number;
-  target: 4 | 8 | 12;
+  target: 0 | 4 | 8 | 12;
   collectionThreshold: number;
   attendanceSessionIds: string[];
   progress: number;
   amountDue: number;
   paymentId?: string;
   actualPaidAmount?: number;
-  status: 'not_due' | 'due' | 'overdue' | 'paid' | 'needs_review' | 'inactive';
+  status: 'not_started' | 'not_due' | 'due' | 'overdue' | 'paid' | 'needs_review' | 'inactive' | 'no_schedule';
   calculationVersion: string;
   sourceFingerprint: string;
 }
@@ -531,6 +531,16 @@ interface ExpenseDocument extends DocumentMeta {
   voidReason?: string;
 }
 ```
+
+### 11.5 Gate F migration invariants
+
+- Số dòng và tổng tiền VND của phiếu thu/phiếu chi phải khớp tuyệt đối giữa source và target; tiền phải là số nguyên dương.
+- `NgayThu` quyết định doanh thu, `ThangHP/NamHP` chỉ là nhãn đối soát; migration không tạo nợ theo tháng lịch.
+- Read model công nợ được rebuild theo engine chu kỳ `4/8/12` buổi, chỉ đếm attendance `present` duy nhất theo `lesson + student` trong vòng đời học sinh.
+- Một phiếu thu dương đóng đúng một cycle theo thứ tự ổn định; số tiền khác mức chuẩn vẫn đóng cycle và giữ số thực thu.
+- Nhiều phiếu cùng ngày không có timestamp phân thứ tự được đánh dấu `same_day_receipt_order` để đối soát.
+- Payment/expense trùng ID, orphan reference, ngày/tiền/trạng thái sai hoặc tổng tiền mismatch đều chặn apply.
+- Gate F chỉ bật Firebase read cho domain `finance`; mọi write trực tiếp từ browser và production Firebase đều khóa.
 
 ## 12. Room Rental domain
 
