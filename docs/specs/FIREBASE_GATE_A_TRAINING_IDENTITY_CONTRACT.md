@@ -23,6 +23,7 @@ Gate này khóa contract và định danh dùng chung trước khi import Học 
 ## Quan hệ
 
 - Lớp ưu tiên liên kết giáo viên bằng `MaGV`/`teacherId`.
+- Nếu adapter legacy đặt tên hiển thị vào field `MaGV`, chỉ fallback khi tên chuẩn hóa khớp đúng một giáo viên; mã sai hoặc tên ambiguous vẫn bị chặn.
 - Chỉ fallback theo tên khi đúng một giáo viên khớp sau normalize dấu và khoảng trắng.
 - Thiếu, trùng hoặc ambiguous giáo viên là lỗi chặn.
 - Đăng ký lớp bắt buộc tham chiếu Học sinh và Lớp tồn tại.

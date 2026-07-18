@@ -240,8 +240,19 @@ export function buildTrainingIdentityPlan(source: LegacyTrainingSource): Trainin
     const teacherCode = normalizeTrainingCode(firstString(row, ['MaGV', 'teacherId']));
     if (teacherCode) {
       const teacher = teacherByCode.get(teacherCode);
-      if (!teacher) issue(issues, { severity: 'high', code: 'CLASS_TEACHER_ORPHAN', entity: 'class', reference: classMapping.legacyCode, detail: `Lớp ${classMapping.legacyCode} tham chiếu giáo viên ${teacherCode} không tồn tại.` });
-      return { classId: classMapping.documentId, teacherId: teacher?.documentId, resolution: 'code' as const };
+      if (teacher) return { classId: classMapping.documentId, teacherId: teacher.documentId, resolution: 'code' as const };
+      // Legacy getData may place the teacher display name in MaGV. Only accept it
+      // when normalized-name resolution is unique; arbitrary missing codes remain blocked.
+      const legacyNameCandidates = teachersByName.get(normalizeTrainingName(firstString(row, ['MaGV', 'teacherId']))) || [];
+      if (legacyNameCandidates.length === 1) {
+        return { classId: classMapping.documentId, teacherId: legacyNameCandidates[0].documentId, resolution: 'name' as const };
+      }
+      if (legacyNameCandidates.length > 1) {
+        issue(issues, { severity: 'high', code: 'TEACHER_NAME_AMBIGUOUS', entity: 'class', reference: classMapping.legacyCode, detail: `Tên giáo viên legacy của lớp ${classMapping.legacyCode} không duy nhất.` });
+      } else {
+        issue(issues, { severity: 'high', code: 'CLASS_TEACHER_ORPHAN', entity: 'class', reference: classMapping.legacyCode, detail: `Lớp ${classMapping.legacyCode} tham chiếu giáo viên ${teacherCode} không tồn tại.` });
+      }
+      return { classId: classMapping.documentId, resolution: 'name' as const };
     }
     const teacherName = firstString(row, ['GiaoVien', 'TenGV', 'Giáo viên', 'teacherName']);
     if (!teacherName) return { classId: classMapping.documentId, resolution: 'none' as const };

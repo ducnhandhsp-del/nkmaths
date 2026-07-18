@@ -26,6 +26,7 @@ const clean = buildTrainingIdentityPlan({
   classes: [
     { MaLop: 'L12-A', MaGV: 'GV0001' },
     { MaLop: 'L11-A', GiaoVien: 'Nguyen Van Dinh' },
+    { MaLop: 'L10-A', MaGV: 'Nguyễn Văn Định' },
   ],
   enrollments: [
     { MaDangKy: 'DK001', MaHS: 'HS053', MaLop: 'L12-A', NgayVao: '2026-06-14' },
@@ -36,6 +37,7 @@ assert.equal(clean.canProceed, true);
 assert.equal(clean.issues.length, 0);
 assert.equal(clean.counts.students, 2);
 assert.equal(clean.classTeacherLinks.every(item => item.teacherId === 'GV0001'), true);
+assert.equal(clean.classTeacherLinks.find(item => item.classId === 'L10-A')?.resolution, 'name');
 assert.equal(clean.enrollmentLinks.every(item => item.studentId && item.classId), true);
 assert.match(clean.planHash, /^[a-f0-9]{64}$/);
 
