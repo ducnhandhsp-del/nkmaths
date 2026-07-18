@@ -22,6 +22,8 @@ try {
     await setDoc(doc(db, 'users/disabled-1'), { role: 'admin', status: 'disabled' });
     await setDoc(doc(db, 'students/HS001'), { name: 'Fixture Student' });
     await setDoc(doc(db, 'leaveRequests/LEAVE-1'), { studentId: 'HS001', status: 'pending' });
+    await setDoc(doc(db, 'assessments/KT001'), { title: 'Fixture Assessment', status: 'finalized' });
+    await setDoc(doc(db, 'assessments/KT001/scores/HS001'), { studentId: 'HS001', status: 'scored', score: 8 });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
     await setDoc(doc(db, 'rentalSlots/SLOT-1/scheduleRules/RULE-1'), { weekday: 2 });
@@ -55,6 +57,14 @@ try {
   await assertSucceeds(getDocs(query(collection(adminDb, 'leaveRequests'), limit(100))));
   await assertFails(getDocs(collection(adminDb, 'leaveRequests')));
   await assertFails(setDoc(doc(adminDb, 'leaveRequests/LEAVE-2'), { studentId: 'HS001' }));
+  await assertSucceeds(getDoc(doc(adminDb, 'assessments/KT001')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'assessments'), limit(100))));
+  await assertFails(getDocs(collection(adminDb, 'assessments')));
+  await assertSucceeds(getDoc(doc(adminDb, 'assessments/KT001/scores/HS001')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'assessments/KT001/scores'), limit(100))));
+  await assertFails(getDocs(collection(adminDb, 'assessments/KT001/scores')));
+  await assertFails(setDoc(doc(adminDb, 'assessments/KT002'), { title: 'Denied' }));
+  await assertFails(setDoc(doc(adminDb, 'assessments/KT001/scores/HS002'), { studentId: 'HS002', status: 'scored', score: 9 }));
   await assertFails(getDocs(collection(adminDb, 'students')));
   await assertFails(setDoc(doc(adminDb, 'students/HS002'), { name: 'Denied' }));
   await assertFails(getDoc(doc(anonymousDb, 'students/HS001')));

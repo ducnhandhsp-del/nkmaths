@@ -424,6 +424,16 @@ interface ScoreDocument extends DocumentMeta {
 
 Không lưu `score=0` cho absent. Score finalized vẫn giữ trong subcollection; assessment status quyết định mutability.
 
+### 10.3 Gate E migration invariants
+
+- `getScores` phải đúng contract `scores-v2` và cung cấp roster/version cho mọi assessment; thiếu một trong hai thì fail-closed.
+- Assessment phải liên kết được class; lesson/teacher nếu source có mã thì cũng phải liên kết được.
+- Roster được snapshot theo mã học sinh canonical, sắp xếp ổn định và băm thành `rosterFingerprint`.
+- Score chỉ được nhập cho học sinh thuộc roster. `scored` bắt buộc nằm trong `0..scale`; `absent`/`exempt` không mang giá trị điểm.
+- Assessment `finalized` phải có `scoreCount.missing = 0`.
+- Duplicate hoàn toàn theo `assessment + student` được collapse có cảnh báo và vẫn phải đối soát về số dòng nguồn; duplicate xung đột chặn apply.
+- Gate E chỉ bật Firebase read cho domain `scores`; write vẫn khóa và production tiếp tục dùng GAS.
+
 ## 11. Tuition and finance domain
 
 ### 11.1 `tuitionAccounts/{studentId}`
