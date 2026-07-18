@@ -24,7 +24,10 @@ export type RentalObservationReport = {
   verified: boolean;
 };
 
-const OBSERVATION_METADATA = new Set(['migrationBatchId', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']);
+const OBSERVATION_METADATA = new Set([
+  'migrationBatchId', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
+  'computedAt', 'paidAt', 'requestId', 'migrationResolution',
+]);
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -69,19 +72,23 @@ export async function captureGasRentalObservation(
 ): Promise<GasRentalSnapshot> {
   if (!scriptUrl.startsWith('https://script.google.com/macros/s/')) throw new Error('GAS URL quan sát không hợp lệ.');
   if (!adminToken) throw new Error('Thiếu GAS admin token cho quan sát.');
-  const months = [];
-  for (const month of monthsBetween(from, to)) {
-    const response = await fetchImpl(scriptUrl, {
-      method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ action: 'getRoomRental', month, adminToken }),
-    });
-    if (!response.ok) throw new Error(`GAS observation HTTP ${response.status} ở tháng ${month}.`);
-    const data = await response.json() as Record<string, unknown>;
-    if (data.ok !== true || data.contractVersion !== '5.0-calendar-month') throw new Error(`GAS observation contract không hợp lệ ở tháng ${month}.`);
-    if (!Array.isArray(data.slots) || !Array.isArray(data.monthlyPeriods) || !Array.isArray(data.payments) || !Array.isArray(data.pricePlans)) {
-      throw new Error(`GAS observation thiếu dữ liệu ở tháng ${month}.`);
-    }
-    months.push({ month, slots: data.slots, monthlyPeriods: data.monthlyPeriods, payments: data.payments, pricePlans: data.pricePlans });
+  const monthKeys = monthsBetween(from, to);
+  const months: GasRentalSnapshot['months'] = [];
+  for (let offset = 0; offset < monthKeys.length; offset += 3) {
+    const batch = await Promise.all(monthKeys.slice(offset, offset + 3).map(async month => {
+      const response = await fetchImpl(scriptUrl, {
+        method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'getRoomRental', month, adminToken }),
+      });
+      if (!response.ok) throw new Error(`GAS observation HTTP ${response.status} ở tháng ${month}.`);
+      const data = await response.json() as Record<string, unknown>;
+      if (data.ok !== true || data.contractVersion !== '5.0-calendar-month') throw new Error(`GAS observation contract không hợp lệ ở tháng ${month}.`);
+      if (!Array.isArray(data.slots) || !Array.isArray(data.monthlyPeriods) || !Array.isArray(data.payments) || !Array.isArray(data.pricePlans)) {
+        throw new Error(`GAS observation thiếu dữ liệu ở tháng ${month}.`);
+      }
+      return { month, slots: data.slots, monthlyPeriods: data.monthlyPeriods, payments: data.payments, pricePlans: data.pricePlans };
+    }));
+    months.push(...batch);
   }
   const sourceChecksum = createHash('sha256').update(JSON.stringify(months)).digest('hex');
   const capturedAt = new Date().toISOString();

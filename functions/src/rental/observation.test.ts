@@ -9,6 +9,10 @@ const source = normalizeRentalObservationValue({
   amountDue: 360_000,
   migrationBatchId: 'fresh-source-snapshot',
   createdAt: '2026-07-18T00:00:00.000Z',
+  computedAt: '2026-07-18T00:00:00.000Z',
+  paidAt: '2026-07-18T00:00:00.000Z',
+  requestId: 'migration:fresh-source-snapshot',
+  migrationResolution: { reason: 'fresh approval wording' },
   nested: { updatedBy: 'migration', status: 'unpaid' },
 });
 const firebase = normalizeRentalObservationValue({
@@ -16,6 +20,10 @@ const firebase = normalizeRentalObservationValue({
   amountDue: 360_000,
   migrationBatchId: 'original-import-batch',
   createdAt: Timestamp.fromDate(new Date('2026-07-16T00:00:00.000Z')),
+  computedAt: Timestamp.fromDate(new Date('2026-07-16T00:00:00.000Z')),
+  paidAt: Timestamp.fromDate(new Date('2026-07-16T00:00:00.000Z')),
+  requestId: 'migration:original-import-batch',
+  migrationResolution: { reason: 'original approval wording' },
   nested: { updatedBy: 'owner', status: 'unpaid' },
 });
 assert.deepEqual(source, firebase);

@@ -166,6 +166,7 @@ export const rentalShadowObservation = onSchedule({
   schedule: '15 3 * * *',
   timeZone: 'Asia/Ho_Chi_Minh',
   retryCount: 0,
+  timeoutSeconds: 300,
   secrets: [rentalGasScriptUrl, rentalGasAdminToken],
 }, async () => {
   const environment = emulator ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown';
