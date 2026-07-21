@@ -6,6 +6,8 @@ Day la app quan ly noi bo cho **LOP TOAN NK**. App tap trung vao van hanh lop ho
 
 App nay la app quan ly van hanh, khong phai LMS/hoc lieu. Hoc lieu khong nam trong navigation hien tai.
 
+Repo nay la ban migration Firebase tach rieng tu app GAS/Google Sheets cu. Muc tieu la chuyen data source theo tung domain, giu parity nghiep vu va rollback path, khong lam anh huong app cu.
+
 ## Product Direction
 
 Quy trinh san pham nen xoay quanh viec dieu hanh lop hoc thuc te:
@@ -13,6 +15,7 @@ Quy trinh san pham nen xoay quanh viec dieu hanh lop hoc thuc te:
 ```text
 Tong quan
 -> Dao tao
+-> Diem so
 -> Van hanh
 -> Tai chinh
 -> Bao cao
@@ -31,14 +34,22 @@ Nguyen tac nghiep vu chinh:
 Repo hien tai:
 
 ```text
-C:\Users\Admin\QUAN_LY_TOAN_NK
+C:\Users\Admin\QUAN_LY_TOAN_NK_FIREBASE
 ```
 
-Trang thai gan nhat:
+Trang thai migration:
 
 ```text
-npm.cmd run lint: pass
-npm.cmd run build: pass
+- App GAS/Sheets cu la baseline doi chieu.
+- Firebase/Firestore/Cloud Functions da co scaffold, adapters va migration scripts.
+- Tung domain can duoc verify parity truoc khi bat Firebase lam source chinh.
+```
+
+Trang thai check can xac minh lai sau moi thay doi:
+
+```text
+npm.cmd run lint
+npm.cmd run build
 ```
 
 Build co the co warning bundle size lon hon 500 kB. Do la rui ro toi uu hieu nang, khong phai loi release.
@@ -52,6 +63,7 @@ Build co the co warning bundle size lon hon 500 kB. Do la rui ro toi uu hieu nan
 - Express
 - better-sqlite3
 - Google Apps Script / Google Sheets data source
+- Firebase / Firestore / Cloud Functions migration
 - LocalStorage cache
 - lucide-react
 - recharts
@@ -68,9 +80,10 @@ TONG QUAN
 - Tong quan
 
 DAO TAO
-- Hoc sinh
-- Lop hoc
-- Giao vien
+- Dao tao
+
+DIEM SO
+- Diem so
 
 VAN HANH
 - Lich day & Van hanh
@@ -90,7 +103,7 @@ HE THONG
 Mobile bottom nav:
 
 ```text
-Tong quan | Dao tao | Van hanh | Tai chinh | Bao cao
+Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 ```
 
 `Cai dat` thuoc nhom He thong, khong phai workflow chinh tren bottom nav.
@@ -103,15 +116,17 @@ Theo `src/types.ts`:
 export type Screen =
   | 'overview'
   | 'operations'
+  | 'scores'
   | 'training'
   | 'finance'
   | 'reports'
   | 'settings';
 
 export type TrainingSub = 'students' | 'classes' | 'teachers';
-export type OperationsSub = 'schedule' | 'lessons' | 'attendance';
+export type OperationsSub = 'schedule' | 'lessons' | 'attendance' | 'rental';
 export type FinanceSub = 'ledger' | 'debt' | 'expense';
 export type ReportsSub = 'training' | 'operations' | 'finance';
+export type ScoresSub = 'assessments' | 'gradebook' | 'insights';
 ```
 
 Sub keys co the van duoc giu de handler cu khong vo, nhung UI chinh khong nen render them tang tab lap khi sidebar da chon dung man.
@@ -169,22 +184,30 @@ Khong nen nhoi them business logic moi vao `App.tsx`.
 
 ### useAppData.ts
 
-- Fetch du lieu tu Google Apps Script.
+- Fetch du lieu tu Google Apps Script baseline hoac adapter Firebase khi duoc bat.
 - Transform raw sheet data.
 - Cache localStorage.
 - Restore cache khi loi mang.
 - Auto reload khi online/visibility/interval.
 
-Day la data layer nhay cam. Khong sua neu task chi la UI/navigation.
+Day la data layer nhay cam. Khong sua neu task chi la UI/navigation. Khi migration Firebase, phai giu parity shape du lieu va reload/save behavior.
 
 ### useDomains.ts
 
 - Save/update/delete hoc sinh, lop, giao vien, hoc phi, chi phi, buoi hoc.
-- Goi Google Apps Script.
+- Goi Google Apps Script baseline hoac repository/adapter Firebase theo domain.
 - Optimistic update.
 - Chan reload ghi de khi dang save.
 
-Day la domain/business layer nhay cam. Khong refactor manh neu chua co task rieng.
+Day la domain/business layer nhay cam. Khong refactor manh neu chua co task rieng va khong doi business logic khi chi thay data source.
+
+### Firebase Migration Areas
+
+- `src/firebase/`: app/auth/app check/firestore/functions bootstrap.
+- `src/data/adapters/firebase/`: Firebase repositories/bridge.
+- `src/data/adapters/gas/`: GAS baseline adapters.
+- `functions/`: Cloud Functions, migration CLI, recovery/integrity/observation tooling.
+- `scripts/migration/`: extract/parity scripts theo domain.
 
 ### helpers.ts
 
@@ -238,6 +261,10 @@ Nen uu tien:
 
 Day la vung quan ly du lieu goc. Khong tinh lai logic tai chinh/chuyen can tai day neu khong can.
 
+### Diem so
+
+`ScoresTab` la man chinh quan ly danh gia, nhap diem va insight diem so. Khong tron thay doi diem so voi migration data source neu task khong yeu cau ro.
+
 ### Van hanh
 
 `OperationsTab` hien la man gop **Lich day & Van hanh**.
@@ -248,6 +275,7 @@ No nen bao gom:
 - Ghi buoi hoc.
 - Buoi hoc gan day.
 - Canh bao chuyen can.
+- Quan ly thue phong qua `RoomRentalTab` khi sub key la `rental`.
 
 Giu dung 3 trang thai diem danh:
 

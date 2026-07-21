@@ -2,7 +2,9 @@
 
 ## Project Status
 
-Du an dang chay on dinh. Uu tien cao nhat la giu app dung logic nghiep vu, khong refactor qua tay va khong doi schema neu task khong yeu cau ro.
+Day la repo migration Firebase tach rieng tu app GAS/Google Sheets cu de khong anh huong app production. Uu tien cao nhat la giu baseline app dung logic nghiep vu, khong refactor qua tay va khong doi schema neu task khong yeu cau ro.
+
+Migration Firebase phai lam theo huong adapter/feature flag va parity tung domain. Khong tron thay doi UI, business logic va data source trong cung mot task neu khong co yeu cau ro.
 
 Sau moi thay doi quan trong phai chay:
 
@@ -22,6 +24,7 @@ Trong do `npm.cmd run lint` la TypeScript check (`tsc --noEmit`). Neu lint hoac 
 - Express
 - better-sqlite3
 - Google Apps Script / Google Sheets data source
+- Firebase / Firestore / Cloud Functions migration
 - LocalStorage cache
 - lucide-react
 - recharts
@@ -36,9 +39,10 @@ TONG QUAN
 - Tong quan
 
 DAO TAO
-- Hoc sinh
-- Lop hoc
-- Giao vien
+- Dao tao
+
+DIEM SO
+- Diem so
 
 VAN HANH
 - Lich day & Van hanh
@@ -53,10 +57,10 @@ HE THONG
 - Cai dat
 ```
 
-Mobile bottom nav hien co 5 vung chinh:
+Mobile bottom nav hien co 6 vung chinh:
 
 ```text
-Tong quan | Dao tao | Van hanh | Tai chinh | Bao cao
+Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 ```
 
 `Cai dat` nam trong nhom `He thong`, khong phai item chinh cua bottom nav.
@@ -66,19 +70,20 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 - Hoc lieu
 - Dashboard demo
 - Bao cao tach 3 item rieng
-- Hoc sinh rieng ngoai nhom Dao tao
-- Lop hoc rieng ngoai nhom Dao tao
 - Diem danh/Hoc phi kieu tab cap chinh cu
 
 ## Current Product Decisions
 
 - `LearningTab` la wrapper cho `StudentsTab`, `ClassesTab`, `TeachersTab`.
+- `ScoresTab` la man chinh cho diem so.
 - `OperationsTab` la mot man gop: `Lich day & Van hanh`.
+- `RoomRentalTab` nam trong `OperationsTab` qua sub key `rental`.
 - `FinanceTab` la mot man gop: `Hoc phi & Thu chi`.
 - `ReportsTab` la mot man gop: `Bao cao & Thong ke`.
 - Cac key noi bo van duoc giu de tranh doi rong:
   - `TrainingSub = students | classes | teachers`
-  - `OperationsSub = schedule | lessons | attendance`
+  - `OperationsSub = schedule | lessons | attendance | rental`
+  - `ScoresSub = assessments | gradebook | insights`
   - `FinanceSub = ledger | debt | expense`
   - `ReportsSub = training | operations | finance`
 - Hoc lieu khong thuoc app quan ly hien tai. Neu can, sau nay tach thanh app hoc tap rieng.
@@ -88,8 +93,11 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 
 - `App.tsx`: app shell, routing state, settings, modal state, goi hooks, render tabs.
 - `Layout.tsx`: desktop sidebar, mobile header, bottom nav, settings nav item.
-- `useAppData.ts`: fetch data, transform data, cache localStorage, auto reload.
-- `useDomains.ts`: save/update/delete, optimistic update, goi Google Apps Script.
+- `useAppData.ts`: fetch data, transform data, cache localStorage, auto reload; giu baseline GAS/Sheets neu chua bat Firebase flag.
+- `useDomains.ts`: save/update/delete, optimistic update; giu contract hien co khi chuyen dan sang repository/adapter Firebase.
+- `src/firebase/`: Firebase app/auth/app check/firestore/functions bootstrap.
+- `src/data/adapters/`: adapters GAS/Firebase va bridge migration.
+- `functions/`: Cloud Functions, migration CLI, integrity/observation tooling.
 - `helpers.ts`: date helpers, sanitize, teacher resolving, fetch timeout, export utilities.
 - `rules.ts`: business constants, thresholds, pagination, network timing.
 - `types.ts`: shared domain types and navigation types.
@@ -105,6 +113,7 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 - Khong doi business logic khi task chi la UI hoac navigation.
 - Khong xoa file cu neu chua kiem tra import.
 - Khong sua Google Apps Script contract neu chua kiem tra frontend/backend.
+- Khong bat Firebase lam source chinh neu chua co parity test/rollback path cho domain lien quan.
 - Khong doi field du lieu neu chua cap nhat day du o `types.ts`, `useAppData.ts`, `useDomains.ts`, Google Apps Script va Google Sheets headers.
 - Khong refactor `useAppData.ts` hoac `useDomains.ts` neu task khong lien quan truc tiep den data flow.
 
