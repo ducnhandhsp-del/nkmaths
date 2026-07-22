@@ -48,6 +48,8 @@
     "reports:parity": "npm.cmd run functions:build && tsx scripts/migration/reports/verify-ui-parity.ts",
     "admin:observe": "npm.cmd run functions:build && node functions/lib/admin/observationCli.js",
     "admin:rollback-drill": "node scripts/release/admin-rollback-drill.mjs",
+    "firebase:ready:validate": "node scripts/firebase-ready/validate-environments.mjs",
+    "firebase:deploy:safe": "node scripts/firebase-ready/deploy-safe.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
