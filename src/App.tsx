@@ -583,11 +583,12 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   uClasses={uClasses}
                   loading={scoreDomain.loading}
                   syncing={scoreDomain.syncing}
+                  syncedAt={scoreDomain.syncedAt}
                   saving={scoreDomain.saving}
                   onSaveAssessment={scoreDomain.saveAssessment}
                   onSaveScores={scoreDomain.saveScoreDraft}
                   onReopen={scoreDomain.reopenAssessment}
-                  onDelete={scoreDomain.deleteAssessment}
+                  onVoid={scoreDomain.voidAssessment}
                 />
               </ErrorBoundary>
             )}

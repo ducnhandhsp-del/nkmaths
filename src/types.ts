@@ -13,7 +13,7 @@ export type OperationsSub = 'schedule' | 'lessons' | 'attendance' | 'rental';
 export type ReportsSub = 'training' | 'operations' | 'finance';
 
 export type ScoresSub = 'assessments' | 'gradebook' | 'insights';
-export type AssessmentStatus = 'draft' | 'entering' | 'finalized';
+export type AssessmentStatus = 'draft' | 'entering' | 'finalized' | 'voided';
 export type ScoreEntryStatus = 'scored' | 'absent' | 'exempt';
 
 export interface Assessment {
@@ -31,6 +31,9 @@ export interface Assessment {
   note: string;
   createdAt?: string;
   updatedAt?: string;
+  sourceType?: 'manual' | 'homework';
+  sourceId?: string;
+  submissionId?: string;
 }
 
 export interface ScoreEntry {

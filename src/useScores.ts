@@ -82,6 +82,9 @@ function txAssessment(raw: any): Assessment {
     note: String(raw.GhiChu || raw.note || ''),
     createdAt: String(raw.CreatedAt || raw.createdAt || ''),
     updatedAt: String(raw.UpdatedAt || raw.updatedAt || ''),
+    sourceType: String(raw.Nguon || raw.sourceType || 'manual') as Assessment['sourceType'],
+    sourceId: String(raw.MaNguon || raw.sourceId || ''),
+    submissionId: String(raw.MaBaiLam || raw.submissionId || ''),
   };
 }
 
@@ -145,6 +148,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
   const [loading, setLoading] = useState(enabled && !hasInitialSnapshot);
   const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncedAt, setSyncedAt] = useState(() => initial?.cachedAt || '');
 
   const persist = useCallback((
     nextAssessments: Assessment[],
@@ -226,6 +230,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
       const safeContract = (backendConfig.profile === 'legacy' && isSafeScoreResponse(data, nextAssessments)) || (backendConfig.profile !== 'legacy' && nextContract === 'scores-v2');
       liveContractReadyRef.current = safeContract;
       setContractReady(safeContract);
+      setSyncedAt(new Date().toISOString());
       persist(nextAssessments, nextScores, nextEnrollments, nextRosters, nextVersions, nextContract);
       return { assessments: nextAssessments, scores: nextScores, rosters: nextRosters, versions: nextVersions };
     } catch (err: any) {
@@ -316,13 +321,13 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
     }
   }, [handleMutationFailure, load, request, requireLiveContract]);
 
-  const deleteAssessment = useCallback(async (id: string, expectedUpdatedAt: string, expectedVersion: string) => {
+  const voidAssessment = useCallback(async (id: string, expectedUpdatedAt: string, expectedVersion: string, reason = 'Hủy khảo sát từ giao diện quản trị') => {
     requireLiveContract();
     setSaving(true);
     try {
-      await request({ action: 'deleteAssessment', id, expectedUpdatedAt, expectedVersion });
+      await request({ action: 'deleteAssessment', id, expectedUpdatedAt, expectedVersion, reason });
       await load();
-      toast.success('Đã xóa bài kiểm tra');
+      toast.success('Đã hủy khảo sát');
     } catch (err: any) {
       await handleMutationFailure(err);
       throw err;
@@ -344,7 +349,8 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
     saveAssessment,
     saveScoreDraft,
     reopenAssessment,
-    deleteAssessment,
+    voidAssessment,
+    syncedAt,
     reload: load,
-  }), [assessments, contractReady, deleteAssessment, enrollments, load, loading, reopenAssessment, rosters, saveAssessment, saveScoreDraft, saving, scores, syncing, versions]);
+  }), [assessments, contractReady, enrollments, load, loading, reopenAssessment, rosters, saveAssessment, saveScoreDraft, saving, scores, syncedAt, syncing, versions, voidAssessment]);
 }

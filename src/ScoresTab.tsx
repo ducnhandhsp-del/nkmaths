@@ -40,6 +40,7 @@ type Props = {
   uClasses: any[];
   loading: boolean;
   syncing: boolean;
+  syncedAt: string;
   saving: boolean;
   onSaveAssessment: (input: AssessmentInput) => Promise<Assessment>;
   onSaveScores: (
@@ -51,7 +52,7 @@ type Props = {
     finalize?: boolean,
   ) => Promise<Assessment | null>;
   onReopen: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<Assessment | null>;
-  onDelete: (id: string, expectedUpdatedAt: string, expectedVersion: string) => Promise<void>;
+  onVoid: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<void>;
 };
 
 type ScoreFormRow = {
@@ -88,7 +89,9 @@ const STATUS_OPTIONS = [
 ];
 
 const typeLabel = (value: string) => ASSESSMENT_TYPES.find(item => item.value === value)?.label || value || 'Khác';
-const statusMeta = (status: Assessment['status']) => status === 'finalized'
+const statusMeta = (status: Assessment['status']) => status === 'voided'
+  ? { label: 'Đã hủy', tone: 'neutral' as const }
+  : status === 'finalized'
   ? { label: 'Đã chốt', tone: 'success' as const }
   : status === 'entering'
     ? { label: 'Đang nhập', tone: 'warning' as const }
@@ -486,19 +489,17 @@ export default function ScoresTab({
   uClasses,
   loading,
   syncing,
+  syncedAt,
   saving,
   onSaveAssessment,
   onSaveScores,
   onReopen,
-  onDelete,
+  onVoid,
 }: Props) {
   const [sub, setSub] = useState<ScoresSub>('assessments');
   const [classFilter, setClassFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
+  const [periodFilter, setPeriodFilter] = useState('');
   const [query, setQuery] = useState('');
-  const [gradebookClass, setGradebookClass] = useState('');
-  const [insightClass, setInsightClass] = useState('');
-  const [insightPeriod, setInsightPeriod] = useState('');
   const [showAssessment, setShowAssessment] = useState(false);
   const [continueToScores, setContinueToScores] = useState(false);
   const [showScorePicker, setShowScorePicker] = useState(false);
@@ -519,15 +520,15 @@ export default function ScoresTab({
   const studentById = useMemo(() => new Map(students.map(student => [student.id, student])), [students]);
 
   useEffect(() => {
-    if (!insightPeriod && finalizedMonthValues[0]) setInsightPeriod(finalizedMonthValues[0]);
-  }, [finalizedMonthValues, insightPeriod]);
+    if (!periodFilter && finalizedMonthValues[0]) setPeriodFilter(finalizedMonthValues[0]);
+  }, [finalizedMonthValues, periodFilter]);
 
   const filteredAssessments = useMemo(() => assessments
     .filter(item => !classFilter || item.classId === classFilter)
-    .filter(item => !monthFilter || assessmentMonth(item) === monthFilter)
+    .filter(item => !periodFilter || assessmentMonth(item) === periodFilter)
     .filter(item => !query || `${item.name} ${item.topic} ${item.classId}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))
     .sort((a, b) => parseDMY(b.date) - parseDMY(a.date)),
-  [assessments, classFilter, monthFilter, query]);
+  [assessments, classFilter, periodFilter, query]);
 
   const progressOf = (assessment: Assessment) => {
     const roster = rosters[assessment.id] || [];
@@ -536,12 +537,12 @@ export default function ScoresTab({
     return { entered, total: roster.length };
   };
   const pendingAssessments = useMemo(() => filteredAssessments
-    .filter(item => item.status !== 'finalized')
+    .filter(item => item.status !== 'finalized' && item.status !== 'voided')
     .sort((a, b) => parseDMY(a.date) - parseDMY(b.date)), [filteredAssessments]);
 
   const finalizedForGradebook = useMemo(
-    () => finalizedAll.filter(item => item.classId === gradebookClass).slice(-8),
-    [finalizedAll, gradebookClass],
+    () => finalizedAll.filter(item => (!classFilter || item.classId === classFilter) && (!periodFilter || assessmentMonth(item) === periodFilter)),
+    [classFilter, finalizedAll, periodFilter],
   );
   const gradebookStudents = useMemo(() => {
     const ids = new Set<string>();
@@ -553,8 +554,8 @@ export default function ScoresTab({
   }, [finalizedForGradebook, rosters, scoreByKey, scores, studentById]);
 
   const insightAssessments = useMemo(() => finalizedAll
-    .filter(item => !insightClass || item.classId === insightClass)
-    .filter(item => !!insightPeriod && assessmentMonth(item) === insightPeriod), [finalizedAll, insightClass, insightPeriod]);
+    .filter(item => !classFilter || item.classId === classFilter)
+    .filter(item => !periodFilter || assessmentMonth(item) === periodFilter), [classFilter, finalizedAll, periodFilter]);
   const insightStudents = useMemo(() => {
     const ids = new Set<string>();
     insightAssessments.forEach(assessment => {
@@ -594,10 +595,10 @@ export default function ScoresTab({
     setShowScorePicker(true);
   };
   const remove = async (assessment: Assessment) => {
-    if (assessment.status === 'finalized') return toast.error('Cần mở lại bài kiểm tra trước khi xóa');
-    const accepted = await confirm('Xóa bài kiểm tra?', <>Xóa <strong>{assessment.name}</strong> và toàn bộ điểm đã nhập. GAS sẽ rollback nếu một bước thất bại.</>, 'danger');
+    if (assessment.status === 'finalized') return toast.error('Cần mở lại khảo sát trước khi hủy');
+    const accepted = await confirm('Hủy khảo sát?', <>Khảo sát <strong>{assessment.name}</strong> sẽ ngừng sử dụng nhưng lịch sử và điểm đã nhập vẫn được bảo toàn.</>, 'warning');
     if (!accepted) return;
-    try { await onDelete(assessment.id, assessment.updatedAt || '', versions[assessment.id] || ''); } catch {}
+    try { await onVoid(assessment.id, assessment.updatedAt || '', versions[assessment.id] || '', 'Hủy khảo sát từ màn Điểm số'); } catch {}
   };
   const openHistory = (student: Student, source: Assessment[]) => {
     setHistoryStudent(student);
@@ -614,13 +615,13 @@ export default function ScoresTab({
     { key: 'actions', label: 'Thao tác', align: 'right', width: 220, render: (_: unknown, row: Assessment) => <TableActions compact actions={[
       { label: row.status === 'finalized' ? 'Xem điểm' : progressOf(row).entered ? 'Tiếp tục ghi' : 'Ghi điểm', icon: <BookOpenCheck size={13} />, intent: 'primary', onClick: () => openScores(row) },
       { label: 'Sửa', icon: <Edit3 size={13} />, disabled: !contractReady || row.status === 'finalized', onClick: () => { setContinueToScores(false); setEditingAssessment(row); setShowAssessment(true); } },
-      { label: 'Xóa', icon: <Trash2 size={13} />, intent: 'danger', disabled: !contractReady || row.status === 'finalized', onClick: () => void remove(row) },
+      { label: 'Hủy khảo sát', icon: <Trash2 size={13} />, intent: 'danger', disabled: !contractReady || row.status === 'finalized' || row.status === 'voided', onClick: () => void remove(row) },
     ]} /> },
   ];
 
   const gradebookColumns: any[] = [
     { key: 'student', label: 'Học sinh', width: 190, render: (_: unknown, row: { student: Student }) => <div><strong>{row.student.name}</strong><div style={{ color: '#94a3b8', fontSize: 10 }}>{row.student.id}</div></div> },
-    ...finalizedForGradebook.map(assessment => ({ key: assessment.id, label: <span title={assessment.name}>{assessment.name}<small style={{ display: 'block', color: '#94a3b8', fontWeight: 700 }}>{formatDate(assessment.date)} · HS {assessment.weight}</small></span>, align: 'center', width: 125, render: (_: unknown, row: { student: Student }) => {
+    ...finalizedForGradebook.slice(-5).map(assessment => ({ key: assessment.id, label: <span title={assessment.name}>{assessment.name}<small style={{ display: 'block', color: '#94a3b8', fontWeight: 700 }}>{formatDate(assessment.date)} · HS {assessment.weight}</small></span>, align: 'center', width: 125, render: (_: unknown, row: { student: Student }) => {
       const entry = scoreByKey.get(`${assessment.id}:${row.student.id}`);
       if (!entry) return <span style={{ color: '#cbd5e1' }}>-</span>;
       if (entry.status === 'absent') return <span style={{ color: '#e11d48', fontWeight: 800 }}>Vắng</span>;
@@ -640,15 +641,10 @@ export default function ScoresTab({
     { key: 'view', label: '', align: 'right', width: 80, render: (_: unknown, row: typeof insights[number]) => <Button size="xs" variant="ghost" onClick={() => openHistory(row.student, insightAssessments)}>Lịch sử</Button> },
   ];
 
-  const toolbarFilters = sub === 'assessments' ? <>
-    <div className="scores-filter-search"><SearchBar value={query} onChange={setQuery} placeholder="Tìm bài" size="sm" width="100%" /></div>
+  const toolbarFilters = <>
     <div className="scores-filter-control scores-filter-class"><Select value={classFilter} onChange={setClassFilter} options={classOptions} size="sm" style={{ width: '100%' }} /></div>
-    <div className="scores-filter-control scores-filter-month"><Select value={monthFilter} onChange={setMonthFilter} options={monthOptions} size="sm" style={{ width: '100%' }} /></div>
-  </> : sub === 'gradebook' ? <>
-    <div className="scores-filter-control scores-filter-class"><Select value={gradebookClass} onChange={setGradebookClass} options={classOptions} size="sm" style={{ width: '100%' }} /></div>
-  </> : <>
-    <div className="scores-filter-control scores-filter-class"><Select value={insightClass} onChange={setInsightClass} options={classOptions} size="sm" style={{ width: '100%' }} /></div>
-    <div className="scores-filter-control scores-filter-period"><Select value={insightPeriod} onChange={setInsightPeriod} options={requiredPeriodOptions} size="sm" style={{ width: '100%' }} /></div>
+    <div className="scores-filter-control scores-filter-period"><Select value={periodFilter} onChange={setPeriodFilter} options={sub === 'assessments' ? monthOptions : requiredPeriodOptions} size="sm" style={{ width: '100%' }} /></div>
+    {sub === 'assessments' && <div className="scores-filter-search"><SearchBar value={query} onChange={setQuery} placeholder="Tìm khảo sát" size="sm" width="100%" /></div>}
   </>;
 
   return <div className="scores-screen" style={{ display: 'grid', gap: 12 }}>
@@ -662,14 +658,16 @@ export default function ScoresTab({
       .score-history-table{width:100%;border-collapse:collapse}.score-history-table th{padding:9px 10px;text-align:left;font-size:10px;text-transform:uppercase;color:#64748b;background:#f8fafc;border-bottom:1px solid #e2e8f0}.score-history-table td{padding:10px;border-bottom:1px solid #eef2f7;font-size:12px;color:#334155}.score-history-table td span{display:block;margin-top:2px;font-size:10px;color:#94a3b8}
       @media(max-width:767px){
         .score-modal-subtitle{display:grid;gap:2px}
-        .scores-desktop{display:none!important}.scores-mobile{display:grid!important}.score-form-grid{grid-template-columns:1fr!important}.score-form-grid>*{grid-column:auto!important}.score-entry-desktop{display:none!important}.score-entry-mobile{display:grid!important;gap:7px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-title{padding-right:84px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-actions{display:flex!important;position:absolute;top:8px;right:10px;margin:0!important}.scores-screen>.ltn-page-toolbar .scores-main-actions>button:last-child{display:none!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-controls{overflow-x:auto;flex-wrap:nowrap!important;padding-bottom:2px;scrollbar-width:none}.scores-top-filters{margin-left:0;display:flex;flex:0 0 auto}.scores-filter-search{width:132px;flex:0 0 132px;min-width:132px}.scores-filter-control{width:88px;flex:0 0 88px;min-width:0}.scores-filter-period{width:118px;flex-basis:118px}
+        .scores-desktop{display:none!important}.scores-mobile{display:grid!important}.score-form-grid{grid-template-columns:1fr!important}.score-form-grid>*{grid-column:auto!important}.score-entry-desktop{display:none!important}.score-entry-mobile{display:grid!important;gap:7px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-title{padding-right:156px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-actions{display:flex!important;position:absolute;top:8px;right:10px;margin:0!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-controls{overflow:visible;display:grid!important;grid-template-columns:1fr;gap:8px}.scores-top-filters{margin-left:0;display:grid;grid-template-columns:1fr 1fr;width:100%;gap:7px}.scores-filter-search{width:auto;grid-column:1/-1}.scores-filter-control,.scores-filter-period{width:auto;min-width:0}
         .score-entry-toolbar{display:grid!important;grid-template-columns:1fr}.score-entry-search>div{width:100%!important}.score-entry-filter-tabs{overflow-x:auto;padding-bottom:2px}.score-entry-filter-tabs>*{min-width:max-content}.score-entry-card{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#fff}.score-entry-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.score-entry-card-head strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.score-entry-card-head span{display:block;margin-top:1px;font-size:9px;color:#94a3b8}.score-comment-toggle{width:30px;height:30px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#64748b;display:grid;place-items:center}.score-comment-toggle.active{background:#eef2ff;color:#4f46e5;border-color:#c7d2fe}.score-entry-card-controls{display:grid;grid-template-columns:minmax(82px,1fr) 64px 58px;gap:6px;margin-top:7px}.score-entry-card-controls input,.score-entry-card-controls button,.score-entry-card-comment{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 8px;font-weight:800;min-width:0}.score-entry-card-controls button{font-size:11px;color:#475569}.score-entry-card-controls button.active.absent{background:#fff1f2;border-color:#fda4af;color:#be123c}.score-entry-card-controls button.active.exempt{background:#f1f5f9;border-color:#cbd5e1;color:#334155}.score-entry-card-comment{width:100%;margin-top:7px;font-weight:500}.score-editor-summary{white-space:nowrap;overflow-x:auto;flex-wrap:nowrap!important}.score-history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.score-history-summary>div{padding:8px}.score-history-summary strong{font-size:15px}.score-history-cards{gap:7px;margin-top:10px}.score-history-cards article{border:1px solid #e2e8f0;border-radius:11px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.score-history-cards strong,.score-history-cards span{display:block}.score-history-cards strong{font-size:12px}.score-history-cards span{margin-top:2px;font-size:10px;color:#64748b}.score-history-cards b{font-size:12px;color:#0f172a}.score-history-cards p{grid-column:1/-1;margin:0;font-size:11px;color:#475569}
       }
     `}</style>
-    <PageToolbar title="Điểm số" controlsStyle={{ flex: '1 1 auto', flexWrap: 'nowrap' }} actions={<div className="scores-main-actions" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'nowrap' }}><Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={!contractReady} onClick={() => createAssessment(false)}>Tạo bài</Button><Button size="sm" icon={<BookOpenCheck size={14} />} disabled={!contractReady} onClick={openRecordFlow}>Ghi điểm</Button></div>}>
-      <ToolbarTabs tabs={[{ id: 'assessments', label: 'Bài kiểm tra' }, { id: 'gradebook', label: 'Sổ điểm' }, { id: 'insights', label: 'Cảnh báo' }]} active={sub} onChange={id => setSub(id as ScoresSub)} />
+    <PageToolbar title="Điểm số" controlsStyle={{ flex: '1 1 auto', flexWrap: 'nowrap' }} actions={<div className="scores-main-actions" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'nowrap' }}><Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={!contractReady} onClick={() => createAssessment(false)}>Tạo khảo sát</Button><Button size="sm" icon={<BookOpenCheck size={14} />} disabled={!contractReady} onClick={openRecordFlow}>Ghi điểm</Button></div>}>
+      <ToolbarTabs tabs={[{ id: 'assessments', label: 'Khảo sát' }, { id: 'gradebook', label: 'Sổ điểm' }]} active={sub === 'insights' ? 'gradebook' : sub} onChange={id => setSub(id as ScoresSub)} />
       <div className="scores-top-filters">{toolbarFilters}</div>
     </PageToolbar>
+
+    <div className="scores-sync-status" style={{ color: '#64748b', fontSize: 11, textAlign: 'right' }}>{syncing ? 'Đang đồng bộ dữ liệu…' : syncedAt ? `Đồng bộ lúc ${new Date(syncedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${new Date(syncedAt).toLocaleDateString('vi-VN')}` : 'Đang hiển thị dữ liệu bộ nhớ đệm'}</div>
 
     {!contractReady && !loading && !syncing && <section style={{ border: '1px solid #fecaca', borderRadius: 12, background: '#fff1f2', padding: '10px 12px', color: '#be123c', fontSize: 12, fontWeight: 800 }}>Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Có thể xem dữ liệu nhưng thao tác ghi/chốt đang bị khóa.</section>}
 
@@ -690,25 +688,21 @@ export default function ScoresTab({
     </>}
 
     {sub === 'gradebook' && <>
-      {gradebookClass && finalizedForGradebook.length ? <>
+      {classFilter && finalizedForGradebook.length ? <>
+        <ActionableKpiGrid cols={4}>
+          <ActionableKpi icon={AlertTriangle} value={insights.length} label="Cần hỗ trợ" tone="warning" />
+          <ActionableKpi icon={BookOpenCheck} value={insights.filter(row => row.count >= 2 && row.average != null && row.average < 5).length} label="TB dưới 5" tone="danger" />
+          <ActionableKpi icon={TrendingDown} value={insights.filter(row => row.declining).length} label="Đang giảm" tone="warning" />
+          <ActionableKpi icon={Users} value={insights.filter(row => row.absent >= 2).length} label="Vắng khảo sát" tone="info" />
+        </ActionableKpiGrid>
         <div className="scores-desktop"><DataTable columns={gradebookColumns} data={gradebookStudents.map(student => ({ id: student.id, student }))} rowKey="id" emptyText="Chưa có học sinh trong sổ điểm" onRowClick={row => openHistory(row.student, finalizedForGradebook)} /></div>
         <div className="scores-mobile" style={{ gap: 8 }}>{gradebookStudents.map(student => {
           const metric = metricFor(student.id, finalizedForGradebook, scoreByKey);
           const recent = finalizedForGradebook.slice(-3).map(assessment => ({ assessment, entry: scoreByKey.get(`${assessment.id}:${student.id}`) }));
           return <button key={student.id} type="button" onClick={() => openHistory(student, finalizedForGradebook)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{student.name}</strong><strong style={{ color: metric.average != null && metric.average < 5 ? '#dc2626' : '#047857' }}>{metric.average == null ? '-' : `${metric.average.toFixed(1)}/10`}</strong></div><div style={{ marginTop: 7, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{recent.map(({ assessment, entry }) => <span key={assessment.id} style={{ padding: '3px 6px', borderRadius: 7, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 700 }}>{formatDate(assessment.date)}: {scoreStatusLabel(entry)}</span>)}</div></button>;
         })}</div>
-      </> : <EmptyState compact text={gradebookClass ? 'Chưa có bài kiểm tra đã chốt' : 'Chọn lớp để xem sổ điểm'} sub={gradebookClass ? 'Chốt ít nhất một bài kiểm tra để tạo sổ điểm.' : 'Sổ điểm sử dụng tối đa 8 bài đã chốt gần nhất.'} />}
-    </>}
-
-    {sub === 'insights' && <>
-      <ActionableKpiGrid cols={4}>
-        <ActionableKpi icon={AlertTriangle} value={insights.length} label="Cần hỗ trợ" tone="warning" />
-        <ActionableKpi icon={BookOpenCheck} value={insights.filter(row => row.count >= 2 && row.average != null && row.average < 5).length} label="TB dưới 5" tone="danger" />
-        <ActionableKpi icon={TrendingDown} value={insights.filter(row => row.declining).length} label="Đang giảm" tone="warning" />
-        <ActionableKpi icon={Users} value={insights.filter(row => row.absent >= 2).length} label="Vắng nhiều" tone="info" />
-      </ActionableKpiGrid>
-      <div className="scores-desktop"><DataTable columns={insightColumns} data={insights.map(row => ({ ...row, id: row.student.id }))} rowKey="id" emptyText={insightPeriod ? 'Chưa có cảnh báo điểm số' : 'Chọn tháng để xem cảnh báo'} emptySub="Chỉ dùng bài đã chốt; trung bình thấp cần ít nhất 2 bài có điểm." onRowClick={row => openHistory(row.student, insightAssessments)} /></div>
-      <div className="scores-mobile" style={{ gap: 8 }}>{insights.length === 0 ? <EmptyState compact text={insightPeriod ? 'Chưa có cảnh báo điểm số' : 'Chọn tháng để xem cảnh báo'} /> : insights.map(row => <button key={row.student.id} type="button" onClick={() => openHistory(row.student, insightAssessments)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>{row.student.name}</strong><span style={{ color: '#64748b', fontSize: 11 }}>Lớp {row.student.classId}</span></div><div style={{ marginTop: 6, fontSize: 11, color: '#475569' }}>TB {row.average == null ? '-' : row.average.toFixed(1)}{row.declining ? ` · ${row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ')}` : ''}{row.absent >= 2 ? ` · vắng ${row.absent} bài` : ''}</div></button>)}</div>
+        {insights.length > 0 && <><h3 style={{ margin: '4px 0 0', fontSize: 13 }}>Học sinh cần chú ý</h3><div className="scores-desktop"><DataTable columns={insightColumns} data={insights.map(row => ({ ...row, id: row.student.id }))} rowKey="id" onRowClick={row => openHistory(row.student, insightAssessments)} /></div><div className="scores-mobile" style={{ gap: 8 }}>{insights.map(row => <button key={row.student.id} type="button" onClick={() => openHistory(row.student, insightAssessments)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #fecaca', borderRadius: 12, padding: 10 }}><strong>{row.student.name}</strong><div style={{ marginTop: 5, fontSize: 11, color: '#475569' }}>TB {row.average == null ? '-' : row.average.toFixed(1)}{row.declining ? ` · giảm ${row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ')}` : ''}{row.absent ? ` · vắng ${row.absent} khảo sát` : ''}</div></button>)}</div></>}
+      </> : <EmptyState compact text={classFilter ? 'Chưa có khảo sát đã chốt' : 'Chọn lớp để xem sổ điểm'} sub={classFilter ? 'Chốt ít nhất một khảo sát để tạo sổ điểm.' : 'Cảnh báo và kết quả được hiển thị chung theo lớp và thời gian.'} />}
     </>}
 
     {showScorePicker && <ScorePickerModal assessments={pendingAssessments} progressOf={progressOf} onClose={() => setShowScorePicker(false)} onPick={assessment => { setShowScorePicker(false); openScores(assessment); }} onCreate={() => createAssessment(true)} />}
