@@ -116,6 +116,7 @@ try {
         operations: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'operations-v1' },
         scores: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'scores-v3-firestore' },
         finance: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'finance-v1' },
+        reports: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'reports-v1' },
       },
     });
   });
@@ -188,6 +189,9 @@ try {
   await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001')),expense=await getDoc(doc(db,'expenses/PC001'));assert.equal(payment.data()?.method,'bank');assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.paymentId,'PT001');assert.equal(account.data()?.outstandingAmount,0);assert.equal(expense.data()?.status,'confirmed');});
   const voidPayment=await call('financeWrite',{action:'voidPayment',command:{requestId:'00000000-0000-4000-8000-000000000503',expectedVersion:1,payload:{id:'PT001'},reason:'Emulator rollback'}});assert.equal(voidPayment.response.status,200,JSON.stringify(voidPayment.body));
   await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001'));assert.equal(payment.data()?.status,'voided');assert.equal(cycle.data()?.status,'due');assert.equal(account.data()?.outstandingAmount,600000);});
+  const reportCommand={action:'rebuildMonthlySummaries',command:{requestId:'00000000-0000-4000-8000-000000000601',payload:{monthKey:'2026-07'},reason:'Emulator aggregate'}};const reportWrite=await call('reportsWrite',reportCommand);assert.equal(reportWrite.response.status,200,JSON.stringify(reportWrite.body));assert.equal((reportWrite.body.result?.data as {summaryCount:number}).summaryCount,4);const reportReplay=await call('reportsWrite',reportCommand);assert.deepEqual(reportReplay.body.result?.data,reportWrite.body.result?.data);
+  const settingsWrite=await call('reportsWrite',{action:'saveAppSettings',command:{requestId:'00000000-0000-4000-8000-000000000602',payload:{defaultTuition:600000,schoolYear:'2026-2027',tuitionDueDay:15}}});assert.equal(settingsWrite.response.status,200,JSON.stringify(settingsWrite.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),financeSummary=await getDoc(doc(db,'monthlySummaries/2026-07-finance')),settings=await getDoc(doc(db,'settings/app'));assert.equal(financeSummary.data()?.paymentCount,0);assert.equal(financeSummary.data()?.expenseTotal,100000);assert.equal(settings.data()?.tuitionDueDay,15);});
 
   const create = await call('rentalCreateSlot', {
     requestId: '00000000-0000-4000-8000-000000000101',

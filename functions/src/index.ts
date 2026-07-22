@@ -13,6 +13,7 @@ import { requireDomainWritesEnabled } from './shared/mutations';
 import { executeOperationsWrite, OPERATIONS_WRITE_CONTRACT } from './operations/service';
 import { executeScoresWrite, SCORES_WRITE_CONTRACT } from './scores/service';
 import { executeFinanceWrite, FINANCE_WRITE_CONTRACT } from './finance/service';
+import { executeReportsWrite, REPORTS_WRITE_CONTRACT } from './reports/service';
 import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './training/contracts';
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
@@ -124,6 +125,8 @@ export const financeWrite = onCall({ region: REGION, enforceAppCheck: !emulator 
   const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';
   try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'finance','finance-v1');const result=await executeFinanceWrite(db,actor,data);logEvent('finance_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(FINANCE_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('finance_write',{requestId,action,outcome:'rejected'});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác tài chính.');}
 });
+
+export const reportsWrite = onCall({region:REGION,enforceAppCheck:!emulator},async request=>{const data=request.data&&typeof request.data==='object'?request.data as Record<string,unknown>:{};const command=data.command&&typeof data.command==='object'?data.command as Record<string,unknown>:{};const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'reports','reports-v1');const result=await executeReportsWrite(db,actor,data);logEvent('reports_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(REPORTS_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('reports_write',{requestId,action,outcome:'rejected'});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác báo cáo/cài đặt.');}});
 
 const rentalCallableOptions = { region: REGION, enforceAppCheck: !emulator } as const;
 const rentalRequestId = (data: unknown): string => {
