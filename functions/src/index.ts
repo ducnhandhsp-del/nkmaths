@@ -10,6 +10,7 @@ import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent } from './shared/logging';
 import { requireDomainWritesEnabled } from './shared/mutations';
+import { executeOperationsWrite, OPERATIONS_WRITE_CONTRACT } from './operations/service';
 import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './training/contracts';
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
@@ -87,6 +88,24 @@ export const trainingWrite = onCall({
     logEvent('training_write', { requestId, action, outcome: 'rejected' });
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'Không thực hiện được thao tác đào tạo.');
+  }
+});
+
+export const operationsWrite = onCall({ region: REGION, enforceAppCheck: !emulator }, async request => {
+  const data = request.data && typeof request.data === 'object' ? request.data as Record<string, unknown> : {};
+  const command = data.command && typeof data.command === 'object' ? data.command as Record<string, unknown> : {};
+  const requestId = typeof command.requestId === 'string' ? command.requestId : crypto.randomUUID();
+  const action = typeof data.action === 'string' ? data.action : '';
+  try {
+    const actor = await requireAdminActor(request, db);
+    await requireDomainWritesEnabled(db, 'operations', 'operations-v1');
+    const result = await executeOperationsWrite(db, actor, data);
+    logEvent('operations_write', { requestId, action, actorRole: actor.role, outcome: 'success' });
+    return successEnvelope(OPERATIONS_WRITE_CONTRACT, requestId, result);
+  } catch (error) {
+    logEvent('operations_write', { requestId, action, outcome: 'rejected' });
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'Không thực hiện được thao tác vận hành.');
   }
 });
 

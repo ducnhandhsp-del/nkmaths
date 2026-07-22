@@ -113,6 +113,7 @@ try {
       domains: {
         training: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'training-v1' },
         enrollment: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'enrollment-v1' },
+        operations: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'operations-v1' },
       },
     });
   });
@@ -142,6 +143,22 @@ try {
     assert.equal(student.data()?.parentPhone, '0123456789');
     assert.equal(enrollments.size, 1);
     assert.equal(enrollments.docs[0].data().status, 'active');
+  });
+
+  const lessonCommand = { action: 'saveLesson', command: { requestId: '00000000-0000-4000-8000-000000000301', payload: { classId: 'LOP12A', teacherId: 'GV0001', businessDate: '2026-07-03', startTime: '18:00', content: 'Ôn tập', attendanceList: [{ studentId: 'HS0001', status: 'Có mặt', note: '' }] } } };
+  const lessonWrite = await call('operationsWrite', lessonCommand);
+  assert.equal(lessonWrite.response.status, 200, JSON.stringify(lessonWrite.body));
+  const lessonResult = lessonWrite.body.result?.data as { id: string; version: number };
+  assert.ok(lessonResult.id);
+  assert.equal(lessonResult.version, 1);
+  const lessonReplay = await call('operationsWrite', lessonCommand);
+  assert.deepEqual(lessonReplay.body.result?.data, lessonWrite.body.result?.data);
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const lesson = await getDoc(doc(db, `lessonSessions/${lessonResult.id}`));
+    const attendance = await getDoc(doc(db, `lessonSessions/${lessonResult.id}/attendance/HS0001`));
+    assert.equal(lesson.data()?.attendanceCount.present, 1);
+    assert.equal(attendance.data()?.status, 'present');
   });
 
   const create = await call('rentalCreateSlot', {
