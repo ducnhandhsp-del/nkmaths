@@ -5,6 +5,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
+import { requireDomainWritesEnabled } from '../shared/mutations';
 import {
   RENTAL_CALCULATION_VERSION,
   RENTAL_CONTRACT_VERSION,
@@ -199,6 +200,7 @@ function ruleDocument(slot: RentalSlotDocument, rule: RentalScheduleRule): Recor
 
 export async function requireRentalWritesEnabled(db: Firestore): Promise<void> {
   if (process.env.FUNCTIONS_EMULATOR === 'true') return;
+  await requireDomainWritesEnabled(db, 'rental', RENTAL_CONTRACT_VERSION);
   const environment = process.env.LTN_FIREBASE_ENV;
   if (environment !== 'dev' && environment !== 'staging') throw new HttpsError('failed-precondition', 'Thuê phòng Firebase chưa cho phép ghi ở môi trường này.');
   const routing = await db.doc('settings/backendRouting').get();

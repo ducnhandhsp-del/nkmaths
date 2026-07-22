@@ -27,6 +27,23 @@ type IdempotentCommandOptions<T> = {
   execute: (transaction: Transaction) => Promise<{ entityId: string; result: T; audit?: Record<string, unknown> }>;
 };
 
+export function normalizeAuditMetadata(audit: Record<string, unknown> = {}): Record<string, unknown> {
+  const metadata: Record<string, unknown> = {};
+  if (Array.isArray(audit.changedFields)) {
+    metadata.changedFields = audit.changedFields
+      .filter((value): value is string => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,80}$/.test(value))
+      .slice(0, 50);
+  }
+  for (const key of ['previousVersion', 'nextVersion']) {
+    const value = audit[key];
+    if (Number.isSafeInteger(value) && Number(value) >= 0) metadata[key] = Number(value);
+  }
+  if (typeof audit.reason === 'string' && audit.reason.trim()) metadata.reason = audit.reason.trim().slice(0, 240);
+  if ('before' in audit) metadata.beforeHash = payloadHash(audit.before);
+  if ('after' in audit) metadata.afterHash = payloadHash(audit.after);
+  return metadata;
+}
+
 export async function runIdempotentCommand<T>(options: IdempotentCommandOptions<T>): Promise<T> {
   if (!/^[0-9a-f-]{36}$/i.test(options.requestId)) throw new Error('requestId không hợp lệ.');
   const hash = payloadHash({ actorUid: options.actor.uid, action: options.action, payload: options.payload });
@@ -45,7 +62,7 @@ export async function runIdempotentCommand<T>(options: IdempotentCommandOptions<
     const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const auditRef = options.db.collection('auditLogs').doc();
     transaction.create(auditRef, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       actorUid: options.actor.uid,
       actorRole: options.actor.role,
       action: options.action,
@@ -55,7 +72,7 @@ export async function runIdempotentCommand<T>(options: IdempotentCommandOptions<
       occurredAt: now,
       resultCode: 'SUCCESS',
       source: 'admin-web',
-      ...(execution.audit || {}),
+      ...normalizeAuditMetadata(execution.audit),
     });
     transaction.create(idempotencyRef, {
       actorUid: options.actor.uid,
