@@ -11,6 +11,7 @@ import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/
 import { logEvent } from './shared/logging';
 import { requireDomainWritesEnabled } from './shared/mutations';
 import { executeOperationsWrite, OPERATIONS_WRITE_CONTRACT } from './operations/service';
+import { executeScoresWrite, SCORES_WRITE_CONTRACT } from './scores/service';
 import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './training/contracts';
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
@@ -107,6 +108,13 @@ export const operationsWrite = onCall({ region: REGION, enforceAppCheck: !emulat
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'Không thực hiện được thao tác vận hành.');
   }
+});
+
+export const scoresWrite = onCall({ region: REGION, enforceAppCheck: !emulator }, async request => {
+  const data=request.data&&typeof request.data==='object'?request.data as Record<string,unknown>:{};
+  const command=data.command&&typeof data.command==='object'?data.command as Record<string,unknown>:{};
+  const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';
+  try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'scores','scores-v3-firestore');const result=await executeScoresWrite(db,actor,data);logEvent('scores_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(SCORES_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('scores_write',{requestId,action,outcome:'rejected'});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác điểm số.');}
 });
 
 const rentalCallableOptions = { region: REGION, enforceAppCheck: !emulator } as const;

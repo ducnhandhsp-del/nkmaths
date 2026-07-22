@@ -114,6 +114,7 @@ try {
         training: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'training-v1' },
         enrollment: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'enrollment-v1' },
         operations: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'operations-v1' },
+        scores: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'scores-v3-firestore' },
       },
     });
   });
@@ -159,6 +160,19 @@ try {
     const attendance = await getDoc(doc(db, `lessonSessions/${lessonResult.id}/attendance/HS0001`));
     assert.equal(lesson.data()?.attendanceCount.present, 1);
     assert.equal(attendance.data()?.status, 'present');
+  });
+
+  const assessmentWrite = await call('scoresWrite', { action: 'saveAssessment', command: { requestId: '00000000-0000-4000-8000-000000000401', payload: { id: 'KT001', title: 'Kiểm tra Fixture', classId: 'LOP12A', assessmentDate: '2026-07-04', scale: 10, weight: 1, rosterStudentIds: ['HS0001'] } } });
+  assert.equal(assessmentWrite.response.status, 200, JSON.stringify(assessmentWrite.body));
+  const scoreCommand = { action: 'saveScores', command: { requestId: '00000000-0000-4000-8000-000000000402', expectedVersion: 1, payload: { assessmentId: 'KT001', entries: [{ studentId: 'HS0001', status: 'scored', score: 8.5, comment: 'Đạt' }], finalize: true } } };
+  const scoreWrite = await call('scoresWrite', scoreCommand);
+  assert.equal(scoreWrite.response.status, 200, JSON.stringify(scoreWrite.body));
+  assert.equal((scoreWrite.body.result?.data as { status: string }).status, 'finalized');
+  const scoreReplay = await call('scoresWrite', scoreCommand);
+  assert.deepEqual(scoreReplay.body.result?.data, scoreWrite.body.result?.data);
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db=context.firestore(),assessment=await getDoc(doc(db,'assessments/KT001')),score=await getDoc(doc(db,'assessments/KT001/scores/HS0001'));
+    assert.equal(assessment.data()?.scoreCount.missing,0);assert.equal(score.data()?.score,8.5);
   });
 
   const create = await call('rentalCreateSlot', {
