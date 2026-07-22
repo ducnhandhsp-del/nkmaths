@@ -53,6 +53,8 @@ type Props = {
   ) => Promise<Assessment | null>;
   onReopen: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<Assessment | null>;
   onVoid: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<void>;
+  initialClassId?: string;
+  initialStudentId?: string;
 };
 
 type ScoreFormRow = {
@@ -69,6 +71,7 @@ type ScoreMetric = {
   count: number;
   declining: boolean;
   absent: number;
+  missing: number;
   values: { assessment: Assessment; value: number }[];
   absentAssessments: Assessment[];
 };
@@ -99,7 +102,7 @@ const statusMeta = (status: Assessment['status']) => status === 'voided'
 const classCode = (row: any) => String(row?.['Mã Lớp'] || row?.MaLop || row?.classId || '');
 const assessmentMonth = (assessment: Assessment) => toInputDate(assessment.date).slice(0, 7);
 const fmtScore = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored' && entry.score != null && assessment.maxScore > 0
+export const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored' && entry.score != null && assessment.maxScore > 0
   ? entry.score / assessment.maxScore * 10
   : null;
 const scoreStatusLabel = (entry?: ScoreEntry) => !entry
@@ -111,7 +114,7 @@ const scoreStatusLabel = (entry?: ScoreEntry) => !entry
       : entry.score == null ? 'Chưa nhập' : fmtScore(entry.score);
 const serializeRows = (rows: ScoreFormRow[]) => JSON.stringify(rows.map(row => [row.studentId, row.status, row.score, row.comment]));
 
-function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<string, ScoreEntry>): ScoreMetric {
+export function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<string, ScoreEntry>): ScoreMetric {
   const ordered = [...source].sort((a, b) => parseDMY(a.date) - parseDMY(b.date));
   const values = ordered.flatMap(assessment => {
     const entry = scoreByKey.get(`${assessment.id}:${studentId}`);
@@ -132,8 +135,20 @@ function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<stri
     count: values.length,
     declining,
     absent: absentAssessments.length,
+    missing: ordered.filter(assessment => !scoreByKey.get(`${assessment.id}:${studentId}`)).length,
     values,
     absentAssessments,
+  };
+}
+
+export function scoreDistribution(metrics: ScoreMetric[]) {
+  const values = metrics.map(item => item.average).filter((value): value is number => value != null);
+  return {
+    below5: values.filter(value => value < 5).length,
+    from5To65: values.filter(value => value >= 5 && value < 6.5).length,
+    from65To8: values.filter(value => value >= 6.5 && value < 8).length,
+    from8: values.filter(value => value >= 8).length,
+    total: values.length,
   };
 }
 
@@ -495,6 +510,8 @@ export default function ScoresTab({
   onSaveScores,
   onReopen,
   onVoid,
+  initialClassId = '',
+  initialStudentId = '',
 }: Props) {
   const [sub, setSub] = useState<ScoresSub>('assessments');
   const [classFilter, setClassFilter] = useState('');
@@ -522,6 +539,9 @@ export default function ScoresTab({
   useEffect(() => {
     if (!periodFilter && finalizedMonthValues[0]) setPeriodFilter(finalizedMonthValues[0]);
   }, [finalizedMonthValues, periodFilter]);
+  useEffect(() => {
+    if (initialClassId) { setClassFilter(initialClassId); setSub('gradebook'); }
+  }, [initialClassId]);
 
   const filteredAssessments = useMemo(() => assessments
     .filter(item => !classFilter || item.classId === classFilter)
@@ -565,9 +585,15 @@ export default function ScoresTab({
     return [...ids].map(id => studentById.get(id)).filter((student): student is Student => !!student);
   }, [insightAssessments, rosters, scores, studentById]);
   const insights = useMemo(() => insightStudents.map(student => ({ student, ...metricFor(student.id, insightAssessments, scoreByKey) }))
-    .filter(row => (row.count >= 2 && row.average != null && row.average < 5) || row.declining || row.absent >= 2)
-    .sort((a, b) => Number(b.declining) - Number(a.declining) || b.absent - a.absent || (a.average ?? 99) - (b.average ?? 99)),
+    .filter(row => (row.count >= 2 && row.average != null && row.average < 5) || row.declining || row.absent >= 1 || row.missing >= 1)
+    .sort((a, b) => b.missing - a.missing || Number(b.declining) - Number(a.declining) || b.absent - a.absent || (a.average ?? 99) - (b.average ?? 99)),
   [insightAssessments, insightStudents, scoreByKey]);
+  const distribution = useMemo(() => scoreDistribution(gradebookStudents.map(student => metricFor(student.id, finalizedForGradebook, scoreByKey))), [finalizedForGradebook, gradebookStudents, scoreByKey]);
+  useEffect(() => {
+    if (!initialStudentId || !finalizedForGradebook.length) return;
+    const student = studentById.get(initialStudentId);
+    if (student) { setHistoryStudent(student); setHistoryAssessments(finalizedForGradebook); }
+  }, [finalizedForGradebook, initialStudentId, studentById]);
 
   const openScores = (assessment: Assessment) => {
     if (!contractReady) return toast.error('Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Hãy tải lại sau khi cập nhật GAS.');
@@ -636,8 +662,8 @@ export default function ScoresTab({
     { key: 'student', label: 'Học sinh', render: (_: unknown, row: typeof insights[number]) => <div><strong>{row.student.name}</strong><div style={{ color: '#94a3b8', fontSize: 10 }}>{row.student.id}</div></div> },
     { key: 'classId', label: 'Lớp', align: 'center', width: 90, render: (_: unknown, row: typeof insights[number]) => <StatusBadge status="class" label={row.student.classId || '-'} tone="violet" dot={false} /> },
     { key: 'average', label: 'Trung bình', align: 'center', width: 105, render: (_: unknown, row: typeof insights[number]) => <strong style={{ color: row.average != null && row.average < 5 ? '#dc2626' : '#334155' }}>{row.average == null ? '-' : row.average.toFixed(1)}</strong> },
-    { key: 'issue', label: 'Vấn đề', width: 210, render: (_: unknown, row: typeof insights[number]) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{row.count >= 2 && row.average != null && row.average < 5 && <StatusBadge status="low" label="TB dưới 5" tone="danger" />}{row.declining && <StatusBadge status="declining" label="Giảm rõ 3 bài" tone="warning" />}{row.absent >= 2 && <StatusBadge status="absent" label={`Vắng ${row.absent} bài`} tone="danger" />}</div> },
-    { key: 'evidence', label: 'Bằng chứng', render: (_: unknown, row: typeof insights[number]) => <span style={{ color: '#475569', fontSize: 12 }}>{row.declining ? row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ') : row.absent >= 2 ? row.absentAssessments.map(item => formatDate(item.date)).join(', ') : `${row.count} bài có điểm`}</span> },
+    { key: 'issue', label: 'Vấn đề', width: 240, render: (_: unknown, row: typeof insights[number]) => <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{row.missing >= 1 && <StatusBadge status="missing" label={`Thiếu ${row.missing} kết quả`} tone="warning" />}{row.count >= 2 && row.average != null && row.average < 5 && <StatusBadge status="low" label="Điểm thấp" tone="danger" />}{row.declining && <StatusBadge status="declining" label="Giảm rõ 3 khảo sát" tone="warning" />}{row.absent >= 1 && <StatusBadge status="absent" label={`Vắng ${row.absent} khảo sát`} tone="danger" />}</div> },
+    { key: 'evidence', label: 'Bằng chứng', render: (_: unknown, row: typeof insights[number]) => <span style={{ color: '#475569', fontSize: 12 }}>{row.missing ? `${row.missing}/${insightAssessments.length} khảo sát chưa có kết quả` : row.declining ? row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ') : row.absent ? row.absentAssessments.map(item => formatDate(item.date)).join(', ') : `${row.count} khảo sát có điểm`}</span> },
     { key: 'view', label: '', align: 'right', width: 80, render: (_: unknown, row: typeof insights[number]) => <Button size="xs" variant="ghost" onClick={() => openHistory(row.student, insightAssessments)}>Lịch sử</Button> },
   ];
 
@@ -689,17 +715,20 @@ export default function ScoresTab({
 
     {sub === 'gradebook' && <>
       {classFilter && finalizedForGradebook.length ? <>
+        <section aria-label="Phân bố điểm" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 7 }}>
+          {[['Dưới 5', distribution.below5, '#be123c'], ['5–<6,5', distribution.from5To65, '#b45309'], ['6,5–<8', distribution.from65To8, '#0369a1'], ['Từ 8', distribution.from8, '#047857']].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 10px', background: '#fff' }}><strong style={{ display: 'block', color: String(color), fontSize: 17 }}>{value}</strong><span style={{ color: '#64748b', fontSize: 10 }}>{label}</span></div>)}
+        </section>
         <ActionableKpiGrid cols={4}>
           <ActionableKpi icon={AlertTriangle} value={insights.length} label="Cần hỗ trợ" tone="warning" />
           <ActionableKpi icon={BookOpenCheck} value={insights.filter(row => row.count >= 2 && row.average != null && row.average < 5).length} label="TB dưới 5" tone="danger" />
           <ActionableKpi icon={TrendingDown} value={insights.filter(row => row.declining).length} label="Đang giảm" tone="warning" />
-          <ActionableKpi icon={Users} value={insights.filter(row => row.absent >= 2).length} label="Vắng khảo sát" tone="info" />
+          <ActionableKpi icon={Users} value={insights.filter(row => row.absent >= 1 || row.missing >= 1).length} label="Thiếu / vắng" tone="info" />
         </ActionableKpiGrid>
         <div className="scores-desktop"><DataTable columns={gradebookColumns} data={gradebookStudents.map(student => ({ id: student.id, student }))} rowKey="id" emptyText="Chưa có học sinh trong sổ điểm" onRowClick={row => openHistory(row.student, finalizedForGradebook)} /></div>
         <div className="scores-mobile" style={{ gap: 8 }}>{gradebookStudents.map(student => {
           const metric = metricFor(student.id, finalizedForGradebook, scoreByKey);
           const recent = finalizedForGradebook.slice(-3).map(assessment => ({ assessment, entry: scoreByKey.get(`${assessment.id}:${student.id}`) }));
-          return <button key={student.id} type="button" onClick={() => openHistory(student, finalizedForGradebook)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{student.name}</strong><strong style={{ color: metric.average != null && metric.average < 5 ? '#dc2626' : '#047857' }}>{metric.average == null ? '-' : `${metric.average.toFixed(1)}/10`}</strong></div><div style={{ marginTop: 7, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{recent.map(({ assessment, entry }) => <span key={assessment.id} style={{ padding: '3px 6px', borderRadius: 7, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 700 }}>{formatDate(assessment.date)}: {scoreStatusLabel(entry)}</span>)}</div></button>;
+          return <button key={student.id} type="button" onClick={() => openHistory(student, finalizedForGradebook)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{student.name}</strong><strong style={{ color: metric.average != null && metric.average < 5 ? '#dc2626' : '#047857' }}>{metric.average == null ? '-' : `${metric.average.toFixed(1)}/10`}</strong></div><div style={{ marginTop: 7, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{recent.map(({ assessment, entry }) => <span key={assessment.id} style={{ padding: '3px 6px', borderRadius: 7, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 700 }}>{formatDate(assessment.date)}: {scoreStatusLabel(entry)}</span>)}</div>{metric.missing > 0 && <div style={{ marginTop: 6, color: '#b45309', fontSize: 10, fontWeight: 800 }}>Thiếu {metric.missing} kết quả khảo sát</div>}</button>;
         })}</div>
         {insights.length > 0 && <><h3 style={{ margin: '4px 0 0', fontSize: 13 }}>Học sinh cần chú ý</h3><div className="scores-desktop"><DataTable columns={insightColumns} data={insights.map(row => ({ ...row, id: row.student.id }))} rowKey="id" onRowClick={row => openHistory(row.student, insightAssessments)} /></div><div className="scores-mobile" style={{ gap: 8 }}>{insights.map(row => <button key={row.student.id} type="button" onClick={() => openHistory(row.student, insightAssessments)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #fecaca', borderRadius: 12, padding: 10 }}><strong>{row.student.name}</strong><div style={{ marginTop: 5, fontSize: 11, color: '#475569' }}>TB {row.average == null ? '-' : row.average.toFixed(1)}{row.declining ? ` · giảm ${row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ')}` : ''}{row.absent ? ` · vắng ${row.absent} khảo sát` : ''}</div></button>)}</div></>}
       </> : <EmptyState compact text={classFilter ? 'Chưa có khảo sát đã chốt' : 'Chọn lớp để xem sổ điểm'} sub={classFilter ? 'Chốt ít nhất một khảo sát để tạo sổ điểm.' : 'Cảnh báo và kết quả được hiển thị chung theo lớp và thời gian.'} />}
