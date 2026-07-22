@@ -1,0 +1,18 @@
+{
+  "displayName": "LTNK staging - Cloud Functions 5xx",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["projects/ltnk-staging-20260715/notificationChannels/249865648170453748"],
+  "conditions": [{
+    "displayName": "Any Cloud Run 5xx in 5 minutes",
+    "conditionThreshold": {
+      "filter": "resource.type=\"cloud_run_revision\" AND metric.type=\"run.googleapis.com/request_count\" AND metric.label.response_code_class=\"5xx\"",
+      "comparison": "COMPARISON_GT",
+      "thresholdValue": 0,
+      "duration": "0s",
+      "aggregations": [{"alignmentPeriod":"300s","perSeriesAligner":"ALIGN_SUM","crossSeriesReducer":"REDUCE_SUM"}]
+    }
+  }],
+  "alertStrategy": {"autoClose":"1800s"},
+  "documentation": {"content":"Staging Cloud Functions returned 5xx. Check Cloud Logging, keep routing locked, and use the rollback runbook.","mimeType":"text/markdown"}
+}
