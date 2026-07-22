@@ -615,7 +615,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   hideInactive={d.hideInactive} setHideInactive={d.setHideInactive}
                   onViewStudent={s => setVStudent(s)}
                   onEditStudent={s => { d.setEditStudent(s); setShowStudent(true); }}
-                  onDeleteStudent={t => setDelTarget(t)}
                   onAddStudent={() => { d.setEditStudent(null); setShowStudent(true); }}
                   onCollectFee={s => setVFinance(s)}
                   onBulkTransfer={ss => { d.setBulkStudents(ss); setShowBulkXfer(true); }}
@@ -778,7 +777,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} onDelete={(target) => { setVStudent(null); setDelTarget(target); }} />}
+      {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
       {d.vInvoice && <InvoiceModal payment={d.vInvoice} onClose={() => d.setVInvoice(null)} centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses} />}
       {vExpense   && <ExpenseModal expense={vExpense} onClose={() => setVExpense(null)} centerName={centerName} />}

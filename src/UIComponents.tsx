@@ -263,9 +263,14 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
 }
 
 export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
-  target: { type:string; id:string; name:string };
+  target: { type:string; id:string; name:string; lifecycle?:'class-close'|'teacher-stop' };
   onClose: ()=>void; onConfirm: ()=>void; isSaving: boolean;
 }) {
+  const lifecycle = target.lifecycle === 'class-close'
+    ? { title:'Bế giảng lớp', message:'Lớp sẽ ngừng hoạt động nhưng toàn bộ học sinh, buổi học, học phí và báo cáo vẫn được giữ lại.', confirm:'Bế giảng' }
+    : target.lifecycle === 'teacher-stop'
+      ? { title:'Ngừng giảng dạy', message:'Giáo viên sẽ chuyển sang trạng thái đã nghỉ; hồ sơ và lịch sử giảng dạy vẫn được giữ lại.', confirm:'Ngừng giảng dạy' }
+      : null;
   return (
     <ModalWrap onClose={onClose}>
       <div style={{ padding:'24px 24px 20px', display:'flex', flexDirection:'column', alignItems:'center', gap:20 }}>
@@ -273,15 +278,15 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
           <AlertTriangle size={32} color="#e11d48"/>
         </div>
         <div style={{ textAlign:'center' }}>
-          <h3 style={{ fontSize:22, fontWeight:700, color:'#0f172a', margin:'0 0 8px' }}>Xác nhận xóa</h3>
+          <h3 style={{ fontSize:22, fontWeight:700, color:'#0f172a', margin:'0 0 8px' }}>{lifecycle?.title || 'Xác nhận xóa'}</h3>
           <p style={{ fontSize:16, color:'#64748b', margin:0, lineHeight:1.5 }}>
-            Bạn có chắc muốn xóa <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>Thao tác này không thể hoàn tác.
+            Bạn có chắc muốn {lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
           </p>
         </div>
         <div style={{ display:'flex', gap:12, width:'100%' }}>
           <button onClick={onClose} style={{ flex:1, padding:'10px', borderRadius:10, border:'1px solid #e2e8f0', background:'white', fontWeight:700, fontSize:14, cursor:'pointer' }}>Hủy bỏ</button>
           <button onClick={onConfirm} disabled={isSaving} style={{ flex:1, padding:'10px', borderRadius:10, border:'none', background:'#e11d48', color:'white', fontWeight:700, fontSize:14, cursor:isSaving?'not-allowed':'pointer', opacity:isSaving?0.6:1 }}>
-            {isSaving ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
+            {isSaving ? 'Đang xử lý...' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
           </button>
         </div>
       </div>

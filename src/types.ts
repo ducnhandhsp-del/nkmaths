@@ -298,6 +298,7 @@ export interface DeleteTarget {
   type: 'student' | 'payment' | 'expense' | 'lead' | 'teacher' | 'class' | 'material';
   id:   string;
   name: string;
+  lifecycle?: 'class-close' | 'teacher-stop';
 }
 
 export interface Teacher {

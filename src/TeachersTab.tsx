@@ -12,8 +12,8 @@ import {
   Plus,
   Save,
   School,
-  Trash2,
   UserCheck,
+  UserX,
   Users,
 } from 'lucide-react';
 
@@ -57,7 +57,6 @@ interface Props {
   onSave: (f: any) => void | Promise<void>;
   onDeleteTeacher?: (t: DeleteTarget) => void;
   isSaving: boolean;
-  onAddDiary?: (classId?: string, date?: string, caDay?: string) => void;
   focusFilter?: 'all' | 'active';
   embedded?: boolean;
   addTrigger?: number;
@@ -341,7 +340,6 @@ export default function TeachersTab({
   onSave,
   onDeleteTeacher,
   isSaving,
-  onAddDiary,
   embedded = false,
   addTrigger = 0,
   toolbarPrefix,
@@ -697,10 +695,10 @@ export default function TeachersTab({
           onClose={() => setDetailId(null)}
           title={detailRow.teacher.name}
           subtitle={detailRow.teacher.qualification || `${detailRow.teacher.id || 'Chưa có mã'} · Tháng ${curMo}/${curYr}`}
-          status={<span style={{ fontSize:11,fontWeight:850,color:teacherStatus(detailRow.teacher.status)==='active'?'#047857':'#64748b',background:teacherStatus(detailRow.teacher.status)==='active'?'#ecfdf5':'#f8fafc',border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{teacherStatus(detailRow.teacher.status)==='active'?'Đang dạy':'Tạm nghỉ'}</span>}
+          status={<span style={{ fontSize:11,fontWeight:850,color:teacherStatus(detailRow.teacher.status)==='active'?'#047857':'#64748b',background:teacherStatus(detailRow.teacher.status)==='active'?'#ecfdf5':'#f8fafc',border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{teacherStatusLabel(teacherStatus(detailRow.teacher.status))}</span>}
           primaryAction={<Button intent="primary" variant="outline" size="sm" icon={<Edit3 size={14} />} onClick={() => { openEdit(detailRow.teacher); setDetailId(null); }}>{detailRow.official ? 'Sửa hồ sơ' : 'Bổ sung'}</Button>}
           actions={String(detailRow.teacher.phone || '').replace(/\D/g,'').length >= 9 ? [{ label:'Gọi giáo viên', icon:<Phone size={15}/>, onClick:()=>{ window.location.href=`tel:${String(detailRow.teacher.phone || '').replace(/\D/g,'')}`; } }] : []}
-          dangerActions={onDeleteTeacher && detailRow.official ? [{ label:'Xóa giáo viên', icon:<Trash2 size={15}/>, onClick:()=>{ onDeleteTeacher({ type:'teacher', id:detailRow.teacher.id, name:detailRow.teacher.name }); setDetailId(null); } }] : []}
+          dangerActions={onDeleteTeacher && detailRow.official && teacherStatus(detailRow.teacher.status) === 'active' ? [{ label:'Ngừng giảng dạy', icon:<UserX size={15}/>, disabled:detailRow.classes.length > 0, onClick:()=>{ onDeleteTeacher({ type:'teacher', id:detailRow.teacher.id, name:detailRow.teacher.name, lifecycle:'teacher-stop' }); setDetailId(null); } }] : []}
           width={800}
           summary={(
             <div className="ltn-teacher-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>
@@ -763,7 +761,6 @@ export default function TeachersTab({
                               <span style={{ color: '#94a3b8', fontSize: 12, fontWeight: 800 }}>Chưa có lịch</span>
                             )}
                           </div>
-                          {onAddDiary && <Button size="xs" intent="success" variant="outline" icon={<BookOpen size={12} />} onClick={() => onAddDiary(classId)}>Ghi buổi</Button>}
                         </div>
                       );
                     })}

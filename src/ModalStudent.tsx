@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Save, UserCheck, Activity, UserX, Phone, MessageCircle, Trash2, ExternalLink } from 'lucide-react';
+import { Save, UserCheck, Activity, UserX, Phone, MessageCircle, ExternalLink } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
 import { DetailMetric, DetailModal } from './uiSystem';
 import { calcStudentAttendance } from './measures';
-import type { Student, Payment, DeleteTarget } from './types';
+import type { Student, Payment } from './types';
 
 const MODAL_STYLE: React.CSSProperties = {
   position:'fixed', inset:0, zIndex:200,
@@ -153,13 +153,12 @@ export function StudentModal({
   );
 }
 
-export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit, onDelete }: {
+export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit }: {
   student:Student; onClose:()=>void; tlogs?:any[]; payments?:Payment[];
   onToggleStatus?:(student:Student,endDate?:string)=>Promise<void>;
   onSaveNote?:(student:Student,notes:string)=>Promise<void>;
   onSaveFacebook?:(student:Student,facebookUrl:string)=>Promise<void>;
   onEdit?:(student:Student)=>void;
-  onDelete?:(target:DeleteTarget)=>void;
 }) {
   const [toggling,setToggling]=useState(false);
   const [showEndPicker,setShowEndPicker]=useState(false);
@@ -265,14 +264,9 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
       { label:'Cho học lại', icon:<UserCheck size={15}/>, disabled:toggling, onClick:()=>{ void handleToggle(); } },
     ] : []),
   ];
-  const dangerActions = [
-    ...(onToggleStatus && !isInactive ? [
-      { label:'Cho nghỉ học', icon:<UserX size={15}/>, disabled:toggling, onClick:()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); } },
-    ] : []),
-    ...(onDelete ? [
-      { label:'Xóa học sinh', icon:<Trash2 size={15}/>, onClick:()=>onDelete({ type:'student', id:s.id, name:capitalizeName(s.name) || s.id }) },
-    ] : []),
-  ];
+  const dangerActions = onToggleStatus && !isInactive ? [
+    { label:'Nghỉ học', icon:<UserX size={15}/>, disabled:toggling, onClick:()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); } },
+  ] : [];
 
   return (
     <DetailModal

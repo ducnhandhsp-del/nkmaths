@@ -7,7 +7,7 @@ import { IPP, capitalizeName, compareClassCode, fixVietnameseText, isStudentActi
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
 import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, StatusBadge } from './uiSystem';
-import type { Student, DeleteTarget, Payment, TeachingLog } from './types';
+import type { Student, Payment, TeachingLog } from './types';
 import type { TuitionAccountState } from './measures';
 
 interface Props {
@@ -24,7 +24,6 @@ interface Props {
   uClasses: any[];
   onViewStudent: (s: Student) => void;
   onEditStudent: (s: Student) => void;
-  onDeleteStudent: (t: DeleteTarget) => void;
   onAddStudent: () => void;
   onBulkTransfer: (ss: Student[]) => void;
   onCollectFee?: (s: Student) => void;
@@ -101,7 +100,6 @@ export default function StudentsTab({
   setHideInactive,
   uClasses,
   onViewStudent,
-  onDeleteStudent,
   onAddStudent,
   onBulkTransfer,
   onCollectFee,

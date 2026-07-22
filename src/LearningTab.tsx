@@ -69,7 +69,6 @@ interface Props {
   setHideInactive: (v: boolean) => void;
   onViewStudent: (s: Student) => void;
   onEditStudent: (s: Student) => void;
-  onDeleteStudent: (t: DeleteTarget) => void;
   onAddStudent: () => void;
   onCollectFee?: (s: Student) => void;
   onBulkTransfer: (ss: Student[]) => void;
@@ -123,7 +122,6 @@ export default function LearningTab(props: Props) {
           setHideInactive={props.setHideInactive}
           onViewStudent={props.onViewStudent}
           onEditStudent={props.onEditStudent}
-          onDeleteStudent={props.onDeleteStudent}
           onAddStudent={props.onAddStudent}
           onCollectFee={props.onCollectFee}
           onBulkTransfer={props.onBulkTransfer}
@@ -170,7 +168,6 @@ export default function LearningTab(props: Props) {
           onSave={props.onSaveTeacher}
           onDeleteTeacher={props.onDeleteTeacher}
           isSaving={props.isSaving}
-          onAddDiary={props.onAddDiary}
           toolbarPrefix={toolbarTabs}
         />
       )}

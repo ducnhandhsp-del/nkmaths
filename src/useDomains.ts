@@ -563,20 +563,19 @@ export function useDomains(cfg: DomainConfig) {
     if (!delTarget) return;
 
     if (delTarget.type === 'teacher') {
-      /* Optimistic cho teacher */
-      setTeachers(prev => prev.filter(t => t.id !== delTarget.id));
+      setTeachers(prev => prev.map(t => t.id === delTarget.id ? { ...t, status: 'inactive' } : t));
       await withSave('delete', async () => {
         await api({ action: 'deleteTeacher', id: delTarget.id });
         requestReloadAfterSave();
-      }, '✅ Đã xóa giáo viên!');
+      }, '✅ Đã ngừng giảng dạy!');
       return;
     }
     if (delTarget.type === 'class') {
-      setUClasses(prev => prev.filter(c => String(c['Mã Lớp'] || c.MaLop || c.classId || '') !== delTarget.id));
+      setUClasses(prev => prev.map(c => String(c['Mã Lớp'] || c.MaLop || c.classId || '') === delTarget.id ? { ...c, status: 'inactive' } : c));
       await withSave('delete', async () => {
         await api({ action: 'deleteClass', id: delTarget.id });
         requestReloadAfterSave();
-      }, '✅ Đã xóa lớp!');
+      }, '✅ Đã bế giảng lớp!');
       return;
     }
     if (delTarget.type === 'material') {

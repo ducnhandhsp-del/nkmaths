@@ -2,7 +2,7 @@
  * ClassesTab.tsx — màn quản lý dữ liệu lớp học gốc.
  */
 import React, { useState, useMemo } from 'react';
-import { Clock, Plus, Trash2, Users, MapPin, User } from 'lucide-react';
+import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeScheduleCaText, resolveTeacher } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod } from './measures';
 import { Button } from './dsComponents';
@@ -159,7 +159,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
       title={`Lớp ${classCode || '---'}`}
       subtitle={`Giáo viên ${teacherName} · ${getClassBranch(cls) || 'Chưa rõ cơ sở'}`}
       primaryAction={<Button intent="primary" variant="outline" size="sm" onClick={onEdit}>Chỉnh sửa</Button>}
-      dangerActions={onDelete ? [{ label:'Xóa lớp', icon:<Trash2 size={15}/>, onClick:onDelete }] : []}
+      dangerActions={onDelete ? [{ label:'Bế giảng lớp', icon:<Archive size={15}/>, disabled:clsStudents.length > 0, onClick:onDelete }] : []}
       width={800}
       summary={(
         <div className="ltn-class-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>
@@ -523,7 +523,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         onDelete={onDeleteClass ? () => {
           const id = getClassCode(detailCls);
           if (!id) return;
-          onDeleteClass({ type: 'class', id, name: id });
+          onDeleteClass({ type: 'class', id, name: id, lifecycle: 'class-close' });
           setDetailCls(null);
         } : undefined}
       />}
