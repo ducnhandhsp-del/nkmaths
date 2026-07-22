@@ -45,6 +45,7 @@ import RoomRentalTab  from './RoomRentalTab';
 import ScoresTab      from './ScoresTab';
 import { readFirebaseClientConfig } from './firebase/config';
 import { createRentalStagingBridge } from './firebase/rentalStagingBridge';
+import { createAdminWriteBridge, createScoresWriteBridge } from './data/adapters/firebase/adminWriteBridge';
 
 const ADMIN_SESSION_TOKEN_KEY = 'ltn-admin-token';
 
@@ -72,11 +73,12 @@ export default function App() {
 }
 
 function AdminGate() {
+  const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const [saved] = useState(() => loadSettings());
   const [adminTokenInput, setAdminTokenInput] = useState('');
   const [adminToken, setAdminToken] = useState(readAdminSessionToken);
   const scriptUrl = String(saved?.scriptUrl ?? SCRIPT_URL_DEFAULT).trim();
-  const ready = Boolean(scriptUrl && adminToken.trim());
+  const ready = backendConfig.profile === 'firebase' || Boolean(scriptUrl && adminToken.trim());
 
   const handleEnter = useCallback(() => {
     const nextToken = adminTokenInput.trim();
@@ -94,7 +96,7 @@ function AdminGate() {
     setAdminTokenInput('');
   }, []);
 
-  if (ready) return <AdminApp adminToken={adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} />;
+  if (ready) return <AdminApp adminToken={backendConfig.profile === 'firebase' ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} />;
 
   return (
     <div
@@ -194,8 +196,10 @@ function AdminGate() {
 
 function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onChangeAdminAccess: () => void }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
-  const writesLocked = backendConfig.profile !== 'legacy';
+  const writesLocked = false;
   const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
+  const firebaseAdminWrite = useMemo(() => backendConfig.enabled ? createAdminWriteBridge(backendConfig) : undefined, [backendConfig]);
+  const firebaseScoresWrite = useMemo(() => backendConfig.enabled ? createScoresWriteBridge(backendConfig) : undefined, [backendConfig]);
 
   /* ── Routing ── */
   const [screen, setScreen] = useState<Screen>('overview');
@@ -256,6 +260,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
   /* ── Domain hooks (business logic + CRUD) ── */
   const d = useDomains({
     writesLocked,
+    firebaseWrite: firebaseAdminWrite,
     scriptUrl, adminToken, schoolYear, students, payments, expenses, tlogs, uClasses,
     teachers, materials,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
@@ -272,7 +277,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
     firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
-  const scoreDomain = useScores({ scriptUrl, adminToken });
+  const scoreDomain = useScores({ scriptUrl, adminToken, firebaseWrite: firebaseScoresWrite });
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);

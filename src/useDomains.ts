@@ -24,6 +24,7 @@ import { RULES } from './rules';
 
 interface DomainConfig {
   writesLocked?: boolean;
+  firebaseWrite?: (body: Record<string, unknown>) => Promise<any>;
   scriptUrl:   string;
   adminToken:  string;
   schoolYear:  string;
@@ -78,7 +79,7 @@ export function useDomains(cfg: DomainConfig) {
     teachers, materials,
     setStudents, setPayments, setExpenses, setTlogs, setUClasses, setTeachers, setMaterials, setLeaveRequests,
     loadData,
-    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false,
+    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false, firebaseWrite,
   } = cfg;
 
   const [saving,      setSaving]      = useState(false);
@@ -95,6 +96,7 @@ export function useDomains(cfg: DomainConfig) {
 
   /* ── api helper — kiểm tra HTTP status lẫn GAS response body ── */
   const api = useCallback(async (body: object): Promise<any> => {
+    if (firebaseWrite) return firebaseWrite(body as Record<string, unknown>);
     const action = String((body as any).action || 'write');
     const requestBody = {
       ...body,
@@ -115,7 +117,7 @@ export function useDomains(cfg: DomainConfig) {
       throw new Error(data?.error || 'GAS không xác nhận thao tác thành công.');
     }
     return data;
-  }, [adminToken, scriptUrl]);
+  }, [adminToken, firebaseWrite, scriptUrl]);
 
   /* ── withSave ── */
   const withSave = useCallback(async (scope: SaveScope, fn: () => Promise<void>, successMsg?: string, propagateError = false) => {
@@ -535,6 +537,7 @@ export function useDomains(cfg: DomainConfig) {
         action:         isEdit ? 'updateDiary' : 'saveDiary',
         date:           dateFormatted,
         classId:        form.classId,
+        teacherId:      form.teacherId || form.maGV || teachers.find(t => t.name === form.teacherName)?.id || '',
         caDay:          form.caDay || '',
         teacherName:    form.teacherName || '',
         attendanceList: attList,
@@ -551,7 +554,7 @@ export function useDomains(cfg: DomainConfig) {
       });
       requestReloadAfterSave();
     }, isEdit ? '✅ Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? '✅ Đã lưu nghỉ buổi!' : '✅ Đã ghi buổi dạy!');
-  }, [withSave, api, setTlogs, setSilent, loadData]);
+  }, [withSave, api, setTlogs, setSilent, loadData, teachers]);
 
   /* ════════════════════════════════════════════
      DELETE (chung)

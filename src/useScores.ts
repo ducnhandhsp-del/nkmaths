@@ -127,7 +127,7 @@ function requestId(action: string) {
   return `REQ_${Date.now()}_${action.toUpperCase()}_${random}`;
 }
 
-export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl: string; adminToken: string; enabled?: boolean }) {
+export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseWrite?: (body: Record<string, unknown>) => Promise<any> }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache());
   const initial = initialCacheRef.current;
@@ -169,6 +169,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
 
   const request = useCallback(async (body: Record<string, unknown>) => {
     const action = String(body.action || 'write');
+    if (action !== 'getScores' && firebaseWrite) return firebaseWrite(body);
     const res = await fetchWithTimeout(scriptUrl, {
       method: 'POST',
       redirect: 'follow',
@@ -185,10 +186,10 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
       throw error;
     }
     return data;
-  }, [adminToken, scriptUrl]);
+  }, [adminToken, firebaseWrite, scriptUrl]);
 
   const load = useCallback(async () => {
-    if (!scriptUrl || !adminToken) return null;
+    if (backendConfig.profile === 'legacy' && (!scriptUrl || !adminToken)) return null;
     if (loadingRef.current) return null;
     loadingRef.current = true;
     const foreground = !snapshotReadyRef.current;
@@ -222,7 +223,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
       setRosters(nextRosters);
       setVersions(nextVersions);
       snapshotReadyRef.current = true;
-      const safeContract = backendConfig.profile === 'legacy' && isSafeScoreResponse(data, nextAssessments);
+      const safeContract = (backendConfig.profile === 'legacy' && isSafeScoreResponse(data, nextAssessments)) || (backendConfig.profile !== 'legacy' && nextContract === 'scores-v2');
       liveContractReadyRef.current = safeContract;
       setContractReady(safeContract);
       persist(nextAssessments, nextScores, nextEnrollments, nextRosters, nextVersions, nextContract);
@@ -258,7 +259,8 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
     requireLiveContract();
     setSaving(true);
     try {
-      const data = await request({ action: input.id ? 'updateAssessment' : 'saveAssessment', ...input });
+      const rosterStudentIds = input.id ? (rosters[input.id] || []) : enrollments.filter(item => item.classId === input.classId && item.status === 'active').map(item => item.studentId);
+      const data = await request({ action: input.id ? 'updateAssessment' : 'saveAssessment', ...input, rosterStudentIds });
       const saved = data.assessment
         ? txAssessment(data.assessment)
         : ({ ...input, id: String(data.id || input.id || ''), createdAt: '', updatedAt: '' } as Assessment);
@@ -271,7 +273,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true }: { scriptUrl
     } finally {
       setSaving(false);
     }
-  }, [handleMutationFailure, load, request, requireLiveContract]);
+  }, [enrollments, handleMutationFailure, load, request, requireLiveContract, rosters]);
 
   const saveScoreDraft = useCallback(async (
     assessmentId: string,
