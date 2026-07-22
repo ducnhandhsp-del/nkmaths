@@ -78,7 +78,7 @@ function AdminGate() {
   const [adminTokenInput, setAdminTokenInput] = useState('');
   const [adminToken, setAdminToken] = useState(readAdminSessionToken);
   const scriptUrl = String(saved?.scriptUrl ?? SCRIPT_URL_DEFAULT).trim();
-  const ready = backendConfig.profile === 'firebase' || Boolean(scriptUrl && adminToken.trim());
+  const ready = backendConfig.enabled || Boolean(scriptUrl && adminToken.trim());
 
   const handleEnter = useCallback(() => {
     const nextToken = adminTokenInput.trim();
@@ -96,7 +96,7 @@ function AdminGate() {
     setAdminTokenInput('');
   }, []);
 
-  if (ready) return <AdminApp adminToken={backendConfig.profile === 'firebase' ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} />;
+  if (ready) return <AdminApp adminToken={backendConfig.enabled ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} />;
 
   return (
     <div

@@ -266,9 +266,9 @@ const hasCacheData = (cache: CachePayload | null): cache is CachePayload =>
   !!cache && [cache.hs, cache.py, cache.ex, cache.uCls, cache.logs, cache.teachers, cache.materials, cache.leaveRequests]
     .some(v => Array.isArray(v) && v.length > 0);
 
-const readCacheSnapshot = (): CachePayload | null => {
+const readCacheSnapshot = (cacheKey = 'ltn-cache'): CachePayload | null => {
   try {
-    const raw = localStorage.getItem('ltn-cache');
+    const raw = localStorage.getItem(cacheKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const metaRaw = parsed.meta || {};
@@ -342,7 +342,10 @@ type LoadDataOptions = {
 
 export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: string; teacherList: string[]; adminToken: string }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
-  const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot());
+  const cacheKey = backendConfig.profile === 'firebase'
+    ? `ltn-cache-firebase-${backendConfig.projectId}`
+    : 'ltn-cache';
+  const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot(cacheKey));
   const initialCache = initialCacheRef.current;
   const hasInitialData = hasCacheData(initialCache);
 
@@ -495,7 +498,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
       /* FIX D2: cache gộp tất cả → 1 nguồn thống nhất */
       try {
-        localStorage.setItem('ltn-cache', JSON.stringify(buildCachePayload({
+        localStorage.setItem(cacheKey, JSON.stringify(buildCachePayload({
           hs, py, ex, cls, logs,
           teachers: newTeachers,
           materials: newMaterials,
@@ -511,7 +514,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
     } catch (err: any) {
       setGsOk(false);
-      const fallbackCache = readCacheSnapshot();
+      const fallbackCache = readCacheSnapshot(cacheKey);
       const canUseFallback = mode === 'background' || dataReadyRef.current;
       const hasFallback = canUseFallback && (hasCacheData(fallbackCache) || dataReadyRef.current);
       if (hasFallback) {
