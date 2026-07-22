@@ -12,9 +12,9 @@ const toPlain = (value: any): any => {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toPlain(item)]));
   return value;
 };
-const weekday = (value: number) => value === 7 ? 'CN' : `Thứ ${value + 1}`;
+const weekday = (value: number) => value === 7 ? 'CN' : `T${value + 1}`;
 const clock = (value: unknown) => String(value || '').replace(/^0/, '').replace(':00', 'h').replace(':', 'h');
-const scheduleLabel = (item: Row) => `${weekday(Number(item.weekday))} ${clock(item.startTime)}`;
+export const firebaseClassScheduleLabel = (item: Row) => `${weekday(Number(item.weekday))} ${clock(item.startTime)}`;
 const attendanceLabel = (status: unknown) => status === 'present' ? 'Có mặt' : status === 'absent' ? 'Vắng' : 'Có phép';
 
 async function rows(collectionName: string, max: number, config: FirebaseClientConfig): Promise<Row[]> {
@@ -29,7 +29,7 @@ export async function loadFirebaseAdminCore(config: FirebaseClientConfig = readF
     rows('students', 100, config), rows('teachers', 100, config), rows('classes', 100, config), rows('lessonSessions', 100, config), rows('payments', 100, config), rows('expenses', 100, config), rows('leaveRequests', 100, config),
   ]);
   const teacherNames = new Map(teacherDocs.map(item => [item.id, String(item.name || '')]));
-  const classes = classDocs.map(item => { const schedule = Array.isArray(item.schedule) ? item.schedule : []; return { id: item.id, MaLop: item.classCode || item.id, TenLop: item.name || item.classCode || item.id, Khoi: item.grade || '', CoSo: item.branch || '', MaGV: item.teacherId || '', teacherId: item.teacherId || '', GiaoVien: teacherNames.get(String(item.teacherId || '')) || '', HocPhiMacDinh: Number(item.defaultTuition || 0), Buoi1: schedule[0] ? scheduleLabel(schedule[0]) : '', Buoi2: schedule[1] ? scheduleLabel(schedule[1]) : '', Buoi3: schedule[2] ? scheduleLabel(schedule[2]) : '', status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt }; });
+  const classes = classDocs.map(item => { const schedule = Array.isArray(item.schedule) ? item.schedule : []; return { id: item.id, MaLop: item.classCode || item.id, TenLop: item.name || item.classCode || item.id, Khoi: item.grade || '', CoSo: item.branch || '', MaGV: item.teacherId || '', teacherId: item.teacherId || '', GiaoVien: teacherNames.get(String(item.teacherId || '')) || '', HocPhiMacDinh: Number(item.defaultTuition || 0), Buoi1: schedule[0] ? firebaseClassScheduleLabel(schedule[0]) : '', Buoi2: schedule[1] ? firebaseClassScheduleLabel(schedule[1]) : '', Buoi3: schedule[2] ? firebaseClassScheduleLabel(schedule[2]) : '', status: item.status, createdAt: item.createdAt, updatedAt: item.updatedAt }; });
   const classTeachers = new Map(classes.map(item => [String(item.MaLop), String(item.GiaoVien)]));
   const students = studentDocs.filter(item => item.legacyTombstone !== true).map(item => ({ id: item.id, name: item.name || '', branch: item.branch || '', grade: item.grade || '', school: item.school || '', parentName: item.parentName || '', classId: item.currentClassId || '', teacher: classTeachers.get(String(item.currentClassId || '')) || '', startDate: item.startDate || '', endDate: item.endDate || '', status: item.status || 'active', supportNeeded: item.supportNeeds || '', notes: item.note || '', createdAt: item.createdAt, updatedAt: item.updatedAt }));
   const db = await getAdminFirestore(config); const { collection, getDocs, limit, query } = await import('firebase/firestore');
