@@ -172,9 +172,21 @@ try {
   assert.equal((scoreWrite.body.result?.data as { status: string }).status, 'finalized');
   const scoreReplay = await call('scoresWrite', scoreCommand);
   assert.deepEqual(scoreReplay.body.result?.data, scoreWrite.body.result?.data);
+  const reopenCommand = { action: 'reopenAssessment', command: { requestId: '00000000-0000-4000-8000-000000000403', expectedVersion: 2, payload: { id: 'KT001' }, reason: 'Emulator kiểm tra mở lại' } };
+  const reopened = await call('scoresWrite', reopenCommand);
+  assert.equal(reopened.response.status, 200, JSON.stringify(reopened.body));
+  assert.equal((reopened.body.result?.data as { status: string }).status, 'entering');
+  const reopenReplay = await call('scoresWrite', reopenCommand);
+  assert.deepEqual(reopenReplay.body.result?.data, reopened.body.result?.data);
+  const voidCommand = { action: 'voidAssessment', command: { requestId: '00000000-0000-4000-8000-000000000404', expectedVersion: 3, payload: { id: 'KT001' }, reason: 'Emulator kiểm tra hủy khảo sát' } };
+  const voidedAssessment = await call('scoresWrite', voidCommand);
+  assert.equal(voidedAssessment.response.status, 200, JSON.stringify(voidedAssessment.body));
+  assert.equal((voidedAssessment.body.result?.data as { status: string }).status, 'voided');
+  const voidReplay = await call('scoresWrite', voidCommand);
+  assert.deepEqual(voidReplay.body.result?.data, voidedAssessment.body.result?.data);
   await testEnv.withSecurityRulesDisabled(async context => {
     const db=context.firestore(),assessment=await getDoc(doc(db,'assessments/KT001')),score=await getDoc(doc(db,'assessments/KT001/scores/HS0001'));
-    assert.equal(assessment.data()?.scoreCount.missing,0);assert.equal(score.data()?.score,8.5);
+    assert.equal(assessment.data()?.status,'voided');assert.equal(assessment.data()?.voidReason,'Emulator kiểm tra hủy khảo sát');assert.equal(assessment.data()?.scoreCount.missing,0);assert.equal(score.data()?.score,8.5);
   });
 
   await testEnv.withSecurityRulesDisabled(async context => {
