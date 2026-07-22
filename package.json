@@ -55,6 +55,7 @@
     "firebase:delta:check": "node scripts/firebase-ready/delta-readiness.mjs",
     "firebase:parity": "node scripts/firebase-ready/parity.mjs",
     "firebase:candidate:qa": "node scripts/firebase-ready/candidate-qa.mjs",
+    "firebase:cutover:rehearse": "node scripts/firebase-ready/cutover-rehearsal.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
