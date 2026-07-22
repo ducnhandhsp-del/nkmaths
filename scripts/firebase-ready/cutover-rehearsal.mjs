@@ -21,10 +21,11 @@ const project = 'ltnk-staging-20260715';
 const app = initializeApp({ credential: applicationDefault(), projectId: project });
 const routing = (await getFirestore(app).doc('settings/backendRouting').get()).data() || {};
 const domains = ['training', 'enrollment', 'operations', 'scores', 'finance', 'reports', 'rental'];
+const parityChecks = Object.values(parity.checks || {});
 const routingLocked = routing.globalWriteLocked === true && domains.every(domain => routing.domains?.[domain]?.writesEnabled === false && routing.domains?.[domain]?.writeSource === 'locked');
 const checks = {
   firebaseCandidateVerified: candidate.verified === true && candidate.project === project,
-  parityVerified: parity.verified === true && parity.matchedChecks === parity.totalChecks,
+  parityVerified: parity.verified === true && parityChecks.length === 12 && parityChecks.every(check => check?.matched === true),
   backupRecorded: backupUri.startsWith('gs://ltnk-staging-20260715-firestore-backup/'),
   artifactRollbackVerified: rollback.verified === true && rollback.legacyHash === rollback.restoredHash,
   routingRelocked: routingLocked,
