@@ -35,6 +35,7 @@ interface Props {
   accountName: string;   setAccountName: (v: string) => void;
   scriptUrl: string;
   adminToken: string;
+  requiresAdminToken?: boolean;
   gsOk: boolean | null;  saving: boolean; loadData: () => void;
   cacheMeta?: CacheMeta | null; syncState?: DataSyncState;
   baseTuition: number;   setBaseTuition: (v: number) => void;
@@ -244,7 +245,7 @@ function TemplateModal({ open, onClose, initial, onSave }: {
 ══════════════════════════════════════════════════════════════════ */
 export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
-  scriptUrl, adminToken, gsOk, saving, loadData, cacheMeta, syncState,
+  scriptUrl, adminToken, requiresAdminToken = true, gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
 }: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
@@ -272,7 +273,7 @@ export default function SettingsTab({
 
   type SettingIssue = { label: string; detail: string; tone: 'danger' | 'warning'; section: string };
   const settingIssues: SettingIssue[] = [];
-  if (!adminToken.trim()) settingIssues.push({ label: 'Thiếu khóa quản trị', detail: 'Các thao tác quản trị cần mã xác thực hợp lệ.', tone: 'danger', section: 'system' });
+  if (requiresAdminToken && !adminToken.trim()) settingIssues.push({ label: 'Thiếu khóa quản trị', detail: 'Các thao tác quản trị cần mã xác thực hợp lệ.', tone: 'danger', section: 'system' });
   if (!scriptUrl.trim()) settingIssues.push({ label: 'Thiếu nguồn đồng bộ', detail: 'App chưa có nguồn dữ liệu Google Sheets.', tone: 'danger', section: 'system' });
   else if (!scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) settingIssues.push({ label: 'Nguồn đồng bộ chưa chuẩn', detail: 'Cấu hình kết nối cần được kiểm tra lại.', tone: 'warning', section: 'system' });
   if (baseTuition <= 0) settingIssues.push({ label: 'Học phí chưa hợp lệ', detail: 'Mức học phí mặc định phải lớn hơn 0.', tone: 'danger', section: 'finance' });
@@ -285,7 +286,7 @@ export default function SettingsTab({
   /* ── Handlers ─────────────────────────────────────────────────── */
   const handleLoadData = () => {
     if (!scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) { toast.error('Script URL không hợp lệ'); return; }
-    if (!adminToken.trim()) { toast.error('Khóa quản trị không hợp lệ'); return; }
+    if (requiresAdminToken && !adminToken.trim()) { toast.error('Khóa quản trị không hợp lệ'); return; }
     loadData();
   };
   const handleClearCache = async () => {

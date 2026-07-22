@@ -459,8 +459,8 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
       <LoadingScreen
         error={initialLoadError}
         onRetry={() => { void loadData({ mode: 'foreground', reason: 'manual' }); }}
-        secondaryActionLabel="Đổi admin token"
-        onSecondaryAction={onChangeAdminAccess}
+        secondaryActionLabel={backendConfig.profile === 'legacy' ? 'Đổi admin token' : undefined}
+        onSecondaryAction={backendConfig.profile === 'legacy' ? onChangeAdminAccess : undefined}
       />
     );
   }
@@ -507,11 +507,6 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
             style={{ flex: 1, width: '100%', padding: isDesktop ? '24px 28px 32px' : '14px 16px 24px', boxSizing: 'border-box' }}
             className="print:p-0 mobile-main-content"
           >
-            {backendConfig.enabled && (
-              <div role="status" style={{ marginBottom: 12, padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 850 }}>
-                Firebase {backendConfig.environment} · {backendConfig.profile === 'hybrid' ? 'đọc Firebase + đối soát Sheets song song' : 'đọc Firebase'} · ghi dữ liệu đang khóa · nguồn hiện tại: {cacheMeta?.source || 'đang tải'}
-              </div>
-            )}
             {screen === 'overview' && (
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab
@@ -691,6 +686,7 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
                   accountName={accountName} setAccountName={setAccountName}
                   scriptUrl={scriptUrl}
                   adminToken={adminToken}
+                  requiresAdminToken={backendConfig.profile === 'legacy'}
                   gsOk={gsOk}
                   cacheMeta={cacheMeta}
                   syncState={syncState}
