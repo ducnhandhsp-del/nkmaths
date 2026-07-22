@@ -51,6 +51,7 @@
     "firebase:ready:validate": "node scripts/firebase-ready/validate-environments.mjs",
     "firebase:deploy:safe": "node scripts/firebase-ready/deploy-safe.mjs",
     "firebase:routing": "node scripts/firebase-ready/routing.mjs",
+    "firebase:backup": "node scripts/firebase-ready/managed-backup.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
