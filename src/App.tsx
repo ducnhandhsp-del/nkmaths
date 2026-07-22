@@ -68,11 +68,17 @@ function stripLegacyAdminToken(settings: any) {
   return rest;
 }
 
-export default function App() {
-  return <AdminGate />;
+export type FirebaseAccount = {
+  displayName?: string | null;
+  email?: string | null;
+  photoURL?: string | null;
+};
+
+export default function App({ firebaseAccount, onFirebaseSignOut }: { firebaseAccount?: FirebaseAccount; onFirebaseSignOut?: () => void | Promise<void> }) {
+  return <AdminGate firebaseAccount={firebaseAccount} onFirebaseSignOut={onFirebaseSignOut} />;
 }
 
-function AdminGate() {
+function AdminGate({ firebaseAccount, onFirebaseSignOut }: { firebaseAccount?: FirebaseAccount; onFirebaseSignOut?: () => void | Promise<void> }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const [saved] = useState(() => loadSettings());
   const [adminTokenInput, setAdminTokenInput] = useState('');
@@ -96,7 +102,7 @@ function AdminGate() {
     setAdminTokenInput('');
   }, []);
 
-  if (ready) return <AdminApp adminToken={backendConfig.enabled ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} />;
+  if (ready) return <AdminApp adminToken={backendConfig.enabled ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} firebaseAccount={firebaseAccount} onFirebaseSignOut={onFirebaseSignOut} />;
 
   return (
     <div
@@ -194,7 +200,7 @@ function AdminGate() {
   );
 }
 
-function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onChangeAdminAccess: () => void }) {
+function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebaseSignOut }: { adminToken: string; onChangeAdminAccess: () => void; firebaseAccount?: FirebaseAccount; onFirebaseSignOut?: () => void | Promise<void> }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const writesLocked = false;
   const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
@@ -482,6 +488,8 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
           setReportsSubtab={setReportsSubtab}
           cacheMeta={cacheMeta}
           syncState={syncState}
+          firebaseAccount={firebaseAccount}
+          onFirebaseSignOut={onFirebaseSignOut}
         />
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
@@ -500,6 +508,8 @@ function AdminApp({ adminToken, onChangeAdminAccess }: { adminToken: string; onC
             setReportsSubtab={setReportsSubtab}
             cacheMeta={cacheMeta}
             syncState={syncState}
+            firebaseAccount={firebaseAccount}
+            onFirebaseSignOut={onFirebaseSignOut}
           />
 
           <main
