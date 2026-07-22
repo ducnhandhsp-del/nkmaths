@@ -483,6 +483,15 @@ export default function OperationsTab({
   }, [scheduleMonth, scheduleClass]);
 
   useEffect(() => {
+    setAttendanceMonth(scheduleMonth);
+    setAttendanceClass(scheduleClass);
+  }, [scheduleClass, scheduleMonth]);
+
+  useEffect(() => {
+    if (sub === 'attendance') setSub('schedule');
+  }, [setSub, sub]);
+
+  useEffect(() => {
     const maxPage = Math.max(1, Math.ceil(displayScheduleRows.length / IPP));
     if (schedulePage > maxPage) setSchedulePage(maxPage);
   }, [IPP, displayScheduleRows.length, schedulePage]);
@@ -910,7 +919,6 @@ export default function OperationsTab({
   const opsTabs: { id: OperationsSub; label: string }[] = [
     { id: 'schedule', label: 'Lịch dạy' },
     { id: 'lessons', label: 'Buổi học' },
-    { id: 'attendance', label: 'Chuyên cần' },
     { id: 'rental', label: 'Thuê phòng' },
   ];
   const currentMonth = monthKey(new Date());
@@ -938,10 +946,7 @@ export default function OperationsTab({
     scrollTo(lessonListRef);
   };
   const focusAttendanceWarnings = () => {
-    setSub('attendance');
-    setAttendanceFocus('warning');
-    setAttendanceMonth(scheduleMonth);
-    setAttendanceClass(scheduleClass);
+    setSub('schedule');
     scrollTo(attendanceListRef);
   };
 
@@ -1002,35 +1007,6 @@ export default function OperationsTab({
           </div>
         </>
       )}
-      {sub === 'attendance' && (
-        <>
-          <Select
-            value={attendanceMonth}
-            onChange={setAttendanceMonth}
-            options={lessonMonthOptions}
-            size="md"
-            style={{ width: 108, minWidth: 96 }}
-          />
-          <div className="ops-desktop-only">
-            <Select value={attendanceClass} onChange={setAttendanceClass} options={attendanceClassOptions} size="md" style={{ width: 108, minWidth: 96 }} />
-          </div>
-          {false && <div className="ops-desktop-only">
-            <Select
-              value={attendanceFocus}
-              onChange={value => setAttendanceFocus(value as typeof attendanceFocus)}
-              options={[
-                { value: 'all', label: 'Tất cả' },
-                { value: 'warning', label: 'Cần theo dõi' },
-              ]}
-              size="md"
-              style={{ width: 124, minWidth: 116 }}
-            />
-          </div>}
-          <div className="ops-mobile-only">
-            <Select value={attendanceClass} onChange={setAttendanceClass} options={attendanceClassOptions} size="md" />
-          </div>
-        </>
-      )}
     </div>
   );
 
@@ -1076,7 +1052,6 @@ export default function OperationsTab({
           active={sub}
           onChange={next => {
             if (next === 'lessons') setLessonFocus('all');
-            if (next === 'attendance') setAttendanceFocus('all');
             setSub(next);
           }}
         />
@@ -1159,6 +1134,50 @@ export default function OperationsTab({
         </div>
       )}
 
+      {sub === 'schedule' && (
+        <section ref={attendanceListRef} className="ltn-detail-section" style={{ scrollMarginTop: 12 }}>
+          <div style={{ display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:10 }}>
+            <div>
+              <p className="ltn-section-title" style={{ margin:0,textAlign:'left' }}>Cảnh báo chuyên cần</p>
+              <p style={{ margin:'3px 0 0',fontSize:12,fontWeight:750,color:'#64748b' }}>{scheduleMonthLabel}{scheduleClass ? ` · Lớp ${scheduleClass}` : ' · Tất cả lớp'}</p>
+            </div>
+            <StatusBadge domain="attendance" status="warning-count" label={`${warningAttendanceRows.length} cần theo dõi`} tone={warningAttendanceRows.length ? 'danger' : 'success'} />
+          </div>
+          <style>{`
+            .ops-warning-desktop{display:block}.ops-warning-mobile{display:none}
+            @media(max-width:767px){.ops-warning-desktop{display:none!important}.ops-warning-mobile{display:grid!important}}
+          `}</style>
+          <div className="ops-warning-desktop">
+            <DataTable
+              columns={warningColumns}
+              data={warningAttendanceRows}
+              rowKey="id"
+              emptyText="Không có cảnh báo chuyên cần"
+              emptySub="Học sinh trong bộ lọc hiện tại đang ổn."
+              scrollX={false}
+              density="compact"
+            />
+          </div>
+          <div className="ops-warning-mobile" style={{ gap:6 }}>
+            {warningAttendanceRows.length === 0 ? (
+              <EmptyState text="Không có cảnh báo chuyên cần" sub="Học sinh trong bộ lọc hiện tại đang ổn." compact />
+            ) : <MobileRecordList>{warningAttendanceRows.map(row => {
+              const phone = String(row.parentPhone || '').replace(/\D/g, '');
+              return <MobileRecordRow
+                key={`${row.id}-warning`}
+                marker={<MobileRecordMarker tone={row.warning.tone}>{row.classId || 'HS'}</MobileRecordMarker>}
+                title={row.name}
+                right={attendanceRate(row) === null ? '—' : `${attendanceRate(row)}%`}
+                meta={`Vắng ${row.absent} · Có phép ${row.excused}`}
+                note={<StatusBadge domain="attendance" status={row.warning.label} label={row.warning.label} tone={row.warning.tone} />}
+                tone={row.warning.tone}
+                actions={phone.length >= 9 ? <MobileRecordAction href={`https://zalo.me/${phone}`} title={`Zalo PH ${row.name}`} tone="zalo"><ZaloMark size={16} /></MobileRecordAction> : undefined}
+              />;
+            })}</MobileRecordList>}
+          </div>
+        </section>
+      )}
+
       {sub === 'lessons' && (
         <div ref={lessonListRef}>
           <style>{`
@@ -1212,57 +1231,6 @@ export default function OperationsTab({
               );
             })}</MobileRecordList>}
             <Pager page={pgD} total={filteredLessons.length} perPage={IPP} setPage={setPgD} showTotal />
-          </div>
-        </div>
-      )}
-
-      {sub === 'attendance' && (
-        <div ref={attendanceListRef}>
-          <style>{`
-            .ops-attendance-desktop{display:block}.ops-attendance-mobile{display:none}
-            @media(max-width:767px){.ops-attendance-desktop{display:none!important}.ops-attendance-mobile{display:grid!important}}
-          `}</style>
-          {attendanceFocus === 'warning' && (
-            <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #fecaca', background: '#fff1f2', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <span style={{ fontSize: 12, fontWeight: 900, color: '#be123c' }}>Đang lọc học sinh có cảnh báo chuyên cần</span>
-              <Button intent="danger" variant="outline" size="sm" onClick={() => setAttendanceFocus('all')}>Bỏ lọc</Button>
-            </div>
-          )}
-          <div className="ops-attendance-desktop">
-            <DataTable
-              columns={attendanceColumns}
-              data={filteredAttendance}
-              rowKey="id"
-              emptyText="Chưa có dữ liệu chuyên cần phù hợp"
-              emptySub="Thử đổi tháng hoặc lớp."
-              scrollX={false}
-              density="compact"
-            />
-          </div>
-          <div className="ops-attendance-mobile" style={{ gap: 6, padding: 6 }}>
-            {filteredAttendance.length === 0 ? (
-              <EmptyState text="Chưa có dữ liệu chuyên cần phù hợp" sub="Thử đổi bộ lọc chuyên cần." compact />
-            ) : <MobileRecordList>{filteredAttendance.map(row => {
-              const warning = attendanceWarning(row);
-              const rate = attendanceRate(row);
-              const phone = String(row.parentPhone || '').replace(/\D/g, '');
-              return (
-                <MobileRecordRow
-                  key={`${row.id}-attendance-mobile`}
-                  marker={<MobileRecordMarker tone={warning.tone}>{row.classId || 'HS'}</MobileRecordMarker>}
-                  title={row.name}
-                  right={rate === null ? '—' : `${rate}%`}
-                  meta={`Vắng ${row.absent} · Có phép ${row.excused}`}
-                  note={<StatusBadge domain="attendance" status={warning.label} label={warning.label} tone={warning.tone} />}
-                  tone={warning.tone}
-                  actions={phone.length >= 9 ? (
-                    <MobileRecordAction href={`https://zalo.me/${phone}`} title={`Zalo PH ${row.name}`} tone="zalo">
-                      <ZaloMark size={16} />
-                    </MobileRecordAction>
-                  ) : undefined}
-                />
-              );
-            })}</MobileRecordList>}
           </div>
         </div>
       )}
