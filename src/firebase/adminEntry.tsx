@@ -15,18 +15,26 @@ function FirebaseAdminGate() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     let unsubscribe = () => {};
-    void Promise.all([initializeFirebaseAppCheck('admin', config), getAdminFirebaseAuth(config)])
-      .then(([, auth]) => {
-        void import('firebase/auth').then(({ onAuthStateChanged }) => {
-          unsubscribe = onAuthStateChanged(auth, next => setUser(next));
+    void Promise.all([getAdminFirebaseAuth(config), import('firebase/auth')])
+      .then(([auth, { onAuthStateChanged }]) => {
+        if (!active) return;
+        unsubscribe = onAuthStateChanged(auth, next => {
+          setUser(next);
+          // Auth paints the cached app first. Network adapters initialize and
+          // await App Check before their Firestore requests.
+          if (next) void initializeFirebaseAppCheck('admin', config).catch(err => {
+            if (active) setError(err instanceof Error ? err.message : 'Không khởi tạo được App Check.');
+          });
         });
       })
       .catch(err => {
+        if (!active) return;
         setError(err instanceof Error ? err.message : 'Không khởi tạo được Firebase.');
         setUser(null);
       });
-    return () => unsubscribe();
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   if (user === undefined) return (

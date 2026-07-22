@@ -1,4 +1,5 @@
 import { getAdminFirestore } from '../../../firebase/firestore';
+import { initializeFirebaseAppCheck } from '../../../firebase/appCheck';
 import { readFirebaseClientConfig, type FirebaseClientConfig } from '../../../firebase/config';
 
 type Row = Record<string, any>;
@@ -23,6 +24,7 @@ async function rows(collectionName: string, max: number, config: FirebaseClientC
 }
 
 export async function loadFirebaseAdminCore(config: FirebaseClientConfig = readFirebaseClientConfig()): Promise<FirebaseAdminCoreSnapshot> {
+  await initializeFirebaseAppCheck('admin', config);
   const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, leaveDocs] = await Promise.all([
     rows('students', 100, config), rows('teachers', 100, config), rows('classes', 100, config), rows('lessonSessions', 100, config), rows('payments', 100, config), rows('expenses', 100, config), rows('leaveRequests', 100, config),
   ]);
@@ -58,6 +60,7 @@ export async function loadFirebaseAdminCore(config: FirebaseClientConfig = readF
 }
 
 export async function loadFirebaseAdminScores(config: FirebaseClientConfig = readFirebaseClientConfig()): Promise<FirebaseAdminScoresSnapshot> {
+  await initializeFirebaseAppCheck('admin', config);
   const [assessmentDocs, enrollmentDocs] = await Promise.all([rows('assessments', 100, config), rows('enrollments', 100, config)]); const db = await getAdminFirestore(config); const { collection, getDocs, limit, query } = await import('firebase/firestore');
   const nested = await Promise.all(assessmentDocs.map(async assessment => { const snapshot = await getDocs(query(collection(db, `assessments/${assessment.id}/scores`), limit(100))); return snapshot.docs.map(item => ({ id: item.id, ...toPlain(item.data()), assessmentId: assessment.id })); })); const scores = nested.flat();
   const assessments = assessmentDocs.map(item => ({ id: item.id, MaBaiKT: item.id, TenBaiKT: item.title || '', MaLop: item.classId || '', MaBuoi: item.lessonSessionId || '', NgayKiemTra: item.assessmentDate || '', LoaiBaiKT: item.type || 'quick', ChuyenDe: item.topic || '', DiemToiDa: Number(item.scale || 10), TrongSo: Number(item.weight || 1), MaGV: item.teacherId || '', TrangThai: item.status || 'draft', GhiChu: item.note || '', CreatedAt: item.createdAt, UpdatedAt: item.updatedAt }));

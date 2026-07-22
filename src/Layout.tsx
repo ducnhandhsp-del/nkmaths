@@ -247,24 +247,16 @@ const SidebarContent = memo(({
         )}
         {firebaseAccount && (
           <div style={{ marginBottom: collapsed ? 8 : 10, display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start', gap: 9, minWidth: 0 }}>
-            <div title={firebaseAccount.email || accountLabel} style={{ width: 30, height: 30, borderRadius: 999, display: 'grid', placeItems: 'center', flexShrink: 0, background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 950 }}>
+            <div title={accountLabel} style={{ width: 30, height: 30, borderRadius: 999, display: 'grid', placeItems: 'center', flexShrink: 0, background: '#eef2ff', color: '#4338ca', fontSize: 12, fontWeight: 950 }}>
               {accountInitial}
             </div>
             {!collapsed && <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ color: '#fff', fontSize: 11, fontWeight: 850, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{accountLabel}</div>
-              {firebaseAccount.email && firebaseAccount.displayName && <div style={{ marginTop: 2, color: 'rgba(255,255,255,0.48)', fontSize: 9.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{firebaseAccount.email}</div>}
             </div>}
             {onFirebaseSignOut && !collapsed && <button onClick={() => { void onFirebaseSignOut(); }} title="Đăng xuất Google" aria-label="Đăng xuất Google" style={{ width: 30, height: 30, border: 0, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.72)', cursor: 'pointer', flexShrink: 0 }}><LogOut size={14} /></button>}
           </div>
         )}
-        {!collapsed && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 13, background: 'rgba(255,255,255,0.07)', padding: '10px 11px' }}>
-          <div style={{ display: 'grid', justifyItems: 'center', gap: 7, minWidth: 0 }}>
-            <div style={{ color: '#fff', fontSize: 12, fontWeight: 900, letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {BRAND_NAME}
-            </div>
-            <SyncBadge cacheMeta={cacheMeta} syncState={syncState} compact />
-          </div>
-        </div>}
+        {!collapsed && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}><SyncBadge cacheMeta={cacheMeta} syncState={syncState} compact /></div>}
       </div>
     </div>
   );
@@ -305,7 +297,7 @@ export const MobileHeader = memo(({ active, set, centerName, isDesktop, ...navPr
           <div style={{ fontWeight: 900, color: '#0f172a', fontSize: 13, letterSpacing: '0.04em' }}>{BRAND_NAME}</div>
         </div>
         <SyncBadge cacheMeta={navProps.cacheMeta} syncState={navProps.syncState} compact />
-        {navProps.firebaseAccount && <div title={navProps.firebaseAccount.email || navProps.firebaseAccount.displayName || 'Google Admin'} style={{ width: 30, height: 30, borderRadius: 999, display: 'grid', placeItems: 'center', flexShrink: 0, background: '#eef2ff', color: '#4338ca', fontSize: 11, fontWeight: 950 }}>{(navProps.firebaseAccount.displayName || navProps.firebaseAccount.email || 'A').trim().charAt(0).toUpperCase()}</div>}
+        {navProps.firebaseAccount && <div title={navProps.firebaseAccount.displayName || 'Google Admin'} style={{ width: 30, height: 30, borderRadius: 999, display: 'grid', placeItems: 'center', flexShrink: 0, background: '#eef2ff', color: '#4338ca', fontSize: 11, fontWeight: 950 }}>{(navProps.firebaseAccount.displayName || navProps.firebaseAccount.email || 'A').trim().charAt(0).toUpperCase()}</div>}
       </header>
       {open && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(2px)' }} />}
       <div style={{ position: 'fixed', top: 0, left: 0, bottom: 0, zIndex: 100, width: 240, transform: open ? 'translateX(0)' : 'translateX(-100%)', transition: 'transform 0.22s cubic-bezier(0.4,0,0.2,1)', boxShadow: '8px 0 32px rgba(0,0,0,0.35)' }} className="print:hidden">
