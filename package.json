@@ -53,6 +53,7 @@
     "firebase:routing": "node scripts/firebase-ready/routing.mjs",
     "firebase:backup": "node scripts/firebase-ready/managed-backup.mjs",
     "firebase:delta:check": "node scripts/firebase-ready/delta-readiness.mjs",
+    "firebase:parity": "node scripts/firebase-ready/parity.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"
