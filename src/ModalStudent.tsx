@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, UserCheck, Activity, UserX, Phone, MessageCircle, ExternalLink } from 'lucide-react';
+import { Save, UserCheck, Activity, UserX, ExternalLink } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
 import { DetailMetric, DetailModal } from './uiSystem';
@@ -218,7 +218,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
     }
   };
 
-  const s=student, ph=String(s.parentPhone||'').replace(/\D/g,'');
+  const s=student;
   // Không hardcode tên GV — dùng giá trị thật từ student.teacher
   const resolveT=(raw:string)=>raw||'---';
   const isInactive=s.status==='inactive'||(s.endDate&&s.endDate!=='---'&&s.endDate!=='');
@@ -255,28 +255,17 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
     </div>
   );
 
-  const regularActions = [
-    ...(ph.length >= 9 ? [
-      { label:'Gọi phụ huynh', icon:<Phone size={15}/>, onClick:()=>{ window.location.href = `tel:${ph}`; } },
-      { label:'Mở Zalo phụ huynh', icon:<MessageCircle size={15}/>, onClick:()=>{ window.open(`https://zalo.me/${ph}`, '_blank', 'noopener,noreferrer'); } },
-    ] : []),
-    ...(onToggleStatus && isInactive ? [
-      { label:'Cho học lại', icon:<UserCheck size={15}/>, disabled:toggling, onClick:()=>{ void handleToggle(); } },
-    ] : []),
-  ];
-  const dangerActions = onToggleStatus && !isInactive ? [
-    { label:'Nghỉ học', icon:<UserX size={15}/>, disabled:toggling, onClick:()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); } },
-  ] : [];
-
   return (
     <DetailModal
       onClose={onClose}
       title={capitalizeName(s.name)}
       subtitle={`${s.id || 'Chưa có mã'} · Lớp ${s.classId || 'Chưa xếp lớp'}`}
       status={isInactive ? <span style={{ fontSize:11,fontWeight:850,color:'#be123c',background:'#fff1f2',border:'1px solid #fecaca',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>Đã nghỉ</span> : undefined}
-      primaryAction={onEdit ? <Button intent="primary" variant="outline" size="sm" onClick={() => onEdit(student)}>Sửa hồ sơ</Button> : undefined}
-      actions={regularActions}
-      dangerActions={dangerActions}
+      primaryAction={<>
+        {onEdit && <Button intent="primary" variant="outline" size="sm" onClick={() => onEdit(student)}>Sửa hồ sơ</Button>}
+        {onToggleStatus && !isInactive && <Button intent="danger" variant="outline" size="sm" icon={<UserX size={14}/>} disabled={toggling} onClick={()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); }}>Nghỉ học</Button>}
+        {onToggleStatus && isInactive && <Button intent="success" variant="outline" size="sm" icon={<UserCheck size={14}/>} disabled={toggling} onClick={()=>{ void handleToggle(); }}>Cho học lại</Button>}
+      </>}
       busy={toggling}
       width={800}
       summary={(

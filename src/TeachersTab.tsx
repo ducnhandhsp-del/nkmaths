@@ -696,9 +696,10 @@ export default function TeachersTab({
           title={detailRow.teacher.name}
           subtitle={detailRow.teacher.qualification || `${detailRow.teacher.id || 'Chưa có mã'} · Tháng ${curMo}/${curYr}`}
           status={<span style={{ fontSize:11,fontWeight:850,color:teacherStatus(detailRow.teacher.status)==='active'?'#047857':'#64748b',background:teacherStatus(detailRow.teacher.status)==='active'?'#ecfdf5':'#f8fafc',border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{teacherStatusLabel(teacherStatus(detailRow.teacher.status))}</span>}
-          primaryAction={<Button intent="primary" variant="outline" size="sm" icon={<Edit3 size={14} />} onClick={() => { openEdit(detailRow.teacher); setDetailId(null); }}>{detailRow.official ? 'Sửa hồ sơ' : 'Bổ sung'}</Button>}
-          actions={String(detailRow.teacher.phone || '').replace(/\D/g,'').length >= 9 ? [{ label:'Gọi giáo viên', icon:<Phone size={15}/>, onClick:()=>{ window.location.href=`tel:${String(detailRow.teacher.phone || '').replace(/\D/g,'')}`; } }] : []}
-          dangerActions={onDeleteTeacher && detailRow.official && teacherStatus(detailRow.teacher.status) === 'active' ? [{ label:'Ngừng giảng dạy', icon:<UserX size={15}/>, disabled:detailRow.classes.length > 0, onClick:()=>{ onDeleteTeacher({ type:'teacher', id:detailRow.teacher.id, name:detailRow.teacher.name, lifecycle:'teacher-stop' }); setDetailId(null); } }] : []}
+          primaryAction={<>
+            <Button intent="primary" variant="outline" size="sm" icon={<Edit3 size={14} />} onClick={() => { openEdit(detailRow.teacher); setDetailId(null); }}>{detailRow.official ? 'Sửa hồ sơ' : 'Bổ sung'}</Button>
+            {onDeleteTeacher && detailRow.official && teacherStatus(detailRow.teacher.status) === 'active' && <Button intent="danger" variant="outline" size="sm" icon={<UserX size={14}/>} disabled={detailRow.classes.length > 0} onClick={()=>{ onDeleteTeacher({ type:'teacher', id:detailRow.teacher.id, name:detailRow.teacher.name, lifecycle:'teacher-stop' }); setDetailId(null); }}>Ngừng giảng dạy</Button>}
+          </>}
           width={800}
           summary={(
             <div className="ltn-teacher-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>

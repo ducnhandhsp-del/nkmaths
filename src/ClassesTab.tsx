@@ -158,8 +158,10 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
       onClose={onClose}
       title={`Lớp ${classCode || '---'}`}
       subtitle={`Giáo viên ${teacherName} · ${getClassBranch(cls) || 'Chưa rõ cơ sở'}`}
-      primaryAction={<Button intent="primary" variant="outline" size="sm" onClick={onEdit}>Chỉnh sửa</Button>}
-      dangerActions={onDelete ? [{ label:'Bế giảng lớp', icon:<Archive size={15}/>, disabled:clsStudents.length > 0, onClick:onDelete }] : []}
+      primaryAction={<>
+        <Button intent="primary" variant="outline" size="sm" onClick={onEdit}>Chỉnh sửa</Button>
+        {onDelete && <Button intent="danger" variant="outline" size="sm" icon={<Archive size={14}/>} disabled={clsStudents.length > 0} onClick={onDelete}>Bế giảng lớp</Button>}
+      </>}
       width={800}
       summary={(
         <div className="ltn-class-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>
