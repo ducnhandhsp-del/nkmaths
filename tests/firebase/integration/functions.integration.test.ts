@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 
 const baseUrl = 'http://127.0.0.1:5001/demo-nk-local/asia-southeast1/foundationHealth';
 const callableUrl = 'http://127.0.0.1:5001/demo-nk-local/asia-southeast1/systemGetCapabilities';
@@ -106,6 +106,43 @@ try {
     const body = await response.json() as { result?: { ok: boolean; data: Record<string, unknown> }; error?: unknown };
     return { response, body };
   };
+
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'settings/backendRouting'), {
+      globalWriteLocked: false,
+      domains: {
+        training: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'training-v1' },
+        enrollment: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'enrollment-v1' },
+      },
+    });
+  });
+
+  const teacherCommand = { action: 'saveTeacher', command: { requestId: '00000000-0000-4000-8000-000000000201', payload: { id: 'GV0001', name: 'Giáo viên Fixture', phone: '0900000000', status: 'active' } } };
+  const teacherWrite = await call('trainingWrite', teacherCommand);
+  assert.equal(teacherWrite.response.status, 200, JSON.stringify(teacherWrite.body));
+  assert.equal((teacherWrite.body.result?.data as { id: string }).id, 'GV0001');
+  const teacherReplay = await call('trainingWrite', teacherCommand);
+  assert.equal(teacherReplay.response.status, 200);
+  assert.deepEqual(teacherReplay.body.result?.data, teacherWrite.body.result?.data);
+
+  const classWrite = await call('trainingWrite', { action: 'saveClass', command: { requestId: '00000000-0000-4000-8000-000000000202', payload: { id: 'LOP12A', name: 'Lớp 12A', teacherId: 'GV0001', defaultTuition: 600000, schedule: [{ weekday: 2, startTime: '18:00', endTime: '19:30' }, { weekday: 6, startTime: '18:00', endTime: '19:30' }] } } });
+  assert.equal(classWrite.response.status, 200, JSON.stringify(classWrite.body));
+
+  const studentWrite = await call('trainingWrite', { action: 'saveStudent', command: { requestId: '00000000-0000-4000-8000-000000000203', payload: { id: 'HS0001', name: 'Học sinh Fixture', parentPhone: '0123456789', startDate: '2026-07-01', status: 'active' } } });
+  assert.equal(studentWrite.response.status, 200, JSON.stringify(studentWrite.body));
+
+  const transferWrite = await call('trainingWrite', { action: 'transferStudents', command: { requestId: '00000000-0000-4000-8000-000000000204', payload: { studentIds: ['HS0001'], targetClassId: 'LOP12A', transferDate: '2026-07-02' }, reason: 'Emulator transfer' } });
+  assert.equal(transferWrite.response.status, 200, JSON.stringify(transferWrite.body));
+
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const student = await getDoc(doc(db, 'students/HS0001'));
+    const enrollments = await getDocs(query(collection(db, 'enrollments'), where('studentId', '==', 'HS0001')));
+    assert.equal(student.data()?.currentClassId, 'LOP12A');
+    assert.equal(student.data()?.parentPhone, '0123456789');
+    assert.equal(enrollments.size, 1);
+    assert.equal(enrollments.docs[0].data().status, 'active');
+  });
 
   const create = await call('rentalCreateSlot', {
     requestId: '00000000-0000-4000-8000-000000000101',

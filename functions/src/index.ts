@@ -9,6 +9,9 @@ import { requireAdminActor } from './shared/auth';
 import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent } from './shared/logging';
+import { requireDomainWritesEnabled } from './shared/mutations';
+import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './training/contracts';
+import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
 import { runRentalIntegritySweep } from './rental/integrity';
 import { captureGasRentalObservation, observeRentalParity } from './rental/observation';
@@ -62,6 +65,28 @@ export const systemGetCapabilities = onCall({
     logEvent('capabilities_read', { requestId, outcome: 'rejected' });
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'Không tải được cấu hình hệ thống.');
+  }
+});
+
+export const trainingWrite = onCall({
+  region: REGION,
+  enforceAppCheck: !emulator,
+}, async request => {
+  const data = request.data && typeof request.data === 'object' ? request.data as Record<string, unknown> : {};
+  const command = data.command && typeof data.command === 'object' ? data.command as Record<string, unknown> : {};
+  const requestId = typeof command.requestId === 'string' ? command.requestId : crypto.randomUUID();
+  const action = typeof data.action === 'string' ? data.action : '';
+  try {
+    const actor = await requireAdminActor(request, db);
+    await requireDomainWritesEnabled(db, 'training', TRAINING_CONTRACT_VERSION);
+    if (action === 'transferStudents') await requireDomainWritesEnabled(db, 'enrollment', ENROLLMENT_CONTRACT_VERSION);
+    const result = await executeTrainingWrite(db, actor, data);
+    logEvent('training_write', { requestId, action, actorRole: actor.role, outcome: 'success' });
+    return successEnvelope(TRAINING_WRITE_CONTRACT, requestId, result);
+  } catch (error) {
+    logEvent('training_write', { requestId, action, outcome: 'rejected' });
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'Không thực hiện được thao tác đào tạo.');
   }
 });
 
