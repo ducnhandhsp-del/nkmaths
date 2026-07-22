@@ -115,6 +115,7 @@ try {
         enrollment: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'enrollment-v1' },
         operations: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'operations-v1' },
         scores: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'scores-v3-firestore' },
+        finance: { state: 'FIREBASE_WRITE', readSource: 'firebase', writeSource: 'firebase', writesEnabled: true, writeContract: 'finance-v1' },
       },
     });
   });
@@ -174,6 +175,19 @@ try {
     const db=context.firestore(),assessment=await getDoc(doc(db,'assessments/KT001')),score=await getDoc(doc(db,'assessments/KT001/scores/HS0001'));
     assert.equal(assessment.data()?.scoreCount.missing,0);assert.equal(score.data()?.score,8.5);
   });
+
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db=context.firestore();
+    await setDoc(doc(db,'tuitionAccounts/HS0001'),{schemaVersion:1,version:1,studentId:'HS0001',status:'due',outstandingAmount:600000,collectibleCycleCount:1,currentCycleId:'cycle-001',oldestUnpaidCycleId:'cycle-001'});
+    await setDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001'),{schemaVersion:1,version:1,studentId:'HS0001',classId:'LOP12A',tuitionMonth:7,tuitionYear:2026,amountDue:600000,status:'due'});
+  });
+  const paymentCommand={action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000501',payload:{id:'PT001',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-05',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'Chuyển khoản',tuitionCycleId:'cycle-001'}}};
+  const paymentWrite=await call('financeWrite',paymentCommand);assert.equal(paymentWrite.response.status,200,JSON.stringify(paymentWrite.body));assert.equal((paymentWrite.body.result?.data as {status:string}).status,'confirmed');
+  const paymentReplay=await call('financeWrite',paymentCommand);assert.deepEqual(paymentReplay.body.result?.data,paymentWrite.body.result?.data);
+  const expenseWrite=await call('financeWrite',{action:'saveExpense',command:{requestId:'00000000-0000-4000-8000-000000000502',payload:{id:'PC001',expenseDate:'2026-07-05',category:'Văn phòng',amount:100000,content:'Giấy in'}}});assert.equal(expenseWrite.response.status,200,JSON.stringify(expenseWrite.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001')),expense=await getDoc(doc(db,'expenses/PC001'));assert.equal(payment.data()?.method,'bank');assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.paymentId,'PT001');assert.equal(account.data()?.outstandingAmount,0);assert.equal(expense.data()?.status,'confirmed');});
+  const voidPayment=await call('financeWrite',{action:'voidPayment',command:{requestId:'00000000-0000-4000-8000-000000000503',expectedVersion:1,payload:{id:'PT001'},reason:'Emulator rollback'}});assert.equal(voidPayment.response.status,200,JSON.stringify(voidPayment.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001'));assert.equal(payment.data()?.status,'voided');assert.equal(cycle.data()?.status,'due');assert.equal(account.data()?.outstandingAmount,600000);});
 
   const create = await call('rentalCreateSlot', {
     requestId: '00000000-0000-4000-8000-000000000101',
