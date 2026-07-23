@@ -19,6 +19,7 @@ interface Props {
   fClsTeacher: string; setFClsTeacher: (v: string) => void;
   onEditClass: (c: ClassRecord) => void; onDeleteClass?: (t: DeleteTarget) => void; onAddClass: () => void; uniqueBranches: string[];
   onAddDiary?: (classId?: string) => void;
+  onViewScores?: (classId: string) => void;
   embedded?: boolean;
   toolbarPrefix?: React.ReactNode;
 }
@@ -116,7 +117,7 @@ function compactScheduleLabel(schedule: string) {
   return raw.length > 36 ? `${raw.slice(0, 33)}...` : raw;
 }
 
-function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], tlogs = [], baseTuition, onClose, onEdit, onDelete }: {
+function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], tlogs = [], baseTuition, onClose, onEdit, onDelete, onViewScores }: {
   cls: ClassRecord & { studentCount?: number; paidCount?: number; pct?: number };
   curMo: number; curYr: number;
   students: Student[];
@@ -125,6 +126,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   tlogs?: TeachingLog[];
   baseTuition: number;
   onClose: () => void; onEdit: () => void; onDelete?: () => void;
+  onViewScores?: () => void;
 }) {
   // Chỉ tính HS đang học — bỏ qua HS đã nghỉ
   const clsStudents = students.filter(s =>
@@ -159,6 +161,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
       title={`Lớp ${classCode || '---'}`}
       subtitle={`Giáo viên ${teacherName} · ${getClassBranch(cls) || 'Chưa rõ cơ sở'}`}
       primaryAction={<>
+        {onViewScores && <Button intent="neutral" variant="outline" size="sm" onClick={onViewScores}>Mở sổ điểm</Button>}
         <Button intent="primary" variant="outline" size="sm" onClick={onEdit}>Chỉnh sửa</Button>
         {onDelete && <Button intent="danger" variant="outline" size="sm" icon={<Archive size={14}/>} disabled={clsStudents.length > 0} onClick={onDelete}>Bế giảng lớp</Button>}
       </>}
@@ -254,7 +257,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   );
 }
 
-export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,embedded=false,toolbarPrefix }: Props) {
+export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,onViewScores,embedded=false,toolbarPrefix }: Props) {
   const [detailCls, setDetailCls] = useState<any>(null);
 
   // FIX C4: memoize getSchedule helper (stable reference)
@@ -522,6 +525,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         baseTuition={baseTuition}
         onClose={()=>setDetailCls(null)}
         onEdit={()=>{onEditClass(detailCls);setDetailCls(null);}}
+        onViewScores={onViewScores ? () => { onViewScores(getClassCode(detailCls)); setDetailCls(null); } : undefined}
         onDelete={onDeleteClass ? () => {
           const id = getClassCode(detailCls);
           if (!id) return;

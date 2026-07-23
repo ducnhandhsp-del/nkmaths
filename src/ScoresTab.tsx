@@ -524,6 +524,7 @@ export default function ScoresTab({
   const [scoreAssessment, setScoreAssessment] = useState<Assessment | null>(null);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
   const [historyAssessments, setHistoryAssessments] = useState<Assessment[]>([]);
+  const [focusedStudentId, setFocusedStudentId] = useState('');
   const { confirm, ConfirmDialog } = useConfirm();
 
   const classes = useMemo(() => [...new Set([...uClasses.map(classCode), ...assessments.map(item => item.classId)].filter(Boolean))].sort(compareClassCode), [assessments, uClasses]);
@@ -540,8 +541,11 @@ export default function ScoresTab({
     if (!periodFilter && finalizedMonthValues[0]) setPeriodFilter(finalizedMonthValues[0]);
   }, [finalizedMonthValues, periodFilter]);
   useEffect(() => {
-    if (initialClassId) { setClassFilter(initialClassId); setSub('gradebook'); }
-  }, [initialClassId]);
+    if (!initialClassId && !initialStudentId) return;
+    if (initialClassId) setClassFilter(initialClassId);
+    setFocusedStudentId(initialStudentId);
+    setSub('gradebook');
+  }, [initialClassId, initialStudentId]);
 
   const filteredAssessments = useMemo(() => assessments
     .filter(item => !classFilter || item.classId === classFilter)
@@ -570,8 +574,11 @@ export default function ScoresTab({
       (rosters[assessment.id] || []).forEach(id => ids.add(id));
       scores.filter(entry => entry.assessmentId === assessment.id).forEach(entry => ids.add(entry.studentId));
     });
-    return [...ids].map(id => studentById.get(id)).filter((student): student is Student => !!student).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-  }, [finalizedForGradebook, rosters, scoreByKey, scores, studentById]);
+    const list = [...ids].map(id => studentById.get(id)).filter((student): student is Student => !!student);
+    return list
+      .filter(student => !focusedStudentId || student.id === focusedStudentId)
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  }, [finalizedForGradebook, focusedStudentId, rosters, scores, studentById]);
 
   const insightAssessments = useMemo(() => finalizedAll
     .filter(item => !classFilter || item.classId === classFilter)
@@ -668,7 +675,7 @@ export default function ScoresTab({
   ];
 
   const toolbarFilters = <>
-    <div className="scores-filter-control scores-filter-class"><Select value={classFilter} onChange={setClassFilter} options={classOptions} size="sm" style={{ width: '100%' }} /></div>
+    <div className="scores-filter-control scores-filter-class"><Select value={classFilter} onChange={value => { setClassFilter(value); setFocusedStudentId(''); }} options={classOptions} size="sm" style={{ width: '100%' }} /></div>
     <div className="scores-filter-control scores-filter-period"><Select value={periodFilter} onChange={setPeriodFilter} options={sub === 'assessments' ? monthOptions : requiredPeriodOptions} size="sm" style={{ width: '100%' }} /></div>
     {sub === 'assessments' && <div className="scores-filter-search"><SearchBar value={query} onChange={setQuery} placeholder="Tìm khảo sát" size="sm" width="100%" /></div>}
   </>;

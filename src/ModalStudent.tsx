@@ -153,12 +153,13 @@ export function StudentModal({
   );
 }
 
-export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit }: {
+export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit, onViewScores }: {
   student:Student; onClose:()=>void; tlogs?:any[]; payments?:Payment[];
   onToggleStatus?:(student:Student,endDate?:string)=>Promise<void>;
   onSaveNote?:(student:Student,notes:string)=>Promise<void>;
   onSaveFacebook?:(student:Student,facebookUrl:string)=>Promise<void>;
   onEdit?:(student:Student)=>void;
+  onViewScores?:(student:Student)=>void;
 }) {
   const [toggling,setToggling]=useState(false);
   const [showEndPicker,setShowEndPicker]=useState(false);
@@ -262,6 +263,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
       subtitle={`${s.id || 'Chưa có mã'} · Lớp ${s.classId || 'Chưa xếp lớp'}`}
       status={isInactive ? <span style={{ fontSize:11,fontWeight:850,color:'#be123c',background:'#fff1f2',border:'1px solid #fecaca',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>Đã nghỉ</span> : undefined}
       primaryAction={<>
+        {onViewScores && <Button intent="neutral" variant="outline" size="sm" onClick={() => onViewScores(student)}>Xem kết quả khảo sát</Button>}
         {onEdit && <Button intent="primary" variant="outline" size="sm" onClick={() => onEdit(student)}>Sửa hồ sơ</Button>}
         {onToggleStatus && !isInactive && <Button intent="danger" variant="outline" size="sm" icon={<UserX size={14}/>} disabled={toggling} onClick={()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); }}>Nghỉ học</Button>}
         {onToggleStatus && isInactive && <Button intent="success" variant="outline" size="sm" icon={<UserCheck size={14}/>} disabled={toggling} onClick={()=>{ void handleToggle(); }}>Cho học lại</Button>}

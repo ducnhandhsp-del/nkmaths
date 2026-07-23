@@ -211,6 +211,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [screen, setScreen] = useState<Screen>('overview');
   const goScreen = useCallback((s: Screen) => setScreen(s), []);
   const [trainingSubtab, setTrainingSubtab] = useState<TrainingSub>('students');
+  const [scoreInitialClass, setScoreInitialClass] = useState('');
+  const [scoreInitialStudent, setScoreInitialStudent] = useState('');
   const goTraining = useCallback((sub: TrainingSub = 'students') => {
     setTrainingSubtab(sub);
     setScreen('training');
@@ -589,6 +591,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onSaveScores={scoreDomain.saveScoreDraft}
                   onReopen={scoreDomain.reopenAssessment}
                   onVoid={scoreDomain.voidAssessment}
+                  initialClassId={scoreInitialClass}
+                  initialStudentId={scoreInitialStudent}
                 />
               </ErrorBoundary>
             )}
@@ -623,6 +627,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onDeleteTeacher={t => setDelTarget(t)}
                   isSaving={d.isSaving('teacher')}
                   onAddDiary={handleAddDiary}
+                  onViewClassScores={classId => { setScoreInitialClass(classId); setScoreInitialStudent(''); setScreen('scores'); }}
                 />
               </ErrorBoundary>
             )}
@@ -778,7 +783,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} />}
+      {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setVStudent(null); setScreen('scores'); }} />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
       {d.vInvoice && <InvoiceModal payment={d.vInvoice} onClose={() => d.setVInvoice(null)} centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses} />}
       {vExpense   && <ExpenseModal expense={vExpense} onClose={() => setVExpense(null)} centerName={centerName} />}

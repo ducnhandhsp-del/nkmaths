@@ -76,6 +76,7 @@ interface Props {
   onDeleteTeacher?: (t: DeleteTarget) => void;
   isSaving: boolean;
   onAddDiary: (classId?: string, date?: string, caDay?: string) => void;
+  onViewClassScores?: (classId: string) => void;
 }
 
 export default function LearningTab(props: Props) {
@@ -150,6 +151,7 @@ export default function LearningTab(props: Props) {
           onDeleteClass={props.onDeleteClass}
           onAddClass={props.onAddClass}
           onAddDiary={props.onAddDiary}
+          onViewScores={props.onViewClassScores}
           uniqueBranches={props.uniqueBranches}
           toolbarPrefix={toolbarTabs}
         />

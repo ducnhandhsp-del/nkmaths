@@ -164,6 +164,16 @@ try {
     assert.equal(attendance.data()?.status, 'present');
   });
 
+  const invalidHomeworkAssessment = await call('scoresWrite', { action: 'saveAssessment', command: { requestId: '00000000-0000-4000-8000-000000000405', payload: { id: 'KT_HOMEWORK_INVALID', title: 'Kiểm tra BTVN thiếu liên kết', classId: 'LOP12A', assessmentDate: '2026-07-04', scale: 10, weight: 1, rosterStudentIds: ['HS0001'], sourceType: 'homework', sourceId: 'BH001' } } });
+  assert.notEqual(invalidHomeworkAssessment.response.status, 200);
+  const homeworkAssessment = await call('scoresWrite', { action: 'saveAssessment', command: { requestId: '00000000-0000-4000-8000-000000000406', payload: { id: 'KT_HOMEWORK', title: 'Kiểm tra từ BTVN', classId: 'LOP12A', assessmentDate: '2026-07-04', scale: 10, weight: 1, rosterStudentIds: ['HS0001'], sourceType: 'homework', sourceId: 'BH001', submissionId: 'BL001' } } });
+  assert.equal(homeworkAssessment.response.status, 200, JSON.stringify(homeworkAssessment.body));
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const assessment = await getDoc(doc(context.firestore(), 'assessments/KT_HOMEWORK'));
+    assert.equal(assessment.data()?.sourceType, 'homework');
+    assert.equal(assessment.data()?.sourceId, 'BH001');
+    assert.equal(assessment.data()?.submissionId, 'BL001');
+  });
   const assessmentWrite = await call('scoresWrite', { action: 'saveAssessment', command: { requestId: '00000000-0000-4000-8000-000000000401', payload: { id: 'KT001', title: 'Kiểm tra Fixture', classId: 'LOP12A', assessmentDate: '2026-07-04', scale: 10, weight: 1, rosterStudentIds: ['HS0001'] } } });
   assert.equal(assessmentWrite.response.status, 200, JSON.stringify(assessmentWrite.body));
   const scoreCommand = { action: 'saveScores', command: { requestId: '00000000-0000-4000-8000-000000000402', expectedVersion: 1, payload: { assessmentId: 'KT001', entries: [{ studentId: 'HS0001', status: 'scored', score: 8.5, comment: 'Đạt' }], finalize: true } } };
