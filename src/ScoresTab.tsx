@@ -92,6 +92,9 @@ const STATUS_OPTIONS = [
 ];
 
 const typeLabel = (value: string) => ASSESSMENT_TYPES.find(item => item.value === value)?.label || value || 'Khác';
+const sourceLabel = (assessment: Assessment) => assessment.sourceType === 'homework'
+  ? `BTVN${assessment.sourceId ? ` ${assessment.sourceId}` : ''}`
+  : '';
 const statusMeta = (status: Assessment['status']) => status === 'voided'
   ? { label: 'Đã hủy', tone: 'neutral' as const }
   : status === 'finalized'
@@ -386,7 +389,7 @@ function ScoreEditor({
   return <>
     <DetailModal
       title={assessment.name}
-      subtitle={<span className="score-modal-subtitle"><span>Lớp {assessment.classId} · {formatDate(assessment.date)}</span><span>Thang {assessment.maxScore} · Hệ số {assessment.weight}</span></span>}
+      subtitle={<span className="score-modal-subtitle"><span>Lớp {assessment.classId} · {formatDate(assessment.date)}</span><span>Thang {assessment.maxScore} · Hệ số {assessment.weight}</span>{sourceLabel(assessment) && <span>{sourceLabel(assessment)}</span>}</span>}
       status={<StatusBadge status={assessment.status} label={statusMeta(assessment.status).label} tone={statusMeta(assessment.status).tone} />}
       onClose={() => void requestClose()}
       closeOnBackdrop={false}
@@ -453,7 +456,7 @@ function ScorePickerModal({ assessments, progressOf, onClose, onPick, onCreate }
       {assessments.map(assessment => {
         const progress = progressOf(assessment);
         return <button key={assessment.id} type="button" onClick={() => onPick(assessment)} className="score-picker-row">
-          <div style={{ flex: 1, minWidth: 0 }}><strong>{assessment.name}</strong><span>Lớp {assessment.classId} · {formatDate(assessment.date)} · {typeLabel(assessment.type)}</span></div>
+          <div style={{ flex: 1, minWidth: 0 }}><strong>{assessment.name}</strong><span>Lớp {assessment.classId} · {formatDate(assessment.date)} · {typeLabel(assessment.type)}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></div>
           <div style={{ textAlign: 'right', flexShrink: 0 }}><strong style={{ color: progress.entered === progress.total && progress.total ? '#047857' : '#b45309' }}>{progress.entered}/{progress.total}</strong><span>đã xử lý</span></div>
           <BookOpenCheck size={17} color="#4f46e5" />
         </button>;
@@ -484,11 +487,11 @@ function StudentScoreHistory({ student, assessments, scoreByKey, onClose }: {
     </div>
     <div className="scores-desktop" style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Bài kiểm tra</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
       const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
-      return <tr key={assessment.id}><td>{formatDate(assessment.date)}</td><td><strong>{assessment.name}</strong><span>{typeLabel(assessment.type)}</span></td><td>{assessment.classId}</td><td>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</td><td>{assessment.weight}</td><td>{entry?.comment || '-'}</td></tr>;
+      return <tr key={assessment.id}><td>{formatDate(assessment.date)}</td><td><strong>{assessment.name}</strong><span>{typeLabel(assessment.type)}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></td><td>{assessment.classId}</td><td>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</td><td>{assessment.weight}</td><td>{entry?.comment || '-'}</td></tr>;
     })}</tbody></table></div>
     <div className="scores-mobile score-history-cards">{ordered.map(assessment => {
       const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
-      return <article key={assessment.id}><div><strong>{assessment.name}</strong><span>{formatDate(assessment.date)} · Lớp {assessment.classId} · hệ số {assessment.weight}</span></div><b>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</b>{entry?.comment && <p>{entry.comment}</p>}</article>;
+      return <article key={assessment.id}><div><strong>{assessment.name}</strong><span>{formatDate(assessment.date)} · Lớp {assessment.classId} · hệ số {assessment.weight}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></div><b>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</b>{entry?.comment && <p>{entry.comment}</p>}</article>;
     })}</div>
     {!ordered.length && <EmptyState compact text="Chưa có lịch sử điểm trong phạm vi này" />}
   </DetailModal>;
@@ -640,7 +643,7 @@ export default function ScoresTab({
 
   const assessmentColumns: any[] = [
     { key: 'date', label: 'Ngày', width: 95, render: (_: unknown, row: Assessment) => <strong>{formatDate(row.date)}</strong> },
-    { key: 'name', label: 'Bài kiểm tra', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}</div></div> },
+    { key: 'name', label: 'Bài kiểm tra', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}{sourceLabel(row) ? ` · ${sourceLabel(row)}` : ''}</div></div> },
     { key: 'classId', label: 'Lớp', align: 'center', width: 80, render: (_: unknown, row: Assessment) => <StatusBadge status="class" label={row.classId} tone="violet" dot={false} /> },
     { key: 'scale', label: 'Thang / HS', align: 'center', width: 90, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
     { key: 'progress', label: 'Tiến độ', align: 'center', width: 85, render: (_: unknown, row: Assessment) => { const progress = progressOf(row); return <strong style={{ color: progress.total && progress.entered === progress.total ? '#047857' : '#334155' }}>{progress.entered}/{progress.total}</strong>; } },
@@ -714,7 +717,7 @@ export default function ScoresTab({
       <div className="scores-mobile" style={{ gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có bài kiểm tra phù hợp" /> : filteredAssessments.map(item => {
         const progress = progressOf(item);
         return <article key={item.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
           <div style={{ marginTop: 9, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: '#64748b' }}>Thang {item.maxScore} · đã xử lý {progress.entered}/{progress.total}</span><Button size="xs" variant="outline" disabled={!contractReady} onClick={() => openScores(item)}>{item.status === 'finalized' ? 'Xem' : progress.entered ? 'Tiếp tục' : 'Ghi điểm'}</Button></div>
         </article>;
       })}</div>
