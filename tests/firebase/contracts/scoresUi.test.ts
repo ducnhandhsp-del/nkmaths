@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Assessment, ScoreEntry } from '../../../src/types';
-import { metricFor, scoreDistribution } from '../../../src/ScoresTab';
+import { metricFor, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
 
 const assessment = (id: string, date: string, weight = 1): Assessment => ({ id, name: id, classId: '12A', date, type: 'periodic', topic: '', maxScore: 10, weight, status: 'finalized', note: '' });
 const assessments = [assessment('A1', '01/07/2026'), assessment('A2', '08/07/2026', 2), assessment('A3', '15/07/2026')];
@@ -19,4 +19,11 @@ assert.equal(first.missing, 0);
 assert.equal(second.average, 4);
 assert.equal(second.missing, 2);
 assert.deepEqual(scoreDistribution([first, second]), { below5: 1, from5To65: 0, from65To8: 1, from8: 0, total: 2 });
+const student = { id: 'HS1', name: 'HS1', classId: '12A', status: 'active' } as any;
+const wrongClass = { ...assessment('A4', '20/07/2026'), classId: '10A' };
+assert.deepEqual(
+  scopeStudentHistory(student, [...assessments, wrongClass], { A1: ['HS1'], A2: ['HS1'], A3: ['HS1'], A4: ['HS1'] }, byKey).map(item => item.id),
+  ['A1', 'A2', 'A3'],
+  'student history never leaks assessments from another class even when a stale roster contains the student',
+);
 console.log('firebase scores UI contract tests ok');

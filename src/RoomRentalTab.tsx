@@ -370,7 +370,7 @@ export default function RoomRentalTab(props: Props) {
       </PageToolbar>
 
       {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
-      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: `1px solid ${props.readOnly ? '#bfdbfe' : '#fdba74'}`, borderRadius: 10, background: props.readOnly ? '#eff6ff' : '#fff7ed', color: props.readOnly ? '#1d4ed8' : '#9a3412', fontSize: 12, fontWeight: 800 }}>{props.readOnly ? 'Dữ liệu Firebase · Chế độ chỉ đọc' : 'Ghi Firebase có kiểm soát · Tự khóa khi hết hạn'}</div>}
+      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: `1px solid ${props.readOnly ? '#bfdbfe' : '#bbf7d0'}`, borderRadius: 10, background: props.readOnly ? '#eff6ff' : '#ecfdf5', color: props.readOnly ? '#1d4ed8' : '#047857', fontSize: 12, fontWeight: 800 }}>{props.readOnly ? 'Dữ liệu Firebase · Chế độ chỉ đọc' : 'Thuê phòng đang hoạt động · Đọc và ghi Firebase'}</div>}
 
       <ActionableKpiGrid>
         <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>

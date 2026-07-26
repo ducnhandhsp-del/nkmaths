@@ -51,6 +51,7 @@ Trang thai Standalone:
 - Staging dang o mode `standalone`; 7/7 domain doc/ghi Firebase va co lenh khoa ghi khan cap.
 - Dot dong thieu sot he thong 26/07 da dat: pagination/field mapping/cache guard, Settings/Bao cao Firestore, Diem so desktop/mobile, adapter-Rules integration va pilot ghi co cleanup.
 - `settings/app.bankAccount` da cau hinh la `1065519252`, version 1, co audit log.
+- Sua loi van hanh 26/07: Thue phong da mo hoat dong; Hoc phi cho thu truoc moi nguong; lich su Diem so dung lop; Bao cao uu tien/rebuild snapshot Firebase live.
 - Admin Firebase co the dung thuong xuyen tai `https://ltnk-staging-20260715.web.app/app`.
 - Vercel/GAS khong nam trong pham vi van hanh hay dieu kien Go/No-Go.
 - Parent Portal de sau khi Admin app Firebase on dinh.

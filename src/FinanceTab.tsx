@@ -493,7 +493,7 @@ export default function FinanceTab({
           <div className="ltn-mobile-action-row" onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             {(debtStatusFilter === 'collected' || periodStatus === 'paid') && receipt ? (
               <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(receipt)}>Biên lai</Button>
-            ) : isCurrentDebtPeriod && (periodStatus === 'due' || periodStatus === 'overdue') ? (
+            ) : isCurrentDebtPeriod && !row.isInactive ? (
               <>
                 <button
                   type="button"
@@ -873,7 +873,7 @@ export default function FinanceTab({
                         <MobileRecordTextAction title="Biên lai" tone="primary" onClick={() => onViewInvoice(receipt)}>
                           Biên lai
                         </MobileRecordTextAction>
-                      ) : isCurrentDebtPeriod && (periodStatus === 'due' || periodStatus === 'overdue') ? (
+                      ) : isCurrentDebtPeriod && !row.isInactive ? (
                         <>
                           <MobileRecordAction title="Thu phí" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}>
                             <ReceiptText size={15} />

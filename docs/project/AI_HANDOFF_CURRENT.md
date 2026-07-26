@@ -141,6 +141,16 @@ docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
   - `output/ready/candidate-qa-staging-standalone.json`
   - `output/standalone/s7-readiness-staging.json`
 
+### Dot sua loi van hanh sau mo app 26/07/2026
+
+- Thue phong da bo nhan pilot/tu khoa; man dang hoat dong doc/ghi Firebase.
+- Hoc phi cho phep thu bat ky luc nao; nguong 4/6 buoi chi la canh bao, khong khoa thao tac.
+- Lich su Diem so bat buoc dung lop cua hoc sinh va roster/ket qua thuc.
+- Bao cao uu tien monthly summary `firebase-live`; T7/2026 da rebuild co audit.
+- So lieu T7 live: 80 HS active, 92 buoi, 779 luot chuyen can, 56 phieu thu/34.000.000 VND, 3 phieu chi/2.663.000 VND, 2 khao sat da chot.
+- Lint, build, contracts, Rules, Emulator E2E, reversible pilot va S7 verifier deu dat.
+- Bao cao: `docs/specs/FIREBASE_OPERATIONAL_REPAIR_REPORT_2026_07_26.md`.
+
 Bao cao:
 
 ```text

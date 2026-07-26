@@ -58,6 +58,7 @@
     "firebase:cutover:rehearse": "node scripts/firebase-ready/cutover-rehearsal.mjs",
     "firebase:ready:verify": "node scripts/firebase-ready/verify-ready.mjs",
     "firebase:settings:update": "node scripts/firebase-ready/update-app-settings.mjs",
+    "firebase:reports:repair": "npm.cmd run functions:build && node scripts/firebase-ready/repair-report-snapshot.mjs",
     "firebase:standalone:s2:verify": "node scripts/firebase-standalone/verify-s2-authority.mjs",
     "firebase:standalone:manifest": "node scripts/firebase-standalone/create-import-manifest.mjs",
     "firebase:standalone:preview": "npm.cmd run functions:build && node scripts/firebase-standalone/import-preview.mjs",

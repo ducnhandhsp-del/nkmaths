@@ -155,6 +155,20 @@ export function scoreDistribution(metrics: ScoreMetric[]) {
   };
 }
 
+export function scopeStudentHistory(
+  student: Student,
+  source: Assessment[],
+  rosters: ScoreRosterMap,
+  scoreByKey: Map<string, ScoreEntry>,
+) {
+  const studentClassId = String(student.classId || '').trim();
+  return source.filter(assessment => {
+    if (studentClassId && String(assessment.classId || '').trim() !== studentClassId) return false;
+    return (rosters[assessment.id] || []).includes(student.id)
+      || scoreByKey.has(`${assessment.id}:${student.id}`);
+  });
+}
+
 function AssessmentModal({
   editing,
   classes,
@@ -601,14 +615,20 @@ export default function ScoresTab({
   [insightAssessments, insightStudents, scoreByKey]);
   const distribution = useMemo(() => scoreDistribution(gradebookStudents.map(student => metricFor(student.id, finalizedForGradebook, scoreByKey))), [finalizedForGradebook, gradebookStudents, scoreByKey]);
   useEffect(() => {
-    if (!initialStudentId || !finalizedForGradebook.length) return;
+    if (!initialStudentId) return;
     const student = studentById.get(initialStudentId);
     if (student) {
+      const scoped = scopeStudentHistory(
+        student,
+        finalizedAll.filter(assessment => !periodFilter || assessmentMonth(assessment) === periodFilter),
+        rosters,
+        scoreByKey,
+      );
       setHistoryStudent(student);
-      setHistoryAssessments(finalizedForGradebook);
+      setHistoryAssessments(scoped);
       onInitialTargetConsumed?.();
     }
-  }, [finalizedForGradebook, initialStudentId, onInitialTargetConsumed, studentById]);
+  }, [finalizedAll, initialStudentId, onInitialTargetConsumed, periodFilter, rosters, scoreByKey, studentById]);
 
   const openScores = (assessment: Assessment) => {
     if (!contractReady) return toast.error('Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Hãy tải lại dữ liệu.');
@@ -643,7 +663,7 @@ export default function ScoresTab({
   };
   const openHistory = (student: Student, source: Assessment[]) => {
     setHistoryStudent(student);
-    setHistoryAssessments(source);
+    setHistoryAssessments(scopeStudentHistory(student, source, rosters, scoreByKey));
   };
 
   const assessmentColumns: any[] = [

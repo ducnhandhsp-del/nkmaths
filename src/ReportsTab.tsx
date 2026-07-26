@@ -157,7 +157,14 @@ export default function ReportsTab({
     const byDomain = new Map<string, Record<string, any>>();
     monthlySummaries
       .filter(row => String(row.monthKey || '') === monthKey)
-      .forEach(row => byDomain.set(String(row.domain || ''), row));
+      .forEach(row => {
+        const domain = String(row.domain || '');
+        const current = byDomain.get(domain);
+        const priority = (value?: Record<string, any>) => value
+          ? (value.source === 'firebase-live' || value.rebuiltAt ? 2 : 1)
+          : 0;
+        if (priority(row) >= priority(current)) byDomain.set(domain, row);
+      });
     const metrics = (domain: string) => {
       const row = byDomain.get(domain);
       return row ? (row.metrics && typeof row.metrics === 'object' ? row.metrics : row) : null;
