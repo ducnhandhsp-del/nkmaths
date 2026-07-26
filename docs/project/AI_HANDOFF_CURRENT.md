@@ -1,7 +1,7 @@
 # AI Handoff - Current Project State
 
 Cap nhat: 26/07/2026  
-Nguon trang thai canonical: file nay, `PROJECT_CONTEXT.md`, `docs/project/FIREBASE_READY_FOR_CUTOVER.md` va bao cao Gate AG.
+Nguon trang thai canonical: file nay, `docs/project/FIREBASE_STANDALONE_PLAN.md`, `PROJECT_CONTEXT.md` va bao cao Gate AG.
 
 ## 1. Doc truoc khi lam viec
 
@@ -9,27 +9,27 @@ AI/cuoc tro chuyen moi phai doc theo thu tu:
 
 1. `AGENTS.md`
 2. `docs/project/AI_HANDOFF_CURRENT.md`
-3. `PROJECT_CONTEXT.md`
-4. `docs/project/FIREBASE_READY_FOR_CUTOVER.md`
+3. `docs/project/FIREBASE_STANDALONE_PLAN.md`
+4. `PROJECT_CONTEXT.md`
 5. `docs/project/DOCUMENTATION_INDEX.md`
 6. Tai lieu domain lien quan den task trong `docs/specs/`
 
 Khong dung `docs/project/TASKS.md`, `docs/project/PROJECT_STATUS.md` hoac bao cao gate cu ma bo qua file handoff nay.
 
-## 2. Hai worktree va vai tro
+## 2. Ranh gioi he thong
 
-### App production hien tai
+### Worktree Vercel cu - ngoai pham vi
 
 ```text
 C:\Users\Admin\QUAN_LY_TOAN_NK
 branch: main
 ```
 
-- Vercel/GAS/Google Sheets van la he thong production dang duoc su dung.
-- Khong deploy Vercel, khong sua GAS production va khong cutover neu owner chua ra lenh ro rang.
+- App Vercel/GAS/Google Sheets la he thong rieng, khong phai thanh phan cua Firebase Standalone.
+- Khong deploy Vercel, khong sua GAS va khong tao runtime dependency vao he thong nay.
 - Cac thu muc `_gate*_patch`, `gated_*` va file patch trong worktree main la artifact tam; khong tu y xoa.
 
-### Firebase migration
+### Firebase Standalone
 
 ```text
 C:\Users\Admin\QUAN_LY_TOAN_NK_FIREBASE
@@ -37,7 +37,7 @@ branch: codex/firebase-foundation
 checkpoint Gate AG: b8046f9
 ```
 
-- Day la worktree phat trien Firebase tach rieng.
+- Day la worktree cua app Firebase doc lap.
 - Firebase dev: `ltnk-dev-20260715`.
 - Firebase staging: `ltnk-staging-20260715`.
 - Region: `asia-southeast1`.
@@ -45,11 +45,12 @@ checkpoint Gate AG: b8046f9
 
 ## 3. Trang thai hien tai
 
-### Production
+### Data authority
 
-- Vercel/GAS/Sheets van la source of truth van hanh.
-- Khong co production cutover Firebase.
-- Firebase khong duoc phep thay doi app Vercel neu khong co lenh rieng.
+- Firestore la source of truth cua app Firebase khi bat dau van hanh.
+- Vercel/GAS/Sheets khong nam trong runtime va khong phai dieu kien Go/No-Go.
+- Sheets chi duoc doc de import khi owner ra lenh.
+- Khong dong bo nen, khong dong bo hai chieu va khong ghi nguoc Firebase ve Sheets.
 
 ### Firebase staging
 
@@ -58,12 +59,12 @@ checkpoint Gate AG: b8046f9
 - Firestore, Cloud Functions, Security Rules, Hosting, monitoring va budget alert da co.
 - Admin app doc du lieu Firebase.
 - Toan bo ghi staging hien dang khoa.
-- `productionCutover=false`.
-- Parent Portal Firebase chua nam trong cutover Admin va tiep tuc de sau khi Admin app on dinh.
+- Flag legacy `productionCutover=false` van co the ton tai nhu environment guard, nhung cutover khong con la muc tieu san pham.
+- Parent Portal Firebase tiep tuc de sau khi Admin app on dinh.
 
 ### Gate AG
 
-Gate AG dat readiness ky thuat, chua Go production:
+Gate AG dat readiness ky thuat. Day la baseline de tiep tuc cac gate Standalone S1-S7:
 
 - Dev parity `12/12`.
 - Staging parity `12/12`.
@@ -72,7 +73,7 @@ Gate AG dat readiness ky thuat, chua Go production:
 - Recovery emulator khoi phuc `8/8`.
 - Artifact rollback dat.
 - Managed Firestore export thanh cong.
-- Cutover rehearsal khong mutation production dat.
+- Rehearsal an toan khong mutation he thong ngoai pham vi dat.
 - Vercel khong bi deploy/thay doi.
 
 Bao cao chi tiet:
@@ -83,7 +84,7 @@ docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
 
 ## 4. Snapshot du lieu canonical 26/07/2026
 
-| Chi so | GAS/Sheets | Firebase staging |
+| Chi so | Snapshot Sheets 26/07 | Firebase staging |
 | --- | ---: | ---: |
 | Hoc sinh | 85 | 85 |
 | Giao vien | 2 | 2 |
@@ -153,19 +154,18 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 - Bundle JavaScript co chunk lon hon 500 kB.
 - Auth/App Check va cache da cai thien, nhung van can quan sat tren mang thuc.
 - Managed export da dat; restore that tren project tach rieng chua duoc dung lam quy trinh hang ngay.
-- Khong nhap cung mot giao dich that tren ca Vercel va Firebase trong pilot, neu khong se tao hai source khac nhau.
+- Import on demand chua duoc coi la hoan tat cho den khi co preview, conflict guard, backup, audit va post-import parity.
 
-## 8. Viec con lai truoc cutover
+## 8. Viec con lai theo ke hoach Standalone
 
 1. Kiem tra mau cac warning chuyen can/enrollment.
-2. Mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
-3. Doi soat giao dich pilot va khoa ghi lai sau moi dot neu can.
-4. Quan sat toi thieu 7 ngay khong co loi nghiem trong.
-5. Ngay cutover phai extract delta moi tu GAS/Sheets.
-6. Migrate dev, parity dev `12/12`.
-7. Migrate staging, parity staging `12/12`.
-8. Tao backup moi va smoke Auth/doc/ghi/idempotency/report/mobile.
-9. Chi cutover khi owner ra lenh ro rang.
+2. Gate S1: xac nhan boundary, khong con runtime dependency vao GAS/admin token.
+3. Gate S2: xac nhan tat ca domain Firebase dung Firestore lam data authority.
+4. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
+5. Gate S4: hoan thien conflict safety va no-delete guard.
+6. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
+7. Gate S6: pilot ghi Firebase staging co kiem soat.
+8. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
 
 ## 9. Lenh kiem tra bat buoc
 
@@ -178,7 +178,7 @@ npx.cmd --yes node@22 scripts/run-firebase-emulator-tests.mjs
 npm.cmd run firebase:ready:validate
 ```
 
-Readiness:
+Import/parity khi owner yeu cau cap nhat tu Sheets:
 
 ```powershell
 npm.cmd run firebase:parity -- --env dev --snapshot <fresh-snapshot>
@@ -192,5 +192,6 @@ npm.cmd run firebase:ready:verify -- --env staging
 - File handoff nay co uu tien hon cac file status/task cu neu co mau thuan.
 - Bao cao gate cu la bang chung lich su, khong phai trang thai runtime hien tai.
 - Git, code, Firebase routing status va parity report moi nhat la bang chung thuc thi.
-- Khong danh dau Go production chi vi lint/build/parity dat.
-- Khong mo ghi, deploy production, cutover, xoa artifact hay don worktree main neu owner chua cho phep.
+- Khong danh dau Ready for regular use chi vi lint/build/parity dat.
+- Khong mo ghi, import Sheets, deploy Firebase Hosting, xoa artifact hay don worktree main neu owner chua cho phep.
+- Khong deploy hoac thay doi Vercel tu worktree Firebase.

@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md
 
-Cap nhat trang thai: 26/07/2026. Doc `docs/project/AI_HANDOFF_CURRENT.md` truoc file nay trong mot cuoc tro chuyen moi.
+Cap nhat trang thai: 26/07/2026. Doc `docs/project/AI_HANDOFF_CURRENT.md` va `docs/project/FIREBASE_STANDALONE_PLAN.md` truoc file nay trong mot cuoc tro chuyen moi.
 
 ## Overview
 
@@ -8,7 +8,9 @@ Day la app quan ly noi bo cho **LOP TOAN NK**. App tap trung vao van hanh lop ho
 
 App nay la app quan ly van hanh, khong phai LMS/hoc lieu. Hoc lieu khong nam trong navigation hien tai.
 
-Repo nay la ban migration Firebase tach rieng tu app GAS/Google Sheets cu. Muc tieu la chuyen data source theo tung domain, giu parity nghiep vu va rollback path, khong lam anh huong app cu.
+Repo nay la app **Firebase Standalone**. Firebase Hosting, Auth, App Check, Firestore va Cloud Functions tao thanh mot he thong tu chu, khong phu thuoc runtime vao Vercel/GAS/Google Sheets.
+
+Google Sheets chi la nguon snapshot de import theo lenh owner. Import phai co preview, conflict guard, backup, idempotency, audit va doi soat; khong dong bo nen va khong ghi nguoc ve Sheets.
 
 ## Product Direction
 
@@ -39,16 +41,16 @@ Repo hien tai:
 C:\Users\Admin\QUAN_LY_TOAN_NK_FIREBASE
 ```
 
-Trang thai migration:
+Trang thai Standalone:
 
 ```text
-- Vercel/GAS/Sheets van la production va source of truth van hanh.
 - Firebase dev/staging da co Auth, App Check, Rules, Functions, Hosting va monitoring.
-- Cac domain Admin chinh da migrate va parity dev/staging 12/12 tren snapshot 26/07.
+- Cac domain Admin chinh da nap snapshot va parity dev/staging 12/12 ngay 26/07.
 - Gate AG dat readiness ky thuat.
 - Staging doc Firebase nhung toan bo ghi dang khoa.
-- productionCutover=false; chua cutover production.
-- Parent Portal Firebase de sau khi Admin app pilot/on dinh.
+- Cac gate Standalone S1-S7 se xac nhan ranh gioi, data authority, importer va pilot.
+- Vercel/GAS khong nam trong pham vi van hanh hay dieu kien Go/No-Go.
+- Parent Portal de sau khi Admin app Firebase on dinh.
 ```
 
 Snapshot staging da doi soat:
@@ -78,8 +80,8 @@ Build co the co warning bundle size lon hon 500 kB. Do la rui ro toi uu hieu nan
 - TailwindCSS
 - Express
 - better-sqlite3
-- Google Apps Script / Google Sheets data source
-- Firebase / Firestore / Cloud Functions migration
+- Firebase / Firestore / Cloud Functions
+- Google Sheets snapshot importer theo yeu cau
 - LocalStorage cache
 - lucide-react
 - recharts
@@ -202,30 +204,30 @@ Khong nen nhoi them business logic moi vao `App.tsx`.
 
 ### useAppData.ts
 
-- Fetch du lieu tu Google Apps Script baseline hoac adapter Firebase khi duoc bat.
-- Transform raw sheet data.
+- Fetch du lieu tu Firebase repositories.
+- Transform domain data.
 - Cache localStorage.
 - Restore cache khi loi mang.
 - Auto reload khi online/visibility/interval.
 
-Day la data layer nhay cam. Khong sua neu task chi la UI/navigation. Khi migration Firebase, phai giu parity shape du lieu va reload/save behavior.
+Day la data layer nhay cam. Khong sua neu task chi la UI/navigation. Firebase la source of truth; phai giu data contract va reload/save behavior.
 
 ### useDomains.ts
 
 - Save/update/delete hoc sinh, lop, giao vien, hoc phi, chi phi, buoi hoc.
-- Goi Google Apps Script baseline hoac repository/adapter Firebase theo domain.
+- Goi repository/Cloud Functions Firebase theo domain.
 - Optimistic update.
 - Chan reload ghi de khi dang save.
 
 Day la domain/business layer nhay cam. Khong refactor manh neu chua co task rieng va khong doi business logic khi chi thay data source.
 
-### Firebase Migration Areas
+### Firebase Standalone Areas
 
 - `src/firebase/`: app/auth/app check/firestore/functions bootstrap.
-- `src/data/adapters/firebase/`: Firebase repositories/bridge.
-- `src/data/adapters/gas/`: GAS baseline adapters.
-- `functions/`: Cloud Functions, migration CLI, recovery/integrity/observation tooling.
-- `scripts/migration/`: extract/parity scripts theo domain.
+- `src/data/adapters/firebase/`: Firebase repositories.
+- `src/data/adapters/gas/`: compatibility/import-only adapters, khong phai runtime target.
+- `functions/`: Cloud Functions, import CLI, recovery/integrity/observation tooling.
+- `scripts/migration/`: snapshot extract/preview/parity tooling duoc tai su dung cho import on demand.
 
 ### helpers.ts
 
@@ -281,7 +283,7 @@ Day la vung quan ly du lieu goc. Khong tinh lai logic tai chinh/chuyen can tai d
 
 ### Diem so
 
-`ScoresTab` la man chinh quan ly danh gia, nhap diem va insight diem so. Khong tron thay doi diem so voi migration data source neu task khong yeu cau ro.
+`ScoresTab` la man chinh quan ly danh gia, nhap diem va insight diem so. Khong tron thay doi diem so voi import/data-source tooling neu task khong yeu cau ro.
 
 ### Van hanh
 
@@ -345,7 +347,7 @@ Khong dua lai muc `Giao dien` neu chua co gia tri thuc te.
 
 ### Dates
 
-Du lieu ngay co the den tu GAS/Sheets o nhieu format:
+Du lieu ngay trong Firestore hoac snapshot Sheets import co the o nhieu format:
 
 - `DD/MM/YYYY`
 - `YYYY-MM-DD`
@@ -396,8 +398,8 @@ Khong hien `bank/cash` cho nguoi dung.
 ## Next Recommended Work
 
 1. Kiem tra mau 148 warning chuyen can chua resolve enrollment.
-2. Mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
-3. Quan sat toi thieu 7 ngay, theo doi Auth/App Check/cache/network/Functions/audit.
-4. Chi sua bug that phat hien trong pilot.
-5. Ngay cutover phai extract delta moi, migrate dev/staging, parity `12/12`, backup va smoke lai.
+2. Gate S1-S2: xac nhan khong con runtime dependency GAS va Firestore la data authority.
+3. Gate S3-S5: hoan thien Sheets Import on Demand co preview, conflict safety, backup, apply va parity.
+4. Gate S6: mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
+5. Gate S7: quan sat, smoke desktop/mobile va xac nhan san sang su dung thuong xuyen.
 6. Parent Portal, app hoc tap va bundle splitting de task/giai doan rieng.

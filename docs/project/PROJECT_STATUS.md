@@ -5,11 +5,13 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 
 ## Ket luan nhanh
 
-- App production hien tai van la Vercel + GAS + Google Sheets.
-- Firebase la app/doc lap tren worktree `QUAN_LY_TOAN_NK_FIREBASE`.
+- Du an da chot mo hinh **Firebase Standalone**.
+- Firebase la app doc lap tren worktree `QUAN_LY_TOAN_NK_FIREBASE`; Firestore se la source of truth cua app nay.
+- Vercel/GAS la he thong rieng, ngoai pham vi va khong phai dieu kien de mo Firebase.
+- Sheets chi la nguon import theo lenh owner; khong dong bo nen/hai chieu.
 - Firebase Foundation va cac domain Admin chinh da duoc trien khai dev/staging.
 - Gate AG dat readiness ky thuat.
-- Chua cutover production; staging dang khoa ghi.
+- Staging dang khoa ghi trong khi hoan thien gates S1-S7.
 - Parent Portal Firebase de sau khi Admin app hoan thanh pilot/on dinh.
 
 ## Tien do theo cum
@@ -17,27 +19,30 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 | Cum | Trang thai |
 | --- | --- |
 | Firebase Foundation, Auth, App Check, Rules, Functions, Hosting | Dat |
-| Hoc sinh, Lop, Giao vien | Dev/staging da migrate va parity |
-| Lich day, Buoi hoc, Chuyen can | Dev/staging da migrate va parity |
+| Hoc sinh, Lop, Giao vien | Dev/staging da nap snapshot va parity |
+| Lich day, Buoi hoc, Chuyen can | Dev/staging da nap snapshot va parity |
 | Diem so | Read/write backend va UI AC-AF da hoan thanh |
-| Hoc phi, Thu chi | Dev/staging da migrate va parity |
-| Bao cao | Dev/staging da migrate va parity |
+| Hoc phi, Thu chi | Dev/staging da nap snapshot va parity |
+| Bao cao | Dev/staging da nap snapshot va parity |
 | Thue phong | Firebase flow, E2E va recovery drill da dat |
 | Admin app Firebase staging | Hoat dong, hien khoa ghi |
 | Backup/rollback/monitoring | Dat readiness ky thuat |
+| Sheets Import on Demand | Can hoan thien S3-S5 |
+| Standalone usage pilot | Can thuc hien S6 |
+| Ready for regular use | Chua chot; phu thuoc S7 |
 | Parent Portal Firebase | Deferred |
-| Production cutover | Chua thuc hien |
 
 ## Gate summary
 
 - F2: Firebase foundation.
-- A-G: schema/migration/read model cho cac domain Admin.
+- A-G: schema, initial snapshot va read model cho cac domain Admin.
 - H: Admin read profile va parity.
 - I-O: write foundation, Functions/domain writes va ket noi Admin.
-- P-X: environment guard, routing, backup, rollback, candidate QA va cutover rehearsal.
+- P-X: environment guard, routing, backup, rollback, candidate QA va safety rehearsal.
 - Y/Z/AB: lifecycle UI, van hanh va dong bo/cache/auth refinements.
 - AC-AF: tai cau truc Diem so, lifecycle, canh bao, thong ke va lien ket.
 - AG: delta moi 26/07, parity 12/12, backup va final readiness.
+- S1-S7: boundary Standalone, data authority, import on demand, conflict safety, controlled apply, pilot va regular-use readiness.
 
 Bao cao co bang chung moi nhat:
 
@@ -84,8 +89,8 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 ## Rui ro chua dong
 
 - 148 attendance row lich su chua resolve duoc enrollment.
-- Can pilot ghi that co kiem soat va quan sat toi thieu 7 ngay.
-- Can delta/parity moi ngay cutover vi Vercel/GAS van tiep tuc phat sinh du lieu.
+- Can hoan thien import preview/conflict/apply truoc khi coi Sheets Import on Demand la an toan.
+- Can pilot ghi Firebase co kiem soat va cua so quan sat thuc te.
 - Bundle co chunk lon hon 500 kB.
 - Worktree production con artifact patch tam; khong tu y don.
 

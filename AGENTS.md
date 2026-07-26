@@ -2,19 +2,19 @@
 
 ## Project Status
 
-Day la repo migration Firebase tach rieng tu app GAS/Google Sheets cu de khong anh huong app production. Uu tien cao nhat la giu baseline app dung logic nghiep vu, khong refactor qua tay va khong doi schema neu task khong yeu cau ro.
+Day la repo **Firebase Standalone** doc lap. App Firebase khong phu thuoc runtime vao Vercel/GAS/Google Sheets. Uu tien cao nhat la giu dung logic nghiep vu, khong refactor qua tay va khong doi schema neu task khong yeu cau ro.
 
-Migration Firebase phai lam theo huong adapter/feature flag va parity tung domain. Khong tron thay doi UI, business logic va data source trong cung mot task neu khong co yeu cau ro.
+Firestore la source of truth cua app Firebase khi bat dau van hanh. Google Sheets chi la nguon import theo yeu cau cua owner, phai dry-run, backup, xu ly conflict, apply idempotent va parity sau import. Khong co dong bo nen hoac ghi nguoc ve Sheets.
 
 Trang thai canonical moi nhat nam tai:
 
 ```text
 docs/project/AI_HANDOFF_CURRENT.md
-docs/project/FIREBASE_READY_FOR_CUTOVER.md
+docs/project/FIREBASE_STANDALONE_PLAN.md
 docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
 ```
 
-Tai checkpoint Gate AG `b8046f9`, Firebase dev/staging da parity `12/12` va dat readiness ky thuat. Production van dung Vercel/GAS/Sheets; staging dang khoa ghi, `productionCutover=false`. Khong tu dong mo ghi, cutover hoac deploy Vercel.
+Tai checkpoint Gate AG `b8046f9`, Firebase dev/staging da parity `12/12` va dat readiness ky thuat. Staging dang khoa ghi trong khi chuan bi cac gate Standalone S1-S7. Khong tu dong mo ghi, import Sheets, deploy hay thay doi Vercel.
 
 Sau moi thay doi quan trong phai chay:
 
@@ -33,8 +33,8 @@ Trong do `npm.cmd run lint` la TypeScript check (`tsc --noEmit`). Neu lint hoac 
 - TailwindCSS
 - Express
 - better-sqlite3
-- Google Apps Script / Google Sheets data source
-- Firebase / Firestore / Cloud Functions migration
+- Firebase / Firestore / Cloud Functions
+- Google Sheets snapshot importer theo yeu cau, khong phai runtime data source
 - LocalStorage cache
 - lucide-react
 - recharts
@@ -103,11 +103,11 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 
 - `App.tsx`: app shell, routing state, settings, modal state, goi hooks, render tabs.
 - `Layout.tsx`: desktop sidebar, mobile header, bottom nav, settings nav item.
-- `useAppData.ts`: fetch data, transform data, cache localStorage, auto reload; giu baseline GAS/Sheets neu chua bat Firebase flag.
-- `useDomains.ts`: save/update/delete, optimistic update; giu contract hien co khi chuyen dan sang repository/adapter Firebase.
+- `useAppData.ts`: fetch du lieu Firebase, transform data, cache localStorage, auto reload.
+- `useDomains.ts`: save/update/delete, optimistic update va Firebase domain repositories.
 - `src/firebase/`: Firebase app/auth/app check/firestore/functions bootstrap.
-- `src/data/adapters/`: adapters GAS/Firebase va bridge migration.
-- `functions/`: Cloud Functions, migration CLI, integrity/observation tooling.
+- `src/data/adapters/`: Firebase adapters; GAS adapter cu chi la compatibility/import tooling, khong phai runtime dich den.
+- `functions/`: Cloud Functions, import CLI, integrity/observation/recovery tooling.
 - `helpers.ts`: date helpers, sanitize, teacher resolving, fetch timeout, export utilities.
 - `rules.ts`: business constants, thresholds, pagination, network timing.
 - `types.ts`: shared domain types and navigation types.
@@ -122,9 +122,9 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 - Khong doi UI khi task chi la sua logic.
 - Khong doi business logic khi task chi la UI hoac navigation.
 - Khong xoa file cu neu chua kiem tra import.
-- Khong sua Google Apps Script contract neu chua kiem tra frontend/backend.
-- Khong bat Firebase lam source chinh neu chua co parity test/rollback path cho domain lien quan.
-- Khong doi field du lieu neu chua cap nhat day du o `types.ts`, `useAppData.ts`, `useDomains.ts`, Google Apps Script va Google Sheets headers.
+- Khong them runtime dependency vao Vercel/GAS/Sheets.
+- Khong apply snapshot Sheets neu chua dry-run dev, backup, conflict report va owner phe duyet.
+- Khong doi field du lieu neu chua cap nhat day du o `types.ts`, `useAppData.ts`, `useDomains.ts`, Firestore contract, Functions va importer.
 - Khong refactor `useAppData.ts` hoac `useDomains.ts` neu task khong lien quan truc tiep den data flow.
 
 ## Refactor Rules
@@ -150,7 +150,7 @@ Neu task lon, phai lap plan ngan truoc khi code.
 
 ### Date Handling
 
-Du lieu ngay co the den tu Google Sheets / GAS o nhieu dang:
+Du lieu ngay trong Firestore hoac snapshot Sheets import co the o nhieu dang:
 
 - `DD/MM/YYYY`
 - `YYYY-MM-DD`
@@ -217,7 +217,7 @@ Khong refactor vung nay neu task khong lien quan truc tiep den data flow.
 ## Lop Toan NK UI Rules
 
 - UI task phai giu nguyen data, filter, action, modal behavior va row/card click behavior neu user khong yeu cau doi.
-- Khong doi GAS/API fields, Google Sheets headers, schema hoac business logic trong task chi lien quan UI.
+- Khong doi Firebase/API fields, Firestore schema, import contract hoac business logic trong task chi lien quan UI.
 - Uu tien dung lai `uiSystem.tsx`, `dsComponents.tsx`, `AppComponents.tsx` va pattern hien co.
 - Desktop cua man data-heavy phai lay DataTable lam trong tam. KPI/card chi la thong tin phu, compact.
 - Mobile dung card sach, de doc, giu du action va click behavior tuong ung voi row desktop.
@@ -243,18 +243,19 @@ Sau khi on dinh, co the tach dan theo module nho.
 
 1. Read `AGENTS.md`.
 2. Read `docs/project/AI_HANDOFF_CURRENT.md`.
-3. Read `PROJECT_CONTEXT.md` and the domain spec relevant to the task.
-4. Understand the specific task.
-5. Create a short plan before coding.
-6. Modify only the required files.
-7. Run:
+3. Read `docs/project/FIREBASE_STANDALONE_PLAN.md`.
+4. Read `PROJECT_CONTEXT.md` and the domain spec relevant to the task.
+5. Understand the specific task.
+6. Create a short plan before coding.
+7. Modify only the required files.
+8. Run:
 
 ```bash
 npm.cmd run lint
 npm.cmd run build
 ```
 
-8. Report:
+9. Report:
    - files changed
    - reason for each change
    - test/build result

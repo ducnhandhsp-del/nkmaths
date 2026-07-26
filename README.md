@@ -4,18 +4,20 @@ Internal operations app for Lop Toan NK: students, classes, teachers, lessons, a
 
 ## Current Status
 
-- Worktree nay la ban migration Firebase tach khoi app Vercel/GAS production.
+- Worktree nay la app **Firebase Standalone**, doc lap voi Vercel/GAS.
 - Gate AG da dat readiness ky thuat tren Firebase dev/staging.
-- Staging parity `12/12`, nhung ghi dang khoa va chua cutover production.
-- Khong deploy Vercel hoac mo production Firebase neu chua co lenh owner.
+- Firestore la source of truth cua app Firebase khi bat dau van hanh.
+- Google Sheets chi duoc doc/import khi owner ra lenh; khong dong bo nen va khong ghi nguoc.
+- Khong deploy hoac thay doi Vercel tu worktree nay.
 
 AI/cuoc tro chuyen moi doc theo thu tu:
 
 1. `AGENTS.md`
 2. `docs/project/AI_HANDOFF_CURRENT.md`
-3. `PROJECT_CONTEXT.md`
-4. `docs/project/DOCUMENTATION_INDEX.md`
-5. Spec domain lien quan
+3. `docs/project/FIREBASE_STANDALONE_PLAN.md`
+4. `PROJECT_CONTEXT.md`
+5. `docs/project/DOCUMENTATION_INDEX.md`
+6. Spec domain lien quan
 
 ## Run Locally
 
@@ -41,5 +43,6 @@ npm.cmd run build
 - `docs/specs/` - focused UI/data specs and implementation notes.
 - `docs/archive/` - old prototypes and temporary notes kept for reference.
 - `AGENTS.md` and `PROJECT_CONTEXT.md` - current working instructions and product context.
-- `docs/project/AI_HANDOFF_CURRENT.md` - canonical runtime/migration status.
+- `docs/project/AI_HANDOFF_CURRENT.md` - canonical runtime/standalone status.
+- `docs/project/FIREBASE_STANDALONE_PLAN.md` - architecture, import policy, gates and completion criteria.
 - `docs/project/DOCUMENTATION_INDEX.md` - current, domain and historical documentation map.

@@ -8,10 +8,11 @@ Cap nhat: 26/07/2026
 | --- | --- |
 | `AGENTS.md` | Quy tac bat buoc khi sua code/tai lieu |
 | `docs/project/AI_HANDOFF_CURRENT.md` | Trang thai hien tai cho AI/cuoc tro chuyen moi |
+| `docs/project/FIREBASE_STANDALONE_PLAN.md` | Kien truc Standalone, import policy va gates S1-S7 |
 | `PROJECT_CONTEXT.md` | San pham, kien truc va business rules |
 | `docs/project/PROJECT_STATUS.md` | Tom tat tien do hien tai |
 | `docs/project/TASKS.md` | Backlog va thu tu cong viec hien tai |
-| `docs/project/FIREBASE_READY_FOR_CUTOVER.md` | Dieu kien readiness/cutover |
+| `docs/project/QA_RELEASE_CHECKLIST.md` | Checklist Standalone release/pilot |
 | `docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md` | Bang chung Gate AG moi nhat |
 
 Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/Git/runtime.
@@ -65,19 +66,20 @@ Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/
 - `docs/specs/PARENT_PORTAL_FIREBASE_SPEC.md`
 - `docs/specs/PARENT_PORTAL_MVP_V1_1_SPEC.md`
 
-Parent Portal hien de sau Admin app; tai lieu tren la spec, khong co nghia da cutover.
+Parent Portal hien de sau Admin app; tai lieu tren la spec, khong co nghia da san sang su dung.
 
-## GAS/Sheets baseline
+## Sheets import baseline
 
 - `docs/gas/APPS_SCRIPT_CONTRACT_2026_2027.md`
 - `docs/gas/SHEET_SPEC_2026_2027.md`
 - `docs/gas/GAS_IMPLEMENTATION_NOTES.md`
 
-Day la baseline production doi soat, khong phai ly do de deploy GAS trong worktree Firebase.
+Day la tai lieu nguon de doc snapshot cu va doi soat importer. GAS/Sheets khong phai runtime data source cua Firebase Standalone va khong phai ly do de deploy GAS trong worktree nay.
 
 ## Lich su va tham khao
 
 - Bao cao Gate A-L ghi bang chung tai thoi diem tung gate.
+- `docs/project/FIREBASE_READY_FOR_CUTOVER.md` la ho so readiness lich su truoc quyet dinh Standalone; khong con la ke hoach hien tai.
 - `docs/project/BUSINESS_STATUS.md` va `docs/project/MANAGEMENT_REVIEW.md` la danh gia nghiep vu lich su tu thang 6.
 - Cac spec UI cu van co gia tri cho quyet dinh chi tiet, nhung phai doi chieu UI/code hien tai.
 - `docs/archive/` khong duoc dung lam source of truth.

@@ -1,6 +1,6 @@
 # BUSINESS_STATUS.md
 
-> Tai lieu danh gia nghiep vu lich su (28/06/2026). Khong dung cac ty le/uu tien trong file nay lam trang thai migration hien tai. Doc `docs/project/AI_HANDOFF_CURRENT.md`, `PROJECT_STATUS.md` va `TASKS.md` truoc.
+> Tai lieu danh gia nghiep vu lich su (28/06/2026). Khong dung cac ty le/uu tien trong file nay lam trang thai Firebase Standalone hien tai. Doc `docs/project/AI_HANDOFF_CURRENT.md`, `docs/project/FIREBASE_STANDALONE_PLAN.md`, `docs/project/PROJECT_STATUS.md` va `docs/project/TASKS.md` truoc.
 
 ## Mục đích
 

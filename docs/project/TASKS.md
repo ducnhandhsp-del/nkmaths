@@ -5,62 +5,80 @@ Nguon trang thai: `docs/project/AI_HANDOFF_CURRENT.md`
 
 ## Current milestone
 
-Muc tieu hien tai khong phai build them domain lon. Muc tieu la dua Firebase Admin tu readiness ky thuat sang pilot van hanh an toan, trong khi Vercel/GAS van la production.
+Muc tieu hien tai la hoan thien **Firebase Standalone** thanh app tu chu, co cong cu Sheets Import on Demand an toan va du dieu kien dung thuong xuyen. Vercel/GAS khong nam trong ke hoach hay dieu kien hoan thanh.
 
 ## Done
 
 - [x] Firebase dev/staging tach rieng.
 - [x] Auth Google owner/admin.
 - [x] App Check, Security Rules, Functions va Hosting staging.
-- [x] Migration va parity Admin domains.
+- [x] Initial snapshot va parity Admin domains.
 - [x] Firebase write Functions cho cac domain chinh.
 - [x] Admin UI doc Firebase.
 - [x] Tai cau truc Diem so AC-AF.
 - [x] Emulator E2E va idempotent replay.
-- [x] Snapshot delta 26/07 migrate dev/staging.
+- [x] Snapshot 26/07 nap dev/staging.
 - [x] Dev/staging parity `12/12`.
 - [x] Managed backup va artifact rollback.
-- [x] Cutover rehearsal khong production mutation.
+- [x] Safety rehearsal khong mutation he thong ngoai pham vi.
 - [x] Gate AG readiness ky thuat.
 
-## P0 - Truoc pilot ghi
+## Gate S1 - Standalone boundary
 
+- [ ] Xac nhan runtime Admin khong goi GAS.
+- [ ] Xac nhan khong con yeu cau admin token cua GAS.
+- [ ] Xac nhan UI khong hien nhan migration/cutover/Vercel.
+- [ ] Ghi lai environment/routing status Firebase dev/staging.
+
+## Gate S2 - Standalone data authority
+
+- [ ] Xac nhan tat ca domain read chinh dung Firebase repositories.
+- [ ] Xac nhan tat ca domain write chinh dung Cloud Functions/Firestore.
+- [ ] Xac nhan cache chi la lop hien thi, khong ghi de du lieu moi.
+- [ ] Chay contract, Rules va Emulator E2E.
 - [ ] Lay mau va kiem tra 148 `ATTENDANCE_ENROLLMENT_UNRESOLVED`.
-- [ ] Chon cac giao dich pilot de nhan dien/xoa-huy duoc.
-- [ ] Xac nhan khong nhap cung giao dich tren Vercel va Firebase.
-- [ ] Tao backup moi neu snapshot da thay doi.
-- [ ] Ghi lai routing status truoc pilot.
 
-## P0 - Pilot ngan
+## Gate S3 - Sheets import preview
 
-- [ ] Mo ghi Firebase staging trong cua so 15-30 phut.
-- [ ] Thu mot giao dich cho tung domain duoc phep.
-- [ ] Kiem tra response, UI cache, reload va report summary.
-- [ ] Replay cung request de xac minh idempotency.
-- [ ] Doi soat Firestore voi giao dich pilot.
-- [ ] Khoa ghi lai neu ket thuc dot thu.
-- [ ] Huy/void/cleanup du lieu test theo runbook.
+- [ ] Tao import manifest gom checksum, extract time, domain va row counts.
+- [ ] Validate schema va stable IDs.
+- [ ] Dev dry-run khong mutation.
+- [ ] Bao cao `create/update/unchanged/conflict/rejected`.
+- [ ] Luu artifact va checksum de staging dung dung input da duyet.
 
-## P0 - Quan sat
+## Gate S4 - Conflict safety
 
-- [ ] Theo doi toi thieu 7 ngay khong co loi nghiem trong.
-- [ ] Ghi nhan Auth/App Check/session/cache/network.
-- [ ] Kiem tra Functions 4xx/5xx va audit logs.
-- [ ] Kiem tra dashboard/bao cao sau du lieu moi.
-- [ ] Doi soat delta GAS/Sheets dinh ky.
+- [ ] Giu Firebase neu chi co tren Firebase hoac Firebase moi hon.
+- [ ] Khong xoa Firebase khi row vang tren Sheets.
+- [ ] Hai ben cung thay doi phai conflict, khong tu merge.
+- [ ] Co threshold dung job khi mutation/conflict vuot nguong.
+- [ ] Apply can lenh/phe duyet rieng cua owner.
 
-## P0 - Dieu kien ngay cutover
+## Gate S5 - Controlled apply
 
-- [ ] Co lenh cutover ro rang cua owner.
-- [ ] Chon cua so it su dung.
-- [ ] Khoa giao dich dang do.
-- [ ] Extract snapshot GAS/Sheets moi.
-- [ ] Migrate dev va parity `12/12`.
-- [ ] Migrate staging va parity `12/12`.
-- [ ] Managed backup `SUCCESSFUL`.
-- [ ] Smoke desktop/mobile/Auth/doc/ghi/report/idempotency.
-- [ ] Mo write Firebase theo routing duoc duyet.
-- [ ] Co nguoi quan sat va rollback command san sang.
+- [ ] Managed backup `SUCCESSFUL` truoc apply.
+- [ ] Apply staging bang idempotency key.
+- [ ] Audit actor/requestId/before/after/result.
+- [ ] Post-import parity theo domain.
+- [ ] Replay cung artifact khong tao trung.
+- [ ] Recovery rehearsal khoi phuc dung checkpoint.
+
+## Gate S6 - Standalone usage pilot
+
+- [ ] Chon giao dich pilot co the void/cleanup.
+- [ ] Mo ghi Firebase staging trong cua so ngan.
+- [ ] Thu read/write tung domain chinh tren desktop/mobile.
+- [ ] Kiem tra cache, reload, report va idempotency.
+- [ ] Theo doi Auth/App Check/session/network/Functions/audit.
+- [ ] Ghi nhan va sua cac bug Firebase thuc te.
+
+## Gate S7 - Ready for regular use
+
+- [ ] Khong co loi nghiem trong trong cua so quan sat da duyet.
+- [ ] Smoke Auth/doc/ghi/report/idempotency desktop/mobile dat.
+- [ ] Backup/recovery va Sheets Import on Demand runbook dat.
+- [ ] Dashboard/bao cao phan anh dung du lieu Firestore.
+- [ ] Owner xac nhan Firebase san sang su dung nhu app rieng.
 
 ## Deferred
 
@@ -72,14 +90,15 @@ Muc tieu hien tai khong phai build them domain lon. Muc tieu la dua Firebase Adm
   - cham diem tu dong;
   - ghi ket qua vao domain hoc tap va chuyen diem tong hop khi duoc duyet.
 - [ ] Lazy loading/code splitting cho bundle lon.
-- [ ] Refactor file lon theo task rieng, khong tron voi pilot/cutover.
+- [ ] Refactor file lon theo task rieng, khong tron voi Standalone gates.
 
 ## Khong duoc tu dong lam
 
 - [ ] Khong deploy Vercel.
-- [ ] Khong sua production GAS/Sheets contract.
-- [ ] Khong mo production Firebase write.
-- [ ] Khong cutover.
+- [ ] Khong sua GAS/Sheets.
+- [ ] Khong import Sheets neu chua co lenh owner va preview.
+- [ ] Khong mo Firebase write ngoai cua so duoc duyet.
+- [ ] Khong ghi nguoc Firebase ve Sheets.
 - [ ] Khong xoa artifact/worktree tam.
 
 Tat ca cac hanh dong tren chi duoc lam khi owner ra lenh ro rang.

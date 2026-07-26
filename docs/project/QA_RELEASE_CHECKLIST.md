@@ -1,15 +1,16 @@
 # QA Release Checklist - LOP TOAN NK
 
 Cap nhat: 26/07/2026
-Muc tieu: xac nhan Firebase Admin staging an toan de pilot/cutover, khong lam hong Vercel/GAS/Sheets production.
+Muc tieu: xac nhan Firebase Admin la app Standalone tu chu, an toan de pilot va su dung thuong xuyen.
 
 ## 1. Guard va environment
 
 - [ ] Dung worktree `QUAN_LY_TOAN_NK_FIREBASE`.
 - [ ] Dev/staging project ID khop `.firebaserc`.
 - [ ] Region `asia-southeast1`.
-- [ ] `productionCutover=false`.
-- [ ] Vercel khong bi deploy/thay doi.
+- [ ] Runtime app khong goi Vercel/GAS/Sheets.
+- [ ] Khong con admin token GAS trong login/write flow.
+- [ ] Vercel khong bi deploy/thay doi tu worktree nay.
 - [ ] Routing status duoc luu truoc va sau dot test.
 
 ## 2. Build va contract
@@ -85,30 +86,37 @@ Muc tieu: xac nhan Firebase Admin staging an toan de pilot/cutover, khong lam ho
 - [ ] Rental create slot -> rebuild -> collect -> replay -> reconcile dat.
 - [ ] Rental rollback/recovery drill dat.
 
-## 10. Parity, backup va rollback
+## 10. Sheets Import on Demand, backup va rollback
 
-- [ ] Snapshot GAS/Sheets moi duoc extract.
-- [ ] Dev parity `12/12`.
-- [ ] Staging dung cung checksum va parity `12/12`.
+- [ ] Chi extract snapshot Sheets khi owner ra lenh.
+- [ ] Manifest co checksum, thoi gian, domain va row counts.
+- [ ] Dev dry-run khong mutation.
+- [ ] Preview co `create/update/unchanged/conflict/rejected`.
+- [ ] Firebase-moi-hon va Firebase-only duoc giu.
+- [ ] Row vang tren Sheets khong xoa Firebase.
+- [ ] Conflict khong tu merge.
+- [ ] Staging dung dung checksum artifact da duyet.
 - [ ] Managed backup operation `SUCCESSFUL`.
+- [ ] Apply dung idempotency key va co audit log.
+- [ ] Post-import parity theo domain dat.
 - [ ] Artifact rollback hash restored khop legacy hash.
-- [ ] Cutover rehearsal xac nhan `productionMutation=false`.
 - [ ] Final readiness verifier dat.
 
 ## 11. Pilot ghi
 
 - [ ] Giao dich pilot co danh dau/nhan dien ro.
-- [ ] Khong nhap cung giao dich tren Vercel va Firebase.
 - [ ] Moi domain duoc thu mot luong ghi co the void/cleanup.
 - [ ] Audit log co actor/action/requestId/result.
-- [ ] Ket thuc pilot thi khoa ghi lai neu chua cutover.
+- [ ] UI va bao cao doc lai dung du lieu Firestore sau ghi.
+- [ ] Ket thuc cua so pilot thi khoa ghi lai neu chua duyet tiep.
 
-## 12. Dieu kien Go production
+## 12. Dieu kien Ready for regular use
 
-- [ ] Owner ra lenh cutover ro rang.
-- [ ] Da quan sat toi thieu 7 ngay khong co loi nghiem trong.
-- [ ] Delta/parity/backup/smoke duoc lam moi ngay cutover.
+- [ ] Gates S1-S7 dat.
+- [ ] Da quan sat theo cua so duoc duyet va khong co loi nghiem trong.
+- [ ] Backup, import-on-demand runbook va smoke con hieu luc.
 - [ ] Khong co giao dich dang do.
-- [ ] Rollback command va nguoi quan sat san sang.
+- [ ] Recovery command va nguoi quan sat san sang.
+- [ ] Owner xac nhan Firebase duoc dung nhu app doc lap.
 
-Neu mot check bat buoc sai: **No-Go**, khoa ghi va dieu tra; khong co gang cutover.
+Neu mot check bat buoc sai: **No-Go**, khoa ghi va dieu tra; Vercel khong tham gia vao quyet dinh nay.
