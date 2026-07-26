@@ -64,12 +64,14 @@ Bao cao: `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md`.
 
 ## Gate S5 - Controlled apply
 
-- [ ] Managed backup `SUCCESSFUL` truoc apply.
-- [ ] Apply staging bang idempotency key.
-- [ ] Audit actor/requestId/before/after/result.
-- [ ] Post-import parity theo domain.
-- [ ] Replay cung artifact khong tao trung.
-- [ ] Recovery rehearsal khoi phuc dung checkpoint.
+- [x] Managed backup `SUCCESSFUL` truoc apply.
+- [x] Apply staging bang idempotency key.
+- [x] Audit actor/requestId/before/after/result.
+- [x] Post-import parity theo domain.
+- [x] Replay cung artifact khong tao trung.
+- [x] Recovery rehearsal khoi phuc dung checkpoint.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md`.
 
 ## Gate S6 - Standalone usage pilot
 

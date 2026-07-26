@@ -60,6 +60,8 @@
     "firebase:standalone:s2:verify": "node scripts/firebase-standalone/verify-s2-authority.mjs",
     "firebase:standalone:manifest": "node scripts/firebase-standalone/create-import-manifest.mjs",
     "firebase:standalone:preview": "npm.cmd run functions:build && node scripts/firebase-standalone/import-preview.mjs",
+    "firebase:standalone:apply": "npm.cmd run functions:build && node scripts/firebase-standalone/controlled-import-apply.mjs",
+    "firebase:standalone:apply:verify": "node scripts/firebase-standalone/verify-controlled-apply.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"

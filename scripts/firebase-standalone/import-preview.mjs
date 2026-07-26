@@ -24,6 +24,16 @@ const projectId = { dev: 'ltnk-dev-20260715', staging: 'ltnk-staging-20260715' }
 if (!projectId) throw new Error('Import preview chi ho tro dev/staging.');
 const manifestPath = resolve(arg('--manifest') || '.missing');
 const manifest = validateImportManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
+const devEvidence = arg('--dev-evidence')
+  ? JSON.parse(readFileSync(resolve(arg('--dev-evidence')), 'utf8'))
+  : null;
+if (environment === 'staging' && (
+  devEvidence?.environment !== 'dev'
+  || devEvidence?.verified !== true
+  || devEvidence?.manifestChecksum !== manifest.manifestChecksum
+)) {
+  throw new Error('Staging preview can dev evidence dat va cung manifest checksum.');
+}
 const builders = {
   students: buildStudentMigrationPlan,
   training: buildRosterMigrationPlan,
@@ -104,7 +114,7 @@ try {
   };
   const approvalHash = sha256(canonicalJson(approvalCore));
   const checks = {
-    environmentIsDev: environment === 'dev',
+    environmentAllowed: environment === 'dev' || Boolean(devEvidence),
     routingWasLocked: routingBefore.data()?.globalWriteLocked === true,
     routingUnchanged: routingBefore.updateTime?.toMillis() === routingAfter.updateTime?.toMillis(),
     allPlansValid: Object.values(domains).every(domain => domain.canApply),

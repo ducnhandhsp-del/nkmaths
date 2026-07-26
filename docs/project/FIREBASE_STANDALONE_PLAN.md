@@ -101,12 +101,14 @@ Bang chung: `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md`.
 
 Bang chung: `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md`.
 
-### Gate S5 - Controlled apply
+### Gate S5 - Controlled apply - DAT 26/07/2026
 
 - Backup truoc import.
 - Apply idempotent.
 - Audit log day du.
 - Post-import parity va recovery rehearsal.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md`.
 
 ### Gate S6 - Standalone usage pilot
 
