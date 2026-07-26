@@ -11,9 +11,10 @@ import {
   type GasTrainingRosterSnapshot,
   type RosterPlannedDocument,
 } from './rosterMigration';
+import { assertSafeMigrationTargets } from '../shared/migrationSupersede';
 
 type TargetEnvironment = 'dev' | 'staging';
-type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string };
+type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string; allowVerifiedSupersede: boolean };
 
 function argsOf(argv: string[]): Args {
   const read = (name: string): string => {
@@ -29,6 +30,7 @@ function argsOf(argv: string[]): Args {
     project: read('--project'),
     approve: read('--approve-plan'),
     devVerification: read('--dev-verification') ? resolve(read('--dev-verification')) : '',
+    allowVerifiedSupersede: argv.includes('--allow-verified-supersede'),
   };
 }
 
@@ -53,15 +55,6 @@ function canonicalJson(value: unknown): string {
     return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
-}
-
-async function assertSafeTargets(db: Firestore, documents: RosterPlannedDocument[], snapshotId: string): Promise<void> {
-  for (let offset = 0; offset < documents.length; offset += 100) {
-    const snapshots = await db.getAll(...documents.slice(offset, offset + 100).map(item => db.doc(item.path)));
-    for (const snapshot of snapshots) {
-      if (snapshot.exists && snapshot.get('migrationBatchId') !== snapshotId) throw new Error(`Target đã có dữ liệu ngoài batch hiện tại: ${snapshot.ref.path}.`);
-    }
-  }
 }
 
 async function assertStudentDependencies(db: Firestore, documents: RosterPlannedDocument[]): Promise<void> {
@@ -164,7 +157,12 @@ async function main(): Promise<void> {
   try {
     await assertStudentDependencies(db, plan.documents);
     if (args.mode === 'apply') {
-      await assertSafeTargets(db, plan.documents, plan.snapshotId);
+      await assertSafeMigrationTargets(db, plan.documents, plan.snapshotId, {
+        allowVerifiedSupersede: args.allowVerifiedSupersede,
+        expectedDomain: 'training-roster',
+        environment,
+        projectId: args.project,
+      });
       await db.doc(`migrationBatches/${plan.snapshotId}`).set({
         schemaVersion: 1, environment, projectId: args.project, mode: 'apply', status: 'applying', domain: 'training-roster',
         snapshotId: plan.snapshotId, sourceChecksum: plan.sourceChecksum, planHash: plan.planHash, transformerVersion: plan.transformerVersion,

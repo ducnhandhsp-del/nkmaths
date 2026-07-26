@@ -1,13 +1,13 @@
 # Firebase Ready for Cutover
 
-Trang thai: **READY FOR CUTOVER COMMAND**, chua cutover production.
+Trang thai cap nhat 26/07/2026: **READY FOR CUTOVER COMMAND ve ky thuat**, chua cutover production va chua ket thuc pilot quan sat.
 
 ## Pham vi da san sang
 
 - Firebase dev/staging tach biet, Firestore tai `asia-southeast1`.
 - Auth, App Check, Security Rules, Cloud Functions va Hosting staging.
 - Du lieu Admin: hoc sinh, lop/giao vien, van hanh, diem so, hoc phi/thu chi, bao cao va thue phong.
-- Parity staging 12/12 tren snapshot da migrate.
+- Parity dev/staging 12/12 tren snapshot GAS/Sheets ngay 26/07/2026.
 - Backup Firestore managed export, lifecycle 30 ngay va recovery drill.
 - Monitoring, dashboard, canh bao 5xx va ngan sach tong 200.000 VND/thang.
 - Pilot/lock routing, idempotency, conflict guard va rollback artifact.
@@ -35,6 +35,7 @@ npm.cmd run build
 
 1. Tao backup moi khi staging dang khoa ghi.
 2. Extract delta moi nhat tu GAS/Sheets; migrate delta vao dev, parity 100%, sau do staging parity 100%.
+   Khi target da thuoc batch cu, chi dung `--allow-verified-supersede`; migrator se chan neu batch cu chua verified, sai domain/project hoac ghi chua khoa.
 3. Xac nhan khong co giao dich dang do va chon thoi diem it su dung.
 4. Chi mo Firebase write khi owner ra lenh cutover ro rang.
 5. Smoke test Auth, doc, ghi, replay idempotent, bao cao va mobile.
@@ -47,3 +48,5 @@ npm.cmd run build
 - Dung managed backup khi can khoi phuc Firestore; muc tieu RTO toi da 120 phut.
 
 Ho so nay xac nhan ha tang **san sang cho mot lenh chuyen trong tuong lai**, khong tu dong cho phep production va khong thay the buoc delta/parity moi ngay cutover.
+
+Bao cao Gate AG: `docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md`.

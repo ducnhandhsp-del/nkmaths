@@ -5,15 +5,16 @@ import { applicationDefault, deleteApp, getApps, initializeApp } from 'firebase-
 import { Timestamp, getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 
 import { buildScoresDeploymentApprovalHash, buildScoresMigrationPlan, sanitizedScoresReport, type GasScoresSnapshot, type ScoresPlannedDocument } from './migration';
+import { assertSafeMigrationTargets } from '../shared/migrationSupersede';
 
 type TargetEnvironment = 'dev' | 'staging';
-type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string };
+type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string; allowVerifiedSupersede: boolean };
 
 function argsOf(argv: string[]): Args {
   const read = (name: string): string => { const index = argv.indexOf(name); return index >= 0 ? String(argv[index + 1] || '') : ''; };
   const snapshot = read('--snapshot');
   if (!snapshot) throw new Error('Cần --snapshot <path>.');
-  return { mode: argv.includes('--apply') ? 'apply' : argv.includes('--verify') ? 'verify' : 'dry-run', snapshot: resolve(snapshot), report: resolve(read('--report') || `${snapshot}.report.json`), project: read('--project'), approve: read('--approve-plan'), devVerification: read('--dev-verification') ? resolve(read('--dev-verification')) : '' };
+  return { mode: argv.includes('--apply') ? 'apply' : argv.includes('--verify') ? 'verify' : 'dry-run', snapshot: resolve(snapshot), report: resolve(read('--report') || `${snapshot}.report.json`), project: read('--project'), approve: read('--approve-plan'), devVerification: read('--dev-verification') ? resolve(read('--dev-verification')) : '', allowVerifiedSupersede: argv.includes('--allow-verified-supersede') };
 }
 
 function timestampDocument(data: Record<string, unknown>): Record<string, unknown> {
@@ -52,13 +53,6 @@ async function assertDependencies(db: Firestore, documents: ScoresPlannedDocumen
     ['students', [...new Set(scores.map(item => String(item.data.studentId || '')).filter(Boolean))]],
   ];
   for (const [collectionName, ids] of dependencies) { const existing = await getExisting(db, collectionName, ids); if (existing.size !== ids.length) throw new Error(`Dependency ${collectionName} thiếu ${ids.length - existing.size}/${ids.length} document.`); }
-}
-
-async function assertSafeTargets(db: Firestore, documents: ScoresPlannedDocument[], snapshotId: string): Promise<void> {
-  for (let offset = 0; offset < documents.length; offset += 100) {
-    const snapshots = await db.getAll(...documents.slice(offset, offset + 100).map(item => db.doc(item.path)));
-    for (const snapshot of snapshots) if (snapshot.exists && snapshot.get('migrationBatchId') !== snapshotId) throw new Error(`Target đã có dữ liệu ngoài batch hiện tại: ${snapshot.ref.path}.`);
-  }
 }
 
 async function writePlan(db: Firestore, documents: ScoresPlannedDocument[], snapshotId: string): Promise<void> {
@@ -108,7 +102,7 @@ async function main(): Promise<void> {
   const app = getApps()[0] || initializeApp({ credential: applicationDefault(), projectId: args.project }); const db = getFirestore(app);
   try {
     await assertDependencies(db, plan.documents);
-    if (args.mode === 'apply') { await assertSafeTargets(db, plan.documents, plan.snapshotId); await db.doc(`migrationBatches/${plan.snapshotId}`).set({ schemaVersion: 1, environment, projectId: args.project, mode: 'apply', status: 'applying', domain: 'scores', snapshotId: plan.snapshotId, sourceChecksum: plan.sourceChecksum, planHash: plan.planHash, transformerVersion: plan.transformerVersion, startedAt: Timestamp.now(), counts: plan.reconciliation }); await writePlan(db, plan.documents, plan.snapshotId); }
+    if (args.mode === 'apply') { await assertSafeMigrationTargets(db, plan.documents, plan.snapshotId, { allowVerifiedSupersede: args.allowVerifiedSupersede, expectedDomain: 'scores', environment, projectId: args.project }); await db.doc(`migrationBatches/${plan.snapshotId}`).set({ schemaVersion: 1, environment, projectId: args.project, mode: 'apply', status: 'applying', domain: 'scores', snapshotId: plan.snapshotId, sourceChecksum: plan.sourceChecksum, planHash: plan.planHash, transformerVersion: plan.transformerVersion, startedAt: Timestamp.now(), counts: plan.reconciliation }); await writePlan(db, plan.documents, plan.snapshotId); }
     const verification = await verifyPlan(db, plan.documents); const documentsVerified = verification.checked === verification.matched && verification.mismatches.length === 0;
     if (args.mode === 'apply') await db.doc(`migrationBatches/${plan.snapshotId}`).set({ status: documentsVerified ? 'verified' : 'failed', verification, completedAt: Timestamp.now() }, { merge: true });
     const controlVerification = await verifyControls(db, plan.snapshotId, environment, args.project, plan.planHash); const verified = documentsVerified && controlVerification.verified;

@@ -11,9 +11,10 @@ import {
   type GasOperationsSnapshot,
   type OperationsPlannedDocument,
 } from './migration';
+import { assertSafeMigrationTargets } from '../shared/migrationSupersede';
 
 type TargetEnvironment = 'dev' | 'staging';
-type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string };
+type Args = { mode: 'dry-run' | 'apply' | 'verify'; snapshot: string; report: string; project: string; approve: string; devVerification: string; allowVerifiedSupersede: boolean };
 
 function argsOf(argv: string[]): Args {
   const read = (name: string): string => {
@@ -27,6 +28,7 @@ function argsOf(argv: string[]): Args {
     snapshot: resolve(snapshot), report: resolve(read('--report') || `${snapshot}.report.json`),
     project: read('--project'), approve: read('--approve-plan'),
     devVerification: read('--dev-verification') ? resolve(read('--dev-verification')) : '',
+    allowVerifiedSupersede: argv.includes('--allow-verified-supersede'),
   };
 }
 
@@ -76,15 +78,6 @@ async function assertDependencies(db: Firestore, documents: OperationsPlannedDoc
   for (const [collectionName, ids] of dependencies) {
     const existing = await getExisting(db, collectionName, ids);
     if (existing.size !== ids.length) throw new Error(`Dependency ${collectionName} thiếu ${ids.length - existing.size}/${ids.length} document.`);
-  }
-}
-
-async function assertSafeTargets(db: Firestore, documents: OperationsPlannedDocument[], snapshotId: string): Promise<void> {
-  for (let offset = 0; offset < documents.length; offset += 100) {
-    const snapshots = await db.getAll(...documents.slice(offset, offset + 100).map(item => db.doc(item.path)));
-    for (const snapshot of snapshots) {
-      if (snapshot.exists && snapshot.get('migrationBatchId') !== snapshotId) throw new Error(`Target đã có dữ liệu ngoài batch hiện tại: ${snapshot.ref.path}.`);
-    }
   }
 }
 
@@ -176,7 +169,12 @@ async function main(): Promise<void> {
   try {
     await assertDependencies(db, plan.documents);
     if (args.mode === 'apply') {
-      await assertSafeTargets(db, plan.documents, plan.snapshotId);
+      await assertSafeMigrationTargets(db, plan.documents, plan.snapshotId, {
+        allowVerifiedSupersede: args.allowVerifiedSupersede,
+        expectedDomain: 'operations',
+        environment,
+        projectId: args.project,
+      });
       await db.doc(`migrationBatches/${plan.snapshotId}`).set({
         schemaVersion: 1, environment, projectId: args.project, mode: 'apply', status: 'applying', domain: 'operations',
         snapshotId: plan.snapshotId, sourceChecksum: plan.sourceChecksum, planHash: plan.planHash, transformerVersion: plan.transformerVersion,

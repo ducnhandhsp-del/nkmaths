@@ -11,6 +11,7 @@ import {
   type GasStudentSnapshot,
   type StudentPlannedDocument,
 } from './studentMigration';
+import { assertSafeMigrationTargets } from '../shared/migrationSupersede';
 
 type TargetEnvironment = 'dev' | 'staging';
 type Args = {
@@ -20,6 +21,7 @@ type Args = {
   project: string;
   approve: string;
   devVerification: string;
+  allowVerifiedSupersede: boolean;
 };
 
 function argsOf(argv: string[]): Args {
@@ -37,6 +39,7 @@ function argsOf(argv: string[]): Args {
     project: read('--project'),
     approve: read('--approve-plan'),
     devVerification: read('--dev-verification') ? resolve(read('--dev-verification')) : '',
+    allowVerifiedSupersede: argv.includes('--allow-verified-supersede'),
   };
 }
 
@@ -63,17 +66,6 @@ function canonicalJson(value: unknown): string {
     return `{${Object.keys(record).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
-}
-
-async function assertSafeTargets(db: Firestore, documents: StudentPlannedDocument[], snapshotId: string): Promise<void> {
-  for (let offset = 0; offset < documents.length; offset += 100) {
-    const snapshots = await db.getAll(...documents.slice(offset, offset + 100).map(item => db.doc(item.path)));
-    for (const snapshot of snapshots) {
-      if (snapshot.exists && snapshot.get('migrationBatchId') !== snapshotId) {
-        throw new Error(`Target đã có dữ liệu ngoài batch hiện tại: ${snapshot.ref.path}.`);
-      }
-    }
-  }
 }
 
 async function writePlan(db: Firestore, documents: StudentPlannedDocument[], snapshotId: string): Promise<void> {
@@ -184,7 +176,12 @@ async function main(): Promise<void> {
   const db = getFirestore(app);
   try {
     if (args.mode === 'apply') {
-      await assertSafeTargets(db, plan.documents, plan.snapshotId);
+      await assertSafeMigrationTargets(db, plan.documents, plan.snapshotId, {
+        allowVerifiedSupersede: args.allowVerifiedSupersede,
+        expectedDomain: 'students',
+        environment,
+        projectId: args.project,
+      });
       await db.doc(`migrationBatches/${plan.snapshotId}`).set({
         schemaVersion: 1,
         environment,
