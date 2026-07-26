@@ -49,6 +49,7 @@ interface Props {
   curYr: number;
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   baseTuition: number;
+  monthlySummaries?: Array<Record<string, any>>;
 }
 
 interface MonthlyRevenue {
@@ -107,6 +108,7 @@ export default function ReportsTab({
   curYr,
   isPaid,
   baseTuition,
+  monthlySummaries = [],
 }: Props) {
   const [filterMo, setFilterMo] = useState(curMo);
   const [filterYr, setFilterYr] = useState(curYr);
@@ -150,6 +152,18 @@ export default function ReportsTab({
 
   const isCurrentPeriod = filterMo === curMo && filterYr === curYr;
   const activeStudents = useMemo(() => students.filter(isStudentActive), [students]);
+  const firestoreSummary = useMemo(() => {
+    const monthKey = `${filterYr}-${String(filterMo).padStart(2, '0')}`;
+    const byDomain = new Map<string, Record<string, any>>();
+    monthlySummaries
+      .filter(row => String(row.monthKey || '') === monthKey)
+      .forEach(row => byDomain.set(String(row.domain || ''), row));
+    const metrics = (domain: string) => {
+      const row = byDomain.get(domain);
+      return row ? (row.metrics && typeof row.metrics === 'object' ? row.metrics : row) : null;
+    };
+    return { monthKey, metrics };
+  }, [filterMo, filterYr, monthlySummaries]);
 
   const paymentsWithPeriod = useMemo(() => payments.filter(payment => Number(payment.amount) > 0).map(payment => ({
     payment,
@@ -206,6 +220,26 @@ export default function ReportsTab({
       rate: total > 0 ? Math.round((present / total) * 100) : null,
     };
   }, [monthTlogs]);
+
+  const firestoreSummaryStatus = useMemo(() => {
+    const finance = firestoreSummary.metrics('finance');
+    const operations = firestoreSummary.metrics('operations');
+    const training = firestoreSummary.metrics('training');
+    if (!finance || !operations || !training) return { matched: false, label: 'Thiếu snapshot Firestore' };
+    const expenseTotal = expenses.filter(expense => {
+      const period = parsePeriod(expense.date || '');
+      return Number(expense.amount) > 0 && period?.m === filterMo && period?.y === filterYr;
+    }).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+    const expectedActive = students.filter(student => isStudentActiveInMonth(student, { m: filterMo, y: filterYr })).length;
+    const matched = [
+      Number(finance.revenue ?? finance.paymentTotal ?? 0) === monthRevenue,
+      Number(finance.expense ?? finance.expenseTotal ?? 0) === expenseTotal,
+      Number(operations.lessonCount ?? 0) === monthTlogs.length,
+      Number(operations.attendanceTotal ?? 0) === attendanceTotals.total,
+      Number(training.activeStudentCount ?? 0) === expectedActive,
+    ].every(Boolean);
+    return { matched, label: matched ? 'Firestore đã đối soát' : 'Snapshot Firestore cần dựng lại' };
+  }, [attendanceTotals.total, expenses, filterMo, filterYr, firestoreSummary, monthRevenue, monthTlogs.length, students]);
 
   const avgStudentsPerMonth = useMemo(() => {
     const total = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -415,7 +449,9 @@ export default function ReportsTab({
       <section className="report-section" ref={summarySectionRef}>
         <div className="report-section-head">
           <h3 className="report-section-title">Tóm tắt kỳ T{filterMo}/{filterYr}</h3>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>{monthPayments.length} phiếu thu · {monthTlogs.length} buổi học</span>
+          <span style={{ fontSize: 12, fontWeight: 800, color: firestoreSummaryStatus.matched ? '#047857' : '#b45309' }}>
+            {firestoreSummaryStatus.label} · {monthPayments.length} phiếu thu · {monthTlogs.length} buổi học
+          </span>
         </div>
         <div className="report-summary-grid">
           {[

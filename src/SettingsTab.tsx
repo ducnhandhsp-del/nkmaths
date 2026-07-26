@@ -43,6 +43,9 @@ interface Props {
   schoolYear: string;    setSchoolYear: (v: string) => void;
   tuitionDueDay: number; setTuitionDueDay: (v: number) => void;
   setZaloTpl: (v: string) => void;
+  firebaseSettingsVersion?: number;
+  firebaseSettingsWritable?: boolean;
+  onSaveFirebaseSettings?: (payload: Record<string, unknown>, expectedVersion: number) => Promise<void>;
 }
 
 interface ZaloTemplate { id: string; name: string; content: string; }
@@ -248,6 +251,7 @@ export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
+  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings,
 }: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [showQR,   setShowQR]   = useState(false);
@@ -316,14 +320,34 @@ export default function SettingsTab({
   };
   // FIX: xoá silentLoadData — dead code (useCallback bao bọc loadData nhưng không dùng ở đâu)
 
-  const handleSaveAll = () => {
+  const handleSaveAll = async () => {
     if (baseTuition <= 0)  { toast.error('Học phí phải lớn hơn 0'); return; }
     if (tuitionDueDay < 1 || tuitionDueDay > 31) { toast.error('Hạn đóng phải từ ngày 1 đến 31'); return; }
     if (!isValidSchoolYear) {
       toast.error('Niên khóa cần gồm hai năm liền kề, ví dụ 2026-2027'); return;
     }
+    if (isFirebase && (!firebaseSettingsWritable || !onSaveFirebaseSettings)) {
+      toast.error('Chỉ owner được lưu cài đặt sau khi dữ liệu live và capabilities đã sẵn sàng.');
+      return;
+    }
     const previousSettings = loadSettings() || {};
     const { adminToken: _legacyToken, scriptUrl: _legacyScriptUrl, ...safeSettings } = previousSettings as any;
+    if (isFirebase && onSaveFirebaseSettings) {
+      try {
+        await onSaveFirebaseSettings({
+          defaultTuition: baseTuition,
+          schoolYear,
+          tuitionDueDay,
+          bankId,
+          bankAccount: accountNo,
+          bankAccountName: accountName,
+          zaloTemplate: tplContent,
+        }, firebaseSettingsVersion);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Không lưu được settings/app.');
+        return;
+      }
+    }
     setZaloTpl(tplContent);
     saveSettings({
       ...safeSettings,
@@ -392,7 +416,7 @@ export default function SettingsTab({
             <InfoPill tone={gsOk === true ? 'green' : gsOk === false ? 'amber' : 'slate'}>{connText}</InfoPill>
             <InfoPill tone={syncState === 'cache' ? 'amber' : syncState === 'error' ? 'amber' : syncState === 'fresh' ? 'green' : 'blue'}>{syncText}</InfoPill>
             <Button intent="neutral" variant="outline" size="sm" icon={<RefreshCw size={13} />} loading={saving} onClick={handleLoadData}>Tải lại dữ liệu</Button>
-            <Button intent={hasUnsavedChanges ? 'primary' : 'success'} size="sm" icon={<Save size={13} />} loading={saving} onClick={handleSaveAll}>
+            <Button intent={hasUnsavedChanges ? 'primary' : 'success'} size="sm" icon={<Save size={13} />} loading={saving} disabled={isFirebase && !firebaseSettingsWritable} onClick={() => { void handleSaveAll(); }}>
               {saving ? 'Đang lưu...' : hasUnsavedChanges ? 'Lưu thay đổi' : 'Đã lưu'}
             </Button>
           </div>

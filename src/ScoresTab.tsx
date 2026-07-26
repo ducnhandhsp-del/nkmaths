@@ -40,7 +40,6 @@ type Props = {
   uClasses: any[];
   loading: boolean;
   syncing: boolean;
-  syncedAt: string;
   saving: boolean;
   onSaveAssessment: (input: AssessmentInput) => Promise<Assessment>;
   onSaveScores: (
@@ -55,6 +54,7 @@ type Props = {
   onVoid: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<void>;
   initialClassId?: string;
   initialStudentId?: string;
+  onInitialTargetConsumed?: () => void;
 };
 
 type ScoreFormRow = {
@@ -507,7 +507,6 @@ export default function ScoresTab({
   uClasses,
   loading,
   syncing,
-  syncedAt,
   saving,
   onSaveAssessment,
   onSaveScores,
@@ -515,6 +514,7 @@ export default function ScoresTab({
   onVoid,
   initialClassId = '',
   initialStudentId = '',
+  onInitialTargetConsumed,
 }: Props) {
   const [sub, setSub] = useState<ScoresSub>('assessments');
   const [classFilter, setClassFilter] = useState('');
@@ -548,7 +548,8 @@ export default function ScoresTab({
     if (initialClassId) setClassFilter(initialClassId);
     setFocusedStudentId(initialStudentId);
     setSub('gradebook');
-  }, [initialClassId, initialStudentId]);
+    if (!initialStudentId) onInitialTargetConsumed?.();
+  }, [initialClassId, initialStudentId, onInitialTargetConsumed]);
 
   const filteredAssessments = useMemo(() => assessments
     .filter(item => !classFilter || item.classId === classFilter)
@@ -602,8 +603,12 @@ export default function ScoresTab({
   useEffect(() => {
     if (!initialStudentId || !finalizedForGradebook.length) return;
     const student = studentById.get(initialStudentId);
-    if (student) { setHistoryStudent(student); setHistoryAssessments(finalizedForGradebook); }
-  }, [finalizedForGradebook, initialStudentId, studentById]);
+    if (student) {
+      setHistoryStudent(student);
+      setHistoryAssessments(finalizedForGradebook);
+      onInitialTargetConsumed?.();
+    }
+  }, [finalizedForGradebook, initialStudentId, onInitialTargetConsumed, studentById]);
 
   const openScores = (assessment: Assessment) => {
     if (!contractReady) return toast.error('Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Hãy tải lại dữ liệu.');
@@ -648,7 +653,7 @@ export default function ScoresTab({
     { key: 'scale', label: 'Thang / HS', align: 'center', width: 90, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
     { key: 'progress', label: 'Tiến độ', align: 'center', width: 85, render: (_: unknown, row: Assessment) => { const progress = progressOf(row); return <strong style={{ color: progress.total && progress.entered === progress.total ? '#047857' : '#334155' }}>{progress.entered}/{progress.total}</strong>; } },
     { key: 'status', label: 'Trạng thái', align: 'center', width: 105, render: (_: unknown, row: Assessment) => <StatusBadge status={row.status} label={statusMeta(row.status).label} tone={statusMeta(row.status).tone} /> },
-    { key: 'actions', label: 'Thao tác', align: 'right', width: 220, render: (_: unknown, row: Assessment) => <TableActions compact actions={[
+    { key: 'actions', label: 'Thao tác', align: 'right', width: 170, render: (_: unknown, row: Assessment) => <TableActions compact actions={[
       { label: row.status === 'finalized' ? 'Xem điểm' : progressOf(row).entered ? 'Tiếp tục ghi' : 'Ghi điểm', icon: <BookOpenCheck size={13} />, intent: 'primary', onClick: () => openScores(row) },
       { label: 'Sửa', icon: <Edit3 size={13} />, disabled: !contractReady || row.status === 'finalized', onClick: () => { setContinueToScores(false); setEditingAssessment(row); setShowAssessment(true); } },
       { label: 'Hủy khảo sát', icon: <Trash2 size={13} />, intent: 'danger', disabled: !contractReady || row.status === 'finalized' || row.status === 'voided', onClick: () => void remove(row) },
@@ -695,15 +700,13 @@ export default function ScoresTab({
       @media(max-width:767px){
         .score-modal-subtitle{display:grid;gap:2px}
         .scores-desktop{display:none!important}.scores-mobile{display:grid!important}.score-form-grid{grid-template-columns:1fr!important}.score-form-grid>*{grid-column:auto!important}.score-entry-desktop{display:none!important}.score-entry-mobile{display:grid!important;gap:7px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-title{padding-right:156px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-actions{display:flex!important;position:absolute;top:8px;right:10px;margin:0!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-controls{overflow:visible;display:grid!important;grid-template-columns:1fr;gap:8px}.scores-top-filters{margin-left:0;display:grid;grid-template-columns:1fr 1fr;width:100%;gap:7px}.scores-filter-search{width:auto;grid-column:1/-1}.scores-filter-control,.scores-filter-period{width:auto;min-width:0}
-        .score-entry-toolbar{display:grid!important;grid-template-columns:1fr}.score-entry-search>div{width:100%!important}.score-entry-filter-tabs{overflow-x:auto;padding-bottom:2px}.score-entry-filter-tabs>*{min-width:max-content}.score-entry-card{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#fff}.score-entry-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.score-entry-card-head strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.score-entry-card-head span{display:block;margin-top:1px;font-size:9px;color:#94a3b8}.score-comment-toggle{width:30px;height:30px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#64748b;display:grid;place-items:center}.score-comment-toggle.active{background:#eef2ff;color:#4f46e5;border-color:#c7d2fe}.score-entry-card-controls{display:grid;grid-template-columns:minmax(82px,1fr) 64px 58px;gap:6px;margin-top:7px}.score-entry-card-controls input,.score-entry-card-controls button,.score-entry-card-comment{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 8px;font-weight:800;min-width:0}.score-entry-card-controls button{font-size:11px;color:#475569}.score-entry-card-controls button.active.absent{background:#fff1f2;border-color:#fda4af;color:#be123c}.score-entry-card-controls button.active.exempt{background:#f1f5f9;border-color:#cbd5e1;color:#334155}.score-entry-card-comment{width:100%;margin-top:7px;font-weight:500}.score-editor-summary{white-space:nowrap;overflow-x:auto;flex-wrap:nowrap!important}.score-history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.score-history-summary>div{padding:8px}.score-history-summary strong{font-size:15px}.score-history-cards{gap:7px;margin-top:10px}.score-history-cards article{border:1px solid #e2e8f0;border-radius:11px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.score-history-cards strong,.score-history-cards span{display:block}.score-history-cards strong{font-size:12px}.score-history-cards span{margin-top:2px;font-size:10px;color:#64748b}.score-history-cards b{font-size:12px;color:#0f172a}.score-history-cards p{grid-column:1/-1;margin:0;font-size:11px;color:#475569}
+        .score-entry-toolbar{display:grid!important;grid-template-columns:1fr}.score-entry-search>div{width:100%!important}.score-entry-filter-tabs{overflow:visible;padding-bottom:0}.score-entry-filter-tabs>div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;overflow:visible!important}.score-entry-filter-tabs button{width:100%;min-width:0;padding-left:7px!important;padding-right:7px!important}.score-entry-card{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#fff}.score-entry-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.score-entry-card-head strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.score-entry-card-head span{display:block;margin-top:1px;font-size:9px;color:#94a3b8}.score-comment-toggle{width:30px;height:30px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#64748b;display:grid;place-items:center}.score-comment-toggle.active{background:#eef2ff;color:#4f46e5;border-color:#c7d2fe}.score-entry-card-controls{display:grid;grid-template-columns:minmax(82px,1fr) 64px 58px;gap:6px;margin-top:7px}.score-entry-card-controls input,.score-entry-card-controls button,.score-entry-card-comment{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 8px;font-weight:800;min-width:0}.score-entry-card-controls button{font-size:11px;color:#475569}.score-entry-card-controls button.active.absent{background:#fff1f2;border-color:#fda4af;color:#be123c}.score-entry-card-controls button.active.exempt{background:#f1f5f9;border-color:#cbd5e1;color:#334155}.score-entry-card-comment{width:100%;margin-top:7px;font-weight:500}.score-editor-summary{white-space:normal;overflow:visible;flex-wrap:wrap!important}.score-history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.score-history-summary>div{padding:8px}.score-history-summary strong{font-size:15px}.score-history-cards{gap:7px;margin-top:10px}.score-history-cards article{border:1px solid #e2e8f0;border-radius:11px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.score-history-cards strong,.score-history-cards span{display:block}.score-history-cards strong{font-size:12px}.score-history-cards span{margin-top:2px;font-size:10px;color:#64748b}.score-history-cards b{font-size:12px;color:#0f172a}.score-history-cards p{grid-column:1/-1;margin:0;font-size:11px;color:#475569}
       }
     `}</style>
     <PageToolbar title="Điểm số" controlsStyle={{ flex: '1 1 auto', flexWrap: 'nowrap' }} actions={<div className="scores-main-actions" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'nowrap' }}><Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={!contractReady} onClick={() => createAssessment(false)}>Tạo khảo sát</Button><Button size="sm" icon={<BookOpenCheck size={14} />} disabled={!contractReady} onClick={openRecordFlow}>Ghi điểm</Button></div>}>
       <ToolbarTabs tabs={[{ id: 'assessments', label: 'Khảo sát' }, { id: 'gradebook', label: 'Sổ điểm' }]} active={sub === 'insights' ? 'gradebook' : sub} onChange={id => setSub(id as ScoresSub)} />
       <div className="scores-top-filters">{toolbarFilters}</div>
     </PageToolbar>
-
-    <div className="scores-sync-status" style={{ color: '#64748b', fontSize: 11, textAlign: 'right' }}>{syncing ? 'Đang đồng bộ dữ liệu…' : syncedAt ? `Đồng bộ lúc ${new Date(syncedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${new Date(syncedAt).toLocaleDateString('vi-VN')}` : 'Đang hiển thị dữ liệu bộ nhớ đệm'}</div>
 
     {!contractReady && !loading && !syncing && <section style={{ border: '1px solid #fecaca', borderRadius: 12, background: '#fff1f2', padding: '10px 12px', color: '#be123c', fontSize: 12, fontWeight: 800 }}>Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Có thể xem dữ liệu nhưng thao tác ghi/chốt đang bị khóa.</section>}
 
@@ -725,6 +728,9 @@ export default function ScoresTab({
 
     {sub === 'gradebook' && <>
       {classFilter && finalizedForGradebook.length ? <>
+        <div style={{ color: '#64748b', fontSize: 11, fontWeight: 700 }}>
+          Tổng hợp từ {finalizedForGradebook.length} khảo sát đã chốt trong phạm vi đang chọn.
+        </div>
         <section aria-label="Phân bố điểm" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 7 }}>
           {[['Dưới 5', distribution.below5, '#be123c'], ['5–<6,5', distribution.from5To65, '#b45309'], ['6,5–<8', distribution.from65To8, '#0369a1'], ['Từ 8', distribution.from8, '#047857']].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 10px', background: '#fff' }}><strong style={{ display: 'block', color: String(color), fontSize: 17 }}>{value}</strong><span style={{ color: '#64748b', fontSize: 10 }}>{label}</span></div>)}
         </section>

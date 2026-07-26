@@ -20,6 +20,7 @@ import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, norm
 import { buildChartData } from './measures';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
+import { getFirebaseCachePolicy } from './firebase/persistence';
 import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
 import { compareAdminSnapshots } from './data/shadow/adminShadow';
 
@@ -53,6 +54,7 @@ function txStudents(raw: any[], tl: string[]): Student[] {
     facebookUrl:   String(s.facebookUrl || ''),
     createdAt:     String(s.createdAt   || s.CreatedAt || ''),
     updatedAt:     String(s.updatedAt   || s.UpdatedAt || ''),
+    version:       Number(s.version || 0),
   }));
 }
 
@@ -80,6 +82,7 @@ function txPayments(raw: any[], hs: Student[]): Payment[] {
       maLop:       String(p.MaLop || p.maLop || p.classId || p['Mã Lớp'] || p['Mã lớp'] || p['Ma Lop'] || ''),
       createdAt:   String(p.createdAt || p.CreatedAt || ''),
       updatedAt:   String(p.updatedAt || p.UpdatedAt || ''),
+      version:     Number(p.version || 0),
     };
   });
 }
@@ -101,6 +104,7 @@ function txExpenses(raw: any[]): any[] {
       spender:     String(e.NguoiChi || e['Người chi']    || e.spender || ''),
       createdAt:   String(e.createdAt || e.CreatedAt || ''),
       updatedAt:   String(e.updatedAt || e.UpdatedAt || ''),
+      version:     Number(e.version || 0),
     };
   });
 }
@@ -171,6 +175,7 @@ function txLogs(raw: any[], tl: string[]): any[] {
       attendanceList: atts,
       createdAt: String(l.createdAt || l.CreatedAt || ''),
       updatedAt: String(l.updatedAt || l.UpdatedAt || ''),
+      version: Number(l.version || 0),
     };
   }).sort((a: any, b: any) => parseDMY(b.date) - parseDMY(a.date));
 }
@@ -181,6 +186,11 @@ function txClasses(raw: any[], tl: string[]): any[] {
     const maLop = fixVietnameseText(c.MaLop || c['Ma Lop'] || c['Mã Lớp'] || c['MÃ£ Lá»›p'] || c['MÃƒÂ£ LÃ¡Â»â€ºp'] || '');
     if (!maLop || map.has(maLop)) return;
     map.set(maLop, {
+      status: c.status || 'active',
+      defaultTuition: Number(c.HocPhiMacDinh || c.defaultTuition || 0),
+      version: Number(c.version || 0),
+      createdAt: String(c.createdAt || c.CreatedAt || ''),
+      updatedAt: String(c.updatedAt || c.UpdatedAt || ''),
       'Mã Lớp':    maLop,
       MaGV:        c.MaGV    || c.maGV       || c.teacherId || '',
       teacherId:    c.teacherId || c.MaGV || c.maGV || '',
@@ -217,6 +227,8 @@ function txTeachers(raw: any[]): Teacher[] {
     status:         String(t.TrangThai      || t.status         || 'active'),
     notes:          String(t.GhiChu         || t.notes          || ''),
     createdAt:      String(t.CreatedAt      || t.createdAt      || ''),
+    updatedAt:      String(t.UpdatedAt      || t.updatedAt      || ''),
+    version:        Number(t.version || 0),
     classes: Array.isArray(t.classes)
       ? t.classes
       : (t.classes ? String(t.classes).split(',').map((c: string) => c.trim()).filter(Boolean) : []),
@@ -239,7 +251,7 @@ function txMaterials(raw: any[]): Material[] {
    HOOK
 ═══════════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 type CachePayload = {
   hs: Student[];
@@ -250,6 +262,8 @@ type CachePayload = {
   teachers?: Teacher[];
   materials?: Material[];
   leaveRequests?: LeaveRequest[];
+  monthlySummaries?: any[];
+  appSettings?: Record<string, any> | null;
   integrity?: CoreIntegritySummary;
   meta?: CacheMeta;
 };
@@ -266,12 +280,21 @@ const hasCacheData = (cache: CachePayload | null): cache is CachePayload =>
   !!cache && [cache.hs, cache.py, cache.ex, cache.uCls, cache.logs, cache.teachers, cache.materials, cache.leaveRequests]
     .some(v => Array.isArray(v) && v.length > 0);
 
-const readCacheSnapshot = (cacheKey = 'ltn-cache'): CachePayload | null => {
+const readCacheSnapshot = (
+  cacheKey = 'ltn-cache',
+  expectedVersion?: number,
+  maxAgeMs = Number.POSITIVE_INFINITY,
+): CachePayload | null => {
   try {
     const raw = localStorage.getItem(cacheKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const metaRaw = parsed.meta || {};
+    const cacheVersion = Number(metaRaw.version || parsed.version || 1);
+    const cachedAt = String(metaRaw.cachedAt || parsed.cachedAt || '');
+    const cachedAtMs = Date.parse(cachedAt);
+    if (expectedVersion !== undefined && cacheVersion !== expectedVersion) return null;
+    if (!Number.isFinite(cachedAtMs) || Date.now() - cachedAtMs > maxAgeMs) return null;
     return {
       ...emptyCachePayload(),
       ...parsed,
@@ -283,10 +306,12 @@ const readCacheSnapshot = (cacheKey = 'ltn-cache'): CachePayload | null => {
       teachers: Array.isArray(parsed.teachers) ? parsed.teachers : undefined,
       materials: Array.isArray(parsed.materials) ? parsed.materials : undefined,
       leaveRequests: Array.isArray(parsed.leaveRequests) ? parsed.leaveRequests : undefined,
+      monthlySummaries: Array.isArray(parsed.monthlySummaries) ? parsed.monthlySummaries : undefined,
+      appSettings: parsed.appSettings && typeof parsed.appSettings === 'object' ? parsed.appSettings : null,
       meta: {
-        cachedAt: String(metaRaw.cachedAt || parsed.cachedAt || ''),
+        cachedAt,
         source: 'cache',
-        version: Number(metaRaw.version || parsed.version || 1),
+        version: cacheVersion,
       },
     };
   } catch {
@@ -303,6 +328,8 @@ const buildCachePayload = ({
   teachers,
   materials,
   leaveRequests,
+  monthlySummaries,
+  appSettings,
   integrity,
   meta,
 }: {
@@ -314,6 +341,8 @@ const buildCachePayload = ({
   teachers: Teacher[];
   materials: Material[];
   leaveRequests: LeaveRequest[];
+  monthlySummaries: any[];
+  appSettings: Record<string, any> | null;
   integrity?: CoreIntegritySummary;
   meta: CacheMeta;
 }): CachePayload => ({
@@ -325,6 +354,8 @@ const buildCachePayload = ({
   teachers,
   materials,
   leaveRequests,
+  monthlySummaries,
+  appSettings,
   integrity,
   meta,
 });
@@ -345,7 +376,12 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   const cacheKey = backendConfig.profile === 'firebase'
     ? `ltn-cache-firebase-${backendConfig.projectId}`
     : 'ltn-cache';
-  const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot(cacheKey));
+  const firebaseCachePolicy = useMemo(() => getFirebaseCachePolicy('admin'), []);
+  const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot(
+    cacheKey,
+    backendConfig.profile === 'firebase' ? CACHE_VERSION : undefined,
+    backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
+  ));
   const initialCache = initialCacheRef.current;
   const hasInitialData = hasCacheData(initialCache);
 
@@ -358,6 +394,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>(() => initialCache?.leaveRequests || loadLocal<LeaveRequest[]>('ltn-leaves', []));
   const [materials,     setMaterials]     = useState<Material[]>(() => initialCache?.materials || loadLocal<Material[]>('ltn-materials', []));
   const [integrity,     setIntegrity]     = useState<CoreIntegritySummary | undefined>(() => initialCache?.integrity);
+  const [monthlySummaries, setMonthlySummaries] = useState<any[]>(() => initialCache?.monthlySummaries || []);
+  const [appSettings, setAppSettings] = useState<Record<string, any> | null>(() => initialCache?.appSettings || null);
   const [loading,       setLoading]       = useState(!hasInitialData);
   const [gsOk,          setGsOk]          = useState<boolean | null>(null);
   const [cacheMeta,     setCacheMeta]     = useState<CacheMeta | null>(() => initialCache?.meta || null);
@@ -397,6 +435,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     if (cache.teachers) setTeachers(cache.teachers);
     if (cache.materials) setMaterials(cache.materials);
     if (cache.leaveRequests) setLeaveRequests(cache.leaveRequests);
+    if (cache.monthlySummaries) setMonthlySummaries(cache.monthlySummaries);
+    if ('appSettings' in cache) setAppSettings(cache.appSettings || null);
     setCacheMeta(cache.meta ? { ...cache.meta, source } : null);
     dataReadyRef.current = hasCacheData(cache);
   }, []);
@@ -466,6 +506,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const newMaterials = txMaterials(rawMaterials);
       const newLeaves    = (raw.leaveRequests || []).map((r: any) => ({ ...r }));
       const newIntegrity = raw.integrity as CoreIntegritySummary | undefined;
+      const newMonthlySummaries = Array.isArray(raw.monthlySummaries) ? raw.monthlySummaries : [];
+      const newAppSettings = raw.appSettings && typeof raw.appSettings === 'object' ? raw.appSettings : null;
 
       setStudents(hs);
       setPayments(py);
@@ -473,6 +515,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       setUClasses(cls);
       setTlogs(logs);
       setIntegrity(newIntegrity);
+      setMonthlySummaries(newMonthlySummaries);
+      setAppSettings(newAppSettings);
 
       /* FIX L2: field-existence check → đồng bộ được xóa sạch khi GAS trả mảng rỗng thực sự */
       if ('tv' in raw || 'teachers' in raw) {
@@ -503,6 +547,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
           teachers: newTeachers,
           materials: newMaterials,
           leaveRequests: newLeaves,
+          monthlySummaries: newMonthlySummaries,
+          appSettings: newAppSettings,
           integrity: newIntegrity,
           meta,
         })));
@@ -514,7 +560,11 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
     } catch (err: any) {
       setGsOk(false);
-      const fallbackCache = readCacheSnapshot(cacheKey);
+      const fallbackCache = readCacheSnapshot(
+        cacheKey,
+        backendConfig.profile === 'firebase' ? CACHE_VERSION : undefined,
+        backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
+      );
       const canUseFallback = mode === 'background' || dataReadyRef.current;
       const hasFallback = canUseFallback && (hasCacheData(fallbackCache) || dataReadyRef.current);
       if (hasFallback) {
@@ -546,7 +596,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
         }, 0);
       }
     }
-  }, [adminToken, applyCache, backendConfig, scriptUrl]);
+  }, [adminToken, applyCache, backendConfig, firebaseCachePolicy.maxAgeMs, scriptUrl]);
   loadDataRef.current = loadData;
 
   /* ── Initial load ── */
@@ -616,8 +666,9 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
   return {
     students, uClasses, payments, expenses, tlogs,
-    teachers, leaveRequests, materials, summary, integrity,
+    teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
+    liveReady: backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase'),
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
     /* FIX S1+S3+D4: refs return trực tiếp */

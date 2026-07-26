@@ -219,7 +219,7 @@ export function DetailModal({
     }}>
       <div
         ref={panelRef}
-        className="ltn-detail-modal-panel"
+        className={`ltn-detail-modal-panel${summary ? ' ltn-detail-modal-panel--with-summary' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

@@ -198,6 +198,7 @@ export interface Student {
   status:        string;
   createdAt?:     string;
   updatedAt?:     string;
+  version?:       number;
 }
 
 export interface Payment {
@@ -216,6 +217,7 @@ export interface Payment {
   maLop?:      string;
   createdAt?:   string;
   updatedAt?:   string;
+  version?:     number;
 }
 
 export interface Expense {
@@ -228,10 +230,12 @@ export interface Expense {
   spender:     string;
   createdAt?:   string;
   updatedAt?:   string;
+  version?:     number;
 }
 
 export interface TeachingLog {
   id?:             string;
+  version?:        number;
   maBuoi?:        string;
   rawDate:         string;
   date:            string;
@@ -324,6 +328,8 @@ export interface Teacher {
   schedule?:      any;
   notes?:         string;
   createdAt:      string;
+  updatedAt?:     string;
+  version?:       number;
 }
 
 export interface LeaveRequest {
@@ -337,6 +343,7 @@ export interface LeaveRequest {
   approvedBy?: string;
   approvedAt?: string;
   createdAt:   string;
+  version?:    number;
 }
 
 export interface Material {

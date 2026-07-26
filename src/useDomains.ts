@@ -223,6 +223,7 @@ export function useDomains(cfg: DomainConfig) {
         endDate: form.endDate ? formatDate(form.endDate) : '',
         status: form.status || 'active',
         notes: form.notes || '', facebookUrl: form.facebookUrl || '',
+        version: editStudent?.version || 0,
       };
       if (editStudent) {
         setStudents(prev => prev.map(s => s.id === normalizedId ? { ...s, ...optimistic } : s));
@@ -233,6 +234,7 @@ export function useDomains(cfg: DomainConfig) {
 
       await api({
         action: editStudent ? 'updateHS' : 'saveHS',
+        expectedVersion: editStudent?.version,
         ...sanitizeObject({ ...form, startDate: form.startDate ? formatDate(form.startDate) : '' }),
       });
       requestReloadAfterSave();
@@ -271,6 +273,7 @@ export function useDomains(cfg: DomainConfig) {
         endDate: isInactive ? '' : endDateStr,
         status:  isInactive ? 'active' : 'inactive',
         statusChangeDate,
+        expectedVersion: s.version,
       });
       requestReloadAfterSave();
     }, isInactive ? '✅ Đã kích hoạt lại!' : '✅ Đã đánh dấu nghỉ học!');
@@ -286,6 +289,7 @@ export function useDomains(cfg: DomainConfig) {
         academicLevel: s.academicLevel, goal: s.goal, supportNeeded: s.supportNeeded,
         notes: s.notes || '', facebookUrl,
         classId: s.classId, startDate: s.startDate, endDate: s.endDate || '', status: s.status,
+        expectedVersion: s.version,
       });
       requestReloadAfterSave();
     }, '✅ Đã lưu Facebook URL!', true)
@@ -300,6 +304,7 @@ export function useDomains(cfg: DomainConfig) {
         parentPhone: s.parentPhone, studentPhone: s.studentPhone, address: s.address,
         academicLevel: s.academicLevel, goal: s.goal, supportNeeded: s.supportNeeded,
         notes, classId: s.classId, startDate: s.startDate, endDate: s.endDate || '', status: s.status,
+        expectedVersion: s.version,
       });
       requestReloadAfterSave();
     }, '✅ Đã lưu nhận xét!', true)
@@ -363,6 +368,8 @@ export function useDomains(cfg: DomainConfig) {
         Buoi1:    normalizedForm.Buoi1,
         Buoi2:    normalizedForm.Buoi2,
         Buoi3:    normalizedForm.Buoi3,
+        HocPhiMacDinh: form.HocPhiMacDinh || form.defaultTuition || editClass?.defaultTuition || 0,
+        expectedVersion: editClass?.version,
       });
       requestReloadAfterSave();
     }, editClass ? '✅ Đã cập nhật lớp!' : '✅ Đã thêm lớp mới!')
@@ -436,7 +443,7 @@ export function useDomains(cfg: DomainConfig) {
         setPayments(prev => prev.map(p => p.id === editPayment.id ? previewPayment : p));
       }
 
-      await api({ action: editPayment ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean });
+      await api({ action: editPayment ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
       setEditPayment(null);
       setVInvoice(previewPayment);
       requestReloadAfterSave();
@@ -476,6 +483,7 @@ export function useDomains(cfg: DomainConfig) {
         action: editExpense ? 'updateExpense' : 'saveExpense',
         timeStamp: t, soCT,
         ...sanitizeObject({ ...form, amount: Number(form.amount), date: dateFormatted }),
+        expectedVersion: editExpense?.version,
       });
       setEditExpense(null);
       requestReloadAfterSave();
@@ -548,6 +556,7 @@ export function useDomains(cfg: DomainConfig) {
         homework:       form.homework || '---',
         teacherNote:    form.teacherNote || '',
         lessonType:      form.lessonType || 'regular',
+        expectedVersion: editDiary?.version,
         ...(isEdit && {
           originalId,
           originalDate:     form.originalDate,
@@ -557,7 +566,7 @@ export function useDomains(cfg: DomainConfig) {
       });
       requestReloadAfterSave();
     }, isEdit ? '✅ Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? '✅ Đã lưu nghỉ buổi!' : '✅ Đã ghi buổi dạy!');
-  }, [withSave, api, setTlogs, setSilent, loadData, teachers]);
+  }, [withSave, api, setTlogs, setSilent, loadData, teachers, editDiary]);
 
   /* ════════════════════════════════════════════
      DELETE (chung)
@@ -665,6 +674,7 @@ export function useDomains(cfg: DomainConfig) {
       classes:   form.classes  || [],
       status:    form.status   || 'active',
       createdAt: targetTeacher?.createdAt || form.createdAt || new Date().toISOString(),
+      version: targetTeacher?.version || 0,
     };
     await withSave('teacher', async () => {
       if (isEdit) {
@@ -686,6 +696,7 @@ export function useDomains(cfg: DomainConfig) {
         LuongCoBan: payload.baseSalary || 0,
         PhuCap:     payload.allowance || 0,
         GhiChu:     payload.notes || '',
+        expectedVersion: targetTeacher?.version,
         subject:    payload.specialization || '',
         degree:     payload.qualification  || '',
         salary:     payload.baseSalary     || 0,

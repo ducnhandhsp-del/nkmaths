@@ -4,6 +4,7 @@ import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
+import { getFirebaseCachePolicy } from './firebase/persistence';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 
@@ -44,6 +45,10 @@ function readScoreCache(cacheKey: string): ScoreCachePayload | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.assessments) || !Array.isArray(parsed.scores) || !Array.isArray(parsed.enrollments)) return null;
+    const cachedAt = String(parsed.cachedAt || '');
+    const cachedAtMs = Date.parse(cachedAt);
+    if (String(parsed.contractVersion || '') !== SCORE_CONTRACT) return null;
+    if (!Number.isFinite(cachedAtMs) || Date.now() - cachedAtMs > getFirebaseCachePolicy('admin').maxAgeMs) return null;
     return {
       assessments: parsed.assessments,
       scores: parsed.scores,
@@ -51,7 +56,7 @@ function readScoreCache(cacheKey: string): ScoreCachePayload | null {
       rosters: parsed.rosters && typeof parsed.rosters === 'object' && !Array.isArray(parsed.rosters) ? parsed.rosters : {},
       versions: parsed.versions && typeof parsed.versions === 'object' && !Array.isArray(parsed.versions) ? parsed.versions : {},
       contractVersion: String(parsed.contractVersion || ''),
-      cachedAt: String(parsed.cachedAt || ''),
+      cachedAt,
     };
   } catch {
     return null;
@@ -131,7 +136,19 @@ function requestId(action: string) {
   return `REQ_${Date.now()}_${action.toUpperCase()}_${random}`;
 }
 
-export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseWrite?: (body: Record<string, unknown>) => Promise<any> }) {
+export function useScores({
+  scriptUrl,
+  adminToken,
+  enabled = true,
+  writesLocked = false,
+  firebaseWrite,
+}: {
+  scriptUrl: string;
+  adminToken: string;
+  enabled?: boolean;
+  writesLocked?: boolean;
+  firebaseWrite?: (body: Record<string, unknown>) => Promise<any>;
+}) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const dataAuthority: DataAuthority = backendConfig.profile === 'legacy' ? 'legacy' : 'firebase';
   const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Scores writes');
@@ -261,12 +278,18 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
   }, [load]);
 
   const requireLiveContract = useCallback(() => {
+    if (writesLocked) {
+      const error = new Error('Ghi điểm đang bị khóa cho đến khi capabilities hợp lệ và dữ liệu Firebase tải trực tiếp thành công.') as ScoreApiError;
+      error.code = 'SCORE_WRITE_LOCKED';
+      toast.error(error.message);
+      throw error;
+    }
     if (liveContractReadyRef.current) return;
     const error = new Error('Đang xác minh roster an toàn. Chưa thể ghi hoặc chốt điểm.') as ScoreApiError;
     error.code = 'SCORE_CONTRACT_REQUIRED';
     toast.error(error.message);
     throw error;
-  }, []);
+  }, [writesLocked]);
 
   const saveAssessment = useCallback(async (input: AssessmentInput) => {
     requireLiveContract();

@@ -124,6 +124,23 @@ docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
 - S7: Functions/Hosting health, regression, Cloud Logging, runbook va final verifier dat.
 - Routing staging hien la `standalone`; `globalWriteLocked=false`, 7/7 domain ghi Firebase.
 
+### Dot dong thieu sot he thong 26/07/2026
+
+- UI Diem so da sua modal/footer, action bubbling, cot thao tac, mobile overflow va deep-link Dao tao -> Diem so.
+- Subtab dung ten `So diem`; noi dung giai thich dong rang chi tong hop cac khao sat da chot.
+- Data bridge co pagination cho collection/subcollection, field mapping day du va cache co TTL/version.
+- App chi cho ghi khi capability hop le va live snapshot da tai; khong ghi khi chi co cache.
+- Cai dat doc/ghi `settings/app`; so tai khoan `1065519252` da duoc ghi co version va audit log.
+- Bao cao doc monthly summaries Firestore va hien tinh trang doi soat.
+- Lint, build, contracts, Rules, adapter integration va Emulator E2E dat.
+- Hosting staging da deploy; pilot ghi tat ca domain dat, replay idempotent dat va cleanup khong con residue.
+- Final verifier: `verified=true`, 2 owner/admin active, 7/7 domain Firebase read/write, 20 monthly summaries.
+- Artifact:
+  - `output/ready/settings-app-staging-apply.json`
+  - `output/standalone/final-write-pilot-staging.json`
+  - `output/ready/candidate-qa-staging-standalone.json`
+  - `output/standalone/s7-readiness-staging.json`
+
 Bao cao:
 
 ```text
@@ -149,7 +166,7 @@ docs/specs/FIREBASE_GATE_S7_REGULAR_USE_READINESS_REPORT_2026_07_26.md
 | Tong chi | 2.663.000 VND | 2.663.000 VND |
 | Bai khao sat | 3 | 3 |
 | Ket qua diem | 14 | 14 |
-| Bao cao thang | 8 | 8 |
+| Bao cao thang | 8 | 20 (cac summary theo domain/thang) |
 
 Source checksum:
 

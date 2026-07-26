@@ -13,6 +13,7 @@ assertStandaloneAdminConfig(config);
 
 function FirebaseAdminGate() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [role, setRole] = useState<'owner' | 'admin' | undefined>();
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -23,6 +24,14 @@ function FirebaseAdminGate() {
         if (!active) return;
         unsubscribe = onAuthStateChanged(auth, next => {
           setUser(next);
+          setRole(undefined);
+          if (next) {
+            void next.getIdTokenResult().then(result => {
+              if (!active) return;
+              const nextRole = String(result.claims.role || '');
+              setRole(nextRole === 'owner' || nextRole === 'admin' ? nextRole : undefined);
+            }).catch(() => { if (active) setRole(undefined); });
+          }
           // Auth paints the cached app first. Network adapters initialize and
           // await App Check before their Firestore requests.
           if (next) void initializeFirebaseAppCheck('admin', config).catch(err => {
@@ -59,7 +68,7 @@ function FirebaseAdminGate() {
     </div>
   );
 
-  return <App firebaseAccount={{ displayName: user.displayName, email: user.email, photoURL: user.photoURL }} onFirebaseSignOut={() => signOutAdmin(config)} />;
+  return <App firebaseAccount={{ uid: user.uid, role, displayName: user.displayName, email: user.email, photoURL: user.photoURL }} onFirebaseSignOut={() => signOutAdmin(config)} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Toaster position="top-center" /><FirebaseAdminGate /></StrictMode>);

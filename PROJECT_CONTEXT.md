@@ -49,6 +49,8 @@ Trang thai Standalone:
 - Gate AG dat readiness ky thuat.
 - Gates S1-S7 da dat: boundary, data authority, import safety, controlled apply, pilot va regular-use readiness.
 - Staging dang o mode `standalone`; 7/7 domain doc/ghi Firebase va co lenh khoa ghi khan cap.
+- Dot dong thieu sot he thong 26/07 da dat: pagination/field mapping/cache guard, Settings/Bao cao Firestore, Diem so desktop/mobile, adapter-Rules integration va pilot ghi co cleanup.
+- `settings/app.bankAccount` da cau hinh la `1065519252`, version 1, co audit log.
 - Admin Firebase co the dung thuong xuyen tai `https://ltnk-staging-20260715.web.app/app`.
 - Vercel/GAS khong nam trong pham vi van hanh hay dieu kien Go/No-Go.
 - Parent Portal de sau khi Admin app Firebase on dinh.
@@ -61,7 +63,7 @@ Snapshot Sheets da doi soat va trang thai Firebase hien tai:
 1.002 attendance canonical
 59 phieu thu = 36.100.000 VND
 3 phieu chi = 2.663.000 VND
-3 bai khao sat; 14 ket qua diem; 8 monthly summaries
+3 bai khao sat; 14 ket qua diem; 20 monthly summaries theo domain/thang
 ```
 
 Trang thai check can xac minh lai sau moi thay doi:
@@ -398,7 +400,7 @@ Khong hien `bank/cash` cho nguoi dung.
 
 ## Next Recommended Work
 
-1. Gate S3-S5: hoan thien Sheets Import on Demand co preview, conflict safety, backup, apply va parity.
-2. Gate S6: mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
-3. Gate S7: quan sat, smoke desktop/mobile va xac nhan san sang su dung thuong xuyen.
+1. Su dung Firebase Admin thuong xuyen va bao loi thuc te neu co.
+2. Khoa ghi theo runbook neu co incident nghiem trong.
+3. Chi import snapshot Sheets moi khi owner ra lenh.
 4. Parent Portal, app hoc tap va bundle splitting de task/giai doan rieng.

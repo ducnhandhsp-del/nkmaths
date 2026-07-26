@@ -45,7 +45,9 @@ import RoomRentalTab  from './RoomRentalTab';
 import ScoresTab      from './ScoresTab';
 import { readFirebaseClientConfig } from './firebase/config';
 import { createRentalStagingBridge } from './firebase/rentalStagingBridge';
-import { createAdminWriteBridge, createScoresWriteBridge } from './data/adapters/firebase/adminWriteBridge';
+import { createAdminWriteBridge, createReportsWriteBridge, createScoresWriteBridge } from './data/adapters/firebase/adminWriteBridge';
+import { createRepositoryContext } from './data/repositories/repositoryFactory';
+import type { SystemCapabilities } from './data/contracts/capabilities';
 
 const ADMIN_SESSION_TOKEN_KEY = 'ltn-admin-token';
 
@@ -69,6 +71,8 @@ function stripLegacyAdminToken(settings: any) {
 }
 
 export type FirebaseAccount = {
+  uid?: string;
+  role?: 'owner' | 'admin';
   displayName?: string | null;
   email?: string | null;
   photoURL?: string | null;
@@ -202,36 +206,66 @@ function AdminGate({ firebaseAccount, onFirebaseSignOut }: { firebaseAccount?: F
 
 function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebaseSignOut }: { adminToken: string; onChangeAdminAccess: () => void; firebaseAccount?: FirebaseAccount; onFirebaseSignOut?: () => void | Promise<void> }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
-  const writesLocked = false;
+  const repositoryContext = useMemo(() => createRepositoryContext(backendConfig), [backendConfig]);
+  const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
+  const [capabilitiesError, setCapabilitiesError] = useState('');
   const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
   const firebaseAdminWrite = useMemo(() => backendConfig.enabled ? createAdminWriteBridge(backendConfig) : undefined, [backendConfig]);
   const firebaseScoresWrite = useMemo(() => backendConfig.enabled ? createScoresWriteBridge(backendConfig) : undefined, [backendConfig]);
+  const firebaseReportsWrite = useMemo(() => backendConfig.enabled ? createReportsWriteBridge(backendConfig) : undefined, [backendConfig]);
+
+  useEffect(() => {
+    if (backendConfig.profile === 'legacy') return;
+    let active = true;
+    setCapabilities(null);
+    setCapabilitiesError('');
+    void repositoryContext.system.getCapabilities()
+      .then(value => { if (active) setCapabilities(value); })
+      .catch(error => {
+        if (!active) return;
+        setCapabilitiesError(error instanceof Error ? error.message : 'Không tải được capabilities Firebase.');
+      });
+    return () => { active = false; };
+  }, [backendConfig.profile, firebaseAccount?.uid, repositoryContext]);
 
   /* ── Routing ── */
   const [screen, setScreen] = useState<Screen>('overview');
-  const goScreen = useCallback((s: Screen) => setScreen(s), []);
-  const [trainingSubtab, setTrainingSubtab] = useState<TrainingSub>('students');
   const [scoreInitialClass, setScoreInitialClass] = useState('');
   const [scoreInitialStudent, setScoreInitialStudent] = useState('');
+  const clearScoreInitialTarget = useCallback(() => {
+    setScoreInitialClass('');
+    setScoreInitialStudent('');
+  }, []);
+  const goScreen = useCallback((s: Screen) => {
+    // A score target opened from a Student/Class modal is a one-time deep link.
+    // Normal sidebar/bottom-nav navigation must not re-apply that stale target.
+    clearScoreInitialTarget();
+    setScreen(s);
+  }, [clearScoreInitialTarget]);
+  const [trainingSubtab, setTrainingSubtab] = useState<TrainingSub>('students');
   const goTraining = useCallback((sub: TrainingSub = 'students') => {
+    clearScoreInitialTarget();
     setTrainingSubtab(sub);
     setScreen('training');
-  }, []);
+  }, [clearScoreInitialTarget]);
   const [operationsSubtab, setOperationsSubtab] = useState<OperationsSub>('schedule');
   const goOperations = useCallback((sub: OperationsSub = 'schedule') => {
+    clearScoreInitialTarget();
     setOperationsSubtab(sub);
     setScreen('operations');
-  }, []);
+  }, [clearScoreInitialTarget]);
   const [financeSubtab, setFinanceSubtab] = useState<FinanceSub>('debt');
   const goFinance = useCallback((sub: FinanceSub = 'debt') => {
+    clearScoreInitialTarget();
     setFinanceSubtab(sub);
     setScreen('finance');
-  }, []);
+  }, [clearScoreInitialTarget]);
   const [reportsSubtab, setReportsSubtab] = useState<ReportsSub>('finance');
   const goReports = useCallback((sub: ReportsSub = 'finance') => {
+    clearScoreInitialTarget();
     setReportsSubtab(sub);
     setScreen('reports');
-  }, []);
+  }, [clearScoreInitialTarget]);
 
   /* ── Settings (localStorage) ── */
   const _saved        = useRef(loadSettings());
@@ -258,12 +292,49 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const appData = useAppData({ scriptUrl, teacherList, adminToken });
   const {
     students, uClasses, payments, expenses, tlogs,
-    teachers, leaveRequests, materials, summary, integrity,
+    teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, liveReady,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
     silentRef, lastLoadTimeRef, isSavingRef,
   } = appData;
+
+  useEffect(() => {
+    if (backendConfig.profile !== 'firebase' || !appSettings) return;
+    if (Number(appSettings.defaultTuition) > 0) setBaseTuition(Number(appSettings.defaultTuition));
+    if (typeof appSettings.schoolYear === 'string' && appSettings.schoolYear) setSchoolYear(appSettings.schoolYear);
+    if (Number(appSettings.tuitionDueDay) >= 1) setTuitionDueDay(Number(appSettings.tuitionDueDay));
+    if (typeof appSettings.bankId === 'string') setBankId(appSettings.bankId);
+    if (typeof appSettings.bankAccount === 'string') setAccountNo(appSettings.bankAccount);
+    if (typeof appSettings.bankAccountName === 'string') setAccountName(appSettings.bankAccountName);
+    if (typeof appSettings.zaloTemplate === 'string') setZaloTpl(appSettings.zaloTemplate);
+  }, [appSettings, backendConfig.profile]);
+
+  const domainWriteReady = useCallback((domain: keyof SystemCapabilities['domains']) => {
+    const item = capabilities?.domains[domain];
+    return Boolean(
+      liveReady
+      && firebaseAccount?.role
+      && capabilities
+      && !capabilities.maintenance.globalWriteLocked
+      && item?.writesEnabled
+      && item.writeSource === 'firebase',
+    );
+  }, [capabilities, firebaseAccount?.role, liveReady]);
+  const writesLocked = backendConfig.profile === 'firebase'
+    ? !(['training', 'enrollment', 'operations', 'finance'] as const).every(domainWriteReady)
+    : false;
+  const scoresWritesLocked = backendConfig.profile === 'firebase' ? !domainWriteReady('scores') : false;
+  const firebaseSettingsWritable = backendConfig.profile === 'firebase'
+    && firebaseAccount?.role === 'owner'
+    && domainWriteReady('reports');
+  const saveFirebaseSettings = useCallback(async (payload: Record<string, unknown>, expectedVersion: number) => {
+    if (!firebaseSettingsWritable || !firebaseReportsWrite) {
+      throw new Error(capabilitiesError || 'Ghi settings/app chưa sẵn sàng.');
+    }
+    await firebaseReportsWrite.saveAppSettings(payload, expectedVersion);
+    await loadData({ mode: 'background', reason: 'mutation' });
+  }, [capabilitiesError, firebaseReportsWrite, firebaseSettingsWritable, loadData]);
 
   /* ── Domain hooks (business logic + CRUD) ── */
   const d = useDomains({
@@ -288,7 +359,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
-  const scoreDomain = useScores({ scriptUrl, adminToken, firebaseWrite: firebaseScoresWrite });
+  const scoreDomain = useScores({ scriptUrl, adminToken, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite });
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);
@@ -588,7 +659,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   uClasses={uClasses}
                   loading={scoreDomain.loading}
                   syncing={scoreDomain.syncing}
-                  syncedAt={scoreDomain.syncedAt}
                   saving={scoreDomain.saving}
                   onSaveAssessment={scoreDomain.saveAssessment}
                   onSaveScores={scoreDomain.saveScoreDraft}
@@ -596,6 +666,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onVoid={scoreDomain.voidAssessment}
                   initialClassId={scoreInitialClass}
                   initialStudentId={scoreInitialStudent}
+                  onInitialTargetConsumed={clearScoreInitialTarget}
                 />
               </ErrorBoundary>
             )}
@@ -688,6 +759,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   curYr={d.curYr}
                   isPaid={d.isPaid}
                   baseTuition={baseTuition}
+                  monthlySummaries={monthlySummaries}
                 />
               </ErrorBoundary>
             )}
@@ -710,6 +782,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   cacheMeta={cacheMeta}
                   syncState={syncState}
                   saving={d.saving} loadData={loadData}
+                  firebaseSettingsVersion={Number(appSettings?.version || 0)}
+                  firebaseSettingsWritable={firebaseSettingsWritable}
+                  onSaveFirebaseSettings={saveFirebaseSettings}
                 />
               </ErrorBoundary>
             )}

@@ -205,6 +205,7 @@ function compactActionLabel(label:string){
   if(l.includes('xem')) return 'Chi tiết';
   if(l.includes('sửa')||l.includes('sua')) return 'Sửa';
   if(l.includes('xóa')||l.includes('xoá')||l.includes('xoa')) return 'Xóa';
+  if(l.includes('hủy')||l.includes('huy')) return 'Hủy';
   if(l.includes('nhắc')||l.includes('nhac')) return 'Nhắc phí';
   if(l.includes('thu')) return 'Thu tiền';
   return label.length > 14 ? label.slice(0, 13).trim() + '…' : label;
@@ -212,10 +213,10 @@ function compactActionLabel(label:string){
 export function TableActions({actions,compact=false}:TableActionsProps){
   const [hovIdx,setHovIdx]=useState<number|null>(null);
   return(
-    <div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',gap:compact?5:6,flexWrap:'wrap'}}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'flex-end',gap:compact?5:6,flexWrap:compact?'nowrap':'wrap'}}>
       {actions.filter(a=>!a.hidden).map((a,i)=>{const c=TA_C[a.intent||'default']||TA_C.default;return(
         <div key={i} style={{position:'relative'}}>
-          <button onClick={a.disabled?undefined:a.onClick} disabled={a.disabled} onMouseEnter={()=>setHovIdx(i)} onMouseLeave={()=>setHovIdx(null)} aria-label={a.label} title={a.label} style={{minHeight:compact?30:32,padding:compact?'5px 10px':'6px 12px',borderRadius:999,background:hovIdx===i?c.hover:c.bg,border:`1px solid ${c.border}`,cursor:a.disabled?'not-allowed':'pointer',display:'inline-flex',alignItems:'center',justifyContent:'center',gap:5,color:c.color,opacity:a.disabled?0.4:1,transition:transition.fast,fontSize:compact?11:12,fontWeight:900,fontFamily:typography.fontFamily,whiteSpace:'nowrap',boxShadow:hovIdx===i?'0 4px 12px rgba(15,23,42,.08)':'none'}}>
+          <button onClick={event=>{event.stopPropagation();if(!a.disabled)a.onClick();}} disabled={a.disabled} onMouseEnter={()=>setHovIdx(i)} onMouseLeave={()=>setHovIdx(null)} aria-label={a.label} title={a.label} style={{minHeight:compact?30:32,padding:compact?'5px 10px':'6px 12px',borderRadius:999,background:hovIdx===i?c.hover:c.bg,border:`1px solid ${c.border}`,cursor:a.disabled?'not-allowed':'pointer',display:'inline-flex',alignItems:'center',justifyContent:'center',gap:5,color:c.color,opacity:a.disabled?0.4:1,transition:transition.fast,fontSize:compact?11:12,fontWeight:900,fontFamily:typography.fontFamily,whiteSpace:'nowrap',boxShadow:hovIdx===i?'0 4px 12px rgba(15,23,42,.08)':'none'}}>
             {!compact&&<span style={{display:'flex',alignItems:'center'}}>{a.icon}</span>}
             {compactActionLabel(a.label)}
           </button>
