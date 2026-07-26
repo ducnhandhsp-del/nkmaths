@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT.md
 
+Cap nhat trang thai: 26/07/2026. Doc `docs/project/AI_HANDOFF_CURRENT.md` truoc file nay trong mot cuoc tro chuyen moi.
+
 ## Overview
 
 Day la app quan ly noi bo cho **LOP TOAN NK**. App tap trung vao van hanh lop hoc hang ngay, quan ly hoc sinh/lop/giao vien, ghi buoi hoc, diem danh, hoc phi, thu chi va bao cao nhanh.
@@ -40,9 +42,23 @@ C:\Users\Admin\QUAN_LY_TOAN_NK_FIREBASE
 Trang thai migration:
 
 ```text
-- App GAS/Sheets cu la baseline doi chieu.
-- Firebase/Firestore/Cloud Functions da co scaffold, adapters va migration scripts.
-- Tung domain can duoc verify parity truoc khi bat Firebase lam source chinh.
+- Vercel/GAS/Sheets van la production va source of truth van hanh.
+- Firebase dev/staging da co Auth, App Check, Rules, Functions, Hosting va monitoring.
+- Cac domain Admin chinh da migrate va parity dev/staging 12/12 tren snapshot 26/07.
+- Gate AG dat readiness ky thuat.
+- Staging doc Firebase nhung toan bo ghi dang khoa.
+- productionCutover=false; chua cutover production.
+- Parent Portal Firebase de sau khi Admin app pilot/on dinh.
+```
+
+Snapshot staging da doi soat:
+
+```text
+85 hoc sinh; 2 giao vien; 10 lop; 126 buoi hoc
+1.002 attendance canonical
+59 phieu thu = 36.100.000 VND
+3 phieu chi = 2.663.000 VND
+3 bai khao sat; 14 ket qua diem; 8 monthly summaries
 ```
 
 Trang thai check can xac minh lai sau moi thay doi:
@@ -143,6 +159,8 @@ src/
   ClassesTab.tsx
   TeachersTab.tsx
   OperationsTab.tsx
+  RoomRentalTab.tsx
+  ScoresTab.tsx
   FinanceTab.tsx
   ReportsTab.tsx
   SettingsTab.tsx
@@ -377,7 +395,9 @@ Khong hien `bank/cash` cho nguoi dung.
 
 ## Next Recommended Work
 
-1. Chay QA release checklist voi du lieu Google Sheet that.
-2. Chi sua bug that phat hien trong QA.
-3. Sau khi on dinh, moi tach folder/module theo nhom nho.
-4. Sau do moi tinh toi uu performance/bundle splitting.
+1. Kiem tra mau 148 warning chuyen can chua resolve enrollment.
+2. Mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
+3. Quan sat toi thieu 7 ngay, theo doi Auth/App Check/cache/network/Functions/audit.
+4. Chi sua bug that phat hien trong pilot.
+5. Ngay cutover phai extract delta moi, migrate dev/staging, parity `12/12`, backup va smoke lai.
+6. Parent Portal, app hoc tap va bundle splitting de task/giai doan rieng.

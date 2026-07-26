@@ -1,63 +1,114 @@
 # QA Release Checklist - LOP TOAN NK
 
-Muc tieu: xac nhan app san sang dung hang ngay, khong lam hong du lieu Google Sheet/App Script.
+Cap nhat: 26/07/2026
+Muc tieu: xac nhan Firebase Admin staging an toan de pilot/cutover, khong lam hong Vercel/GAS/Sheets production.
 
-## 1. Navigation va shell
+## 1. Guard va environment
 
-- [ ] Desktop sidebar/bottom mobile mo dung 5 vung nghiep vu hien tai.
-- [ ] Click tung muc khong bi man trang.
-- [ ] Doi man hinh tu scroll len dau.
-- [ ] Settings khong che mat workflow chinh.
-- [ ] Khong con muc demo/khong dung nhu Hoc lieu/MathPro/phone shell production.
+- [ ] Dung worktree `QUAN_LY_TOAN_NK_FIREBASE`.
+- [ ] Dev/staging project ID khop `.firebaserc`.
+- [ ] Region `asia-southeast1`.
+- [ ] `productionCutover=false`.
+- [ ] Vercel khong bi deploy/thay doi.
+- [ ] Routing status duoc luu truoc va sau dot test.
 
-## 2. Hoc sinh va lop
+## 2. Build va contract
 
-- [ ] Them hoc sinh moi sinh ma HS dung chuoi hien co.
-- [ ] Sua hoc sinh khong lam mat SDT co so 0 dau.
-- [ ] Luu parentPhone/studentPhone duoi dang string.
-- [ ] Gan lop/classId dung de Apps Script tao/giu DangKyLop.
-- [ ] Sua lop giu duoc MaLop, TenLop, Khoi, GiaoVien/MaGV, CoSo, lich hoc.
+- [ ] `npm.cmd run lint`.
+- [ ] `npm.cmd run build`.
+- [ ] `npm.cmd run build:admin:staging`.
+- [ ] `npm.cmd run test:firebase:contracts`.
+- [ ] Functions tests dat.
+- [ ] Firestore Rules tests dat.
+- [ ] Emulator Auth/Functions E2E dat.
+- [ ] Idempotent replay dat.
 
-## 3. Ghi buoi hoc va diem danh
+## 3. Auth, App Check va cache
 
-- [ ] Ghi buoi hoc luu dung lop, ngay, ca, giao vien, noi dung, bai tap.
-- [ ] Diem danh chi co 3 trang thai: Co mat, Vang, Co phep.
-- [ ] Co phep khong bi tinh nhu vang lien tiep.
-- [ ] Sua buoi hoc cu khong tao trung buoi.
-- [ ] Mobile modal Ghi buoi de bam nut Luu/Huy.
+- [ ] Chua dang nhap hien man Google Login ro rang.
+- [ ] Dang nhap dung owner/admin.
+- [ ] Khong hien email tai vi tri da yeu cau an.
+- [ ] Auth khong bi App Check chan vo ly.
+- [ ] Cache mo app nhanh trong khi Firestore dong bo nen.
+- [ ] Khi cache cu, UI hien ro trang thai/thoi diem dong bo.
+- [ ] Mat mang ngan khong tao ghi trung.
 
-## 4. Hoc phi, cong no va phieu thu
+## 4. Navigation desktop/mobile
 
-- [ ] Cong no chi tinh hoc sinh billable theo startDate/endDate/status.
-- [ ] Khong tinh no truoc thang bat dau hoc.
-- [ ] Khong tinh no sau thang nghi hoc.
-- [ ] Phieu thu luu MaHS, MaLop, ThangHP, NamHP, SoTien.
-- [ ] Hinh thuc thanh toan chi hien thi Chuyen khoan/Tien mat.
-- [ ] Bien lai hien dung hoc sinh, lop, ky phi, so tien.
+- [ ] Desktop co Tong quan, Dao tao, Diem so, Van hanh, Tai chinh, Bao cao, Cai dat.
+- [ ] Mobile co 6 vung: Tong quan, Dao tao, Diem so, Van hanh, Tai chinh, Bao cao.
+- [ ] Khong tran ngang tai viewport 390x844.
+- [ ] Click tung vung khong man trang/console error.
+- [ ] Room Rental mo dung trong Van hanh.
 
-## 5. Phieu chi
+## 5. Dao tao
 
-- [ ] Them/sua phieu chi luu ngay, noi dung, hang muc, nguoi chi, so tien.
-- [ ] Xoa phieu chi co confirm.
-- [ ] So tien chi khong anh huong cong no hoc phi.
+- [ ] Danh sach 85 hoc sinh, 10 lop, 2 giao vien khop snapshot.
+- [ ] SDT giu string/so 0 dau.
+- [ ] Student/Class/Teacher modal dung lifecycle, khong hard delete lich su.
+- [ ] Chuyen lop/ghi trang thai nghi khong tao orphan.
+- [ ] Mo Diem so tu modal Lop/Hoc sinh dung bo loc.
 
-## 6. Zalo va lien he
+## 6. Van hanh va chuyen can
 
-- [ ] Nut Zalo/Goi khong hien sai so.
-- [ ] Copy nhac phi tao noi dung dung thang/nam dang xem.
-- [ ] Khong tu dong gui Zalo hang loat khi chua co tich hop chinh thuc.
-- [ ] Neu khong co SDT/Zalo thi UI khong hien nut lien he gay nham.
+- [ ] Lich day hien 126 buoi theo snapshot.
+- [ ] Ghi buoi hoc dung lop/ngay/ca/giao vien/noi dung.
+- [ ] Chuyen can chi co Co mat, Vang, Co phep.
+- [ ] Sua/replay khong tao trung lesson/attendance.
+- [ ] Canh bao chuyen can nam gan workflow lich day.
+- [ ] Lay mau kiem tra warning `ATTENDANCE_ENROLLMENT_UNRESOLVED`.
 
-## 7. Data compatibility
+## 7. Diem so
 
-- [ ] Frontend doc duoc field moi Apps Script: MaHS, MaLop, MaPhieuThu, ThangHP, NamHP.
-- [ ] Frontend van doc duoc field cu/legacy neu co.
-- [ ] Khong doi schema Google Sheet.
-- [ ] Khong doi Apps Script contract.
+- [ ] Co 3 bai khao sat va 14 ket qua theo snapshot.
+- [ ] Bo loc lop/thoi gian dung chung va giu state khi doi vung.
+- [ ] Mobile co nut Ghi diem va bo loc khong tran ngang.
+- [ ] Lifecycle draft/finalize/reopen/void dung quyen.
+- [ ] Khong hard delete bai da co lich su.
+- [ ] Canh bao thieu diem/vang/diem thap phan biet ro.
+- [ ] Phan bo diem va source/thoi diem dong bo hien dung.
 
-## 8. Build gate
+## 8. Tai chinh
 
-- [ ] `npm.cmd run lint` pass.
-- [ ] `npm.cmd run build` pass.
-- [ ] Neu co warning bundle size, ghi nhan la rui ro toi uu hieu nang, khong phai bug release.
+- [ ] 59 phieu thu, tong 36.100.000 VND.
+- [ ] 3 phieu chi, tong 2.663.000 VND.
+- [ ] Khong tinh no truoc `startDate`, sau `endDate` hoac thang tuong lai.
+- [ ] Ton trong `thangHP`, `namHP` va billable status.
+- [ ] Save/replay payment/expense khong trung giao dich.
+- [ ] Payment confirmed dung void/adjustment, khong hard delete.
 
+## 9. Bao cao va thue phong
+
+- [ ] 8 monthly summaries khop snapshot.
+- [ ] Bao cao khong loi `duplicateLessonGroups`.
+- [ ] Summary rebuild/replay idempotent.
+- [ ] Rental create slot -> rebuild -> collect -> replay -> reconcile dat.
+- [ ] Rental rollback/recovery drill dat.
+
+## 10. Parity, backup va rollback
+
+- [ ] Snapshot GAS/Sheets moi duoc extract.
+- [ ] Dev parity `12/12`.
+- [ ] Staging dung cung checksum va parity `12/12`.
+- [ ] Managed backup operation `SUCCESSFUL`.
+- [ ] Artifact rollback hash restored khop legacy hash.
+- [ ] Cutover rehearsal xac nhan `productionMutation=false`.
+- [ ] Final readiness verifier dat.
+
+## 11. Pilot ghi
+
+- [ ] Giao dich pilot co danh dau/nhan dien ro.
+- [ ] Khong nhap cung giao dich tren Vercel va Firebase.
+- [ ] Moi domain duoc thu mot luong ghi co the void/cleanup.
+- [ ] Audit log co actor/action/requestId/result.
+- [ ] Ket thuc pilot thi khoa ghi lai neu chua cutover.
+
+## 12. Dieu kien Go production
+
+- [ ] Owner ra lenh cutover ro rang.
+- [ ] Da quan sat toi thieu 7 ngay khong co loi nghiem trong.
+- [ ] Delta/parity/backup/smoke duoc lam moi ngay cutover.
+- [ ] Khong co giao dich dang do.
+- [ ] Rollback command va nguoi quan sat san sang.
+
+Neu mot check bat buoc sai: **No-Go**, khoa ghi va dieu tra; khong co gang cutover.

@@ -1,5 +1,7 @@
 # BUSINESS_STATUS.md
 
+> Tai lieu danh gia nghiep vu lich su (28/06/2026). Khong dung cac ty le/uu tien trong file nay lam trang thai migration hien tai. Doc `docs/project/AI_HANDOFF_CURRENT.md`, `PROJECT_STATUS.md` va `TASKS.md` truoc.
+
 ## Mục đích
 
 File này ghi lại đánh giá hiện trạng nghiệp vụ của app **Lớp Toán NK**.

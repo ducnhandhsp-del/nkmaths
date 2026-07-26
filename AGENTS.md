@@ -6,6 +6,16 @@ Day la repo migration Firebase tach rieng tu app GAS/Google Sheets cu de khong a
 
 Migration Firebase phai lam theo huong adapter/feature flag va parity tung domain. Khong tron thay doi UI, business logic va data source trong cung mot task neu khong co yeu cau ro.
 
+Trang thai canonical moi nhat nam tai:
+
+```text
+docs/project/AI_HANDOFF_CURRENT.md
+docs/project/FIREBASE_READY_FOR_CUTOVER.md
+docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
+```
+
+Tai checkpoint Gate AG `b8046f9`, Firebase dev/staging da parity `12/12` va dat readiness ky thuat. Production van dung Vercel/GAS/Sheets; staging dang khoa ghi, `productionCutover=false`. Khong tu dong mo ghi, cutover hoac deploy Vercel.
+
 Sau moi thay doi quan trong phai chay:
 
 ```bash
@@ -201,7 +211,7 @@ Khong refactor vung nay neu task khong lien quan truc tiep den data flow.
 - Khong tao UI system moi neu `dsComponents.tsx`, `AppComponents.tsx`, hoac `uiSystem.tsx` da co component phu hop.
 - App noi bo uu tien it click, ro nghiep vu, de kiem tra du lieu.
 - Desktop dung sidebar grouped flat navigation.
-- Mobile bottom nav chi chua 5 vung chinh.
+- Mobile bottom nav chi chua 6 vung chinh: Tong quan, Dao tao, Diem so, Van hanh, Tai chinh, Bao cao.
 - Tranh hieu ung phuc tap neu khong tang gia tri su dung.
 
 ## Lop Toan NK UI Rules
@@ -232,18 +242,19 @@ Sau khi on dinh, co the tach dan theo module nho.
 ## Preferred Workflow
 
 1. Read `AGENTS.md`.
-2. Read `PROJECT_CONTEXT.md` if available.
-3. Understand the specific task.
-4. Create a short plan before coding.
-5. Modify only the required files.
-6. Run:
+2. Read `docs/project/AI_HANDOFF_CURRENT.md`.
+3. Read `PROJECT_CONTEXT.md` and the domain spec relevant to the task.
+4. Understand the specific task.
+5. Create a short plan before coding.
+6. Modify only the required files.
+7. Run:
 
 ```bash
 npm.cmd run lint
 npm.cmd run build
 ```
 
-7. Report:
+8. Report:
    - files changed
    - reason for each change
    - test/build result

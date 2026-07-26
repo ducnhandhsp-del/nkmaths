@@ -1,5 +1,7 @@
 # Firebase Ready for Cutover
 
+Trang thai tong hop va thu tu doc cho AI moi: `docs/project/AI_HANDOFF_CURRENT.md`.
+
 Trang thai cap nhat 26/07/2026: **READY FOR CUTOVER COMMAND ve ky thuat**, chua cutover production va chua ket thuc pilot quan sat.
 
 ## Pham vi da san sang

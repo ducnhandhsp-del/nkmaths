@@ -1,5 +1,7 @@
 # MANAGEMENT_REVIEW.md
 
+> Tai lieu dinh huong quan tri lich su (28/06/2026). Cac nguyen tac san pham van co gia tri tham khao, nhung navigation, Firebase progress va backlog hien tai nam tai `docs/project/AI_HANDOFF_CURRENT.md`, `PROJECT_STATUS.md` va `TASKS.md`.
+
 ## Mục đích
 
 File này ghi lại góc nhìn quản lý, nghiệp vụ và giao diện cho app **Lớp Toán NK**.

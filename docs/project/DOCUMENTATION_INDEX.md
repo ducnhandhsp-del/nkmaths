@@ -1,0 +1,83 @@
+# Documentation Index
+
+Cap nhat: 26/07/2026
+
+## Canonical - doc dau tien
+
+| Tai lieu | Vai tro |
+| --- | --- |
+| `AGENTS.md` | Quy tac bat buoc khi sua code/tai lieu |
+| `docs/project/AI_HANDOFF_CURRENT.md` | Trang thai hien tai cho AI/cuoc tro chuyen moi |
+| `PROJECT_CONTEXT.md` | San pham, kien truc va business rules |
+| `docs/project/PROJECT_STATUS.md` | Tom tat tien do hien tai |
+| `docs/project/TASKS.md` | Backlog va thu tu cong viec hien tai |
+| `docs/project/FIREBASE_READY_FOR_CUTOVER.md` | Dieu kien readiness/cutover |
+| `docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md` | Bang chung Gate AG moi nhat |
+
+Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/Git/runtime.
+
+## Kien truc Firebase
+
+- `docs/specs/FIREBASE_FOUNDATION_SPEC.md`
+- `docs/specs/FIREBASE_DATA_MODEL_INDEX_SPEC.md`
+- `docs/specs/FIREBASE_CONTRACT_REPOSITORY_SPEC.md`
+- `docs/specs/FIREBASE_IDENTITY_SECURITY_SPEC.md`
+- `docs/specs/FIREBASE_MIGRATION_TOOLING_SPEC.md`
+- `docs/specs/FIREBASE_OBSERVABILITY_RECOVERY_SPEC.md`
+- `docs/specs/FIREBASE_TEST_RELEASE_SPEC.md`
+
+## Domain
+
+### Dao tao
+
+- `docs/specs/FIREBASE_GATE_A_TRAINING_IDENTITY_CONTRACT.md`
+- `docs/specs/FIREBASE_GATE_B_STUDENTS_REPORT_2026_07_18.md`
+- `docs/specs/FIREBASE_GATE_C_TRAINING_ROSTER_REPORT_2026_07_18.md`
+- `docs/specs/STUDENT_EXIT_HISTORICAL_ROSTER_AND_SEARCH_SPEC.md`
+
+### Van hanh va thue phong
+
+- `docs/specs/FIREBASE_GATE_D_OPERATIONS_REPORT_2026_07_18.md`
+- `docs/specs/LESSON_RECORDING_CORE_TYPES_SPEC.md`
+- `docs/specs/RENTAL_FIREBASE_R1_DEV_IMPLEMENTATION_REPORT_2026_07_16.md`
+- `docs/specs/RENTAL_FIREBASE_R1_RECOVERY_RUNBOOK.md`
+- `docs/specs/RENTAL_FIREBASE_PILOT_SPEC.md`
+
+### Diem so
+
+- `docs/specs/FIREBASE_GATE_E_SCORES_REPORT_2026_07_18.md`
+- `docs/specs/FIREBASE_GATE_L_SCORES_WRITES_REPORT_2026_07_22.md`
+- `docs/specs/SCORE_SPEC.md`
+- `docs/specs/SCORES_SAFETY_AND_UX_SPEC.md`
+
+### Tai chinh
+
+- `docs/specs/FIREBASE_GATE_F_FINANCE_REPORT_2026_07_18.md`
+- `docs/specs/TUITION_CYCLE_BUSINESS_DECISION_SPEC.md`
+- `docs/specs/TUITION_CYCLE_RELEASE_HARDENING_SPEC.md`
+
+### Bao cao
+
+- `docs/specs/FIREBASE_GATE_G_REPORTS_REPORT_2026_07_18.md`
+
+### Parent Portal
+
+- `docs/specs/PARENT_PORTAL_FIREBASE_SPEC.md`
+- `docs/specs/PARENT_PORTAL_MVP_V1_1_SPEC.md`
+
+Parent Portal hien de sau Admin app; tai lieu tren la spec, khong co nghia da cutover.
+
+## GAS/Sheets baseline
+
+- `docs/gas/APPS_SCRIPT_CONTRACT_2026_2027.md`
+- `docs/gas/SHEET_SPEC_2026_2027.md`
+- `docs/gas/GAS_IMPLEMENTATION_NOTES.md`
+
+Day la baseline production doi soat, khong phai ly do de deploy GAS trong worktree Firebase.
+
+## Lich su va tham khao
+
+- Bao cao Gate A-L ghi bang chung tai thoi diem tung gate.
+- `docs/project/BUSINESS_STATUS.md` va `docs/project/MANAGEMENT_REVIEW.md` la danh gia nghiep vu lich su tu thang 6.
+- Cac spec UI cu van co gia tri cho quyet dinh chi tiet, nhung phai doi chieu UI/code hien tai.
+- `docs/archive/` khong duoc dung lam source of truth.
