@@ -75,11 +75,13 @@ Khong hard-delete Firestore tu job import. Lifecycle nhu nghi hoc, be giang, voi
 
 Bang chung: `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md`.
 
-### Gate S2 - Standalone data authority
+### Gate S2 - Standalone data authority - DAT 26/07/2026
 
 - Firestore la source of truth trong app Firebase.
 - Tat ca domain read/write chinh dung Firebase.
 - Cache chi la lop hien thi, khong phai source of truth.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md`.
 
 ### Gate S3 - Import preview
 

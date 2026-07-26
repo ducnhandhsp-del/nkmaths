@@ -98,6 +98,23 @@ Bao cao:
 docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md
 ```
 
+### Gate S2
+
+Gate S2 Standalone data authority da dat:
+
+- Firebase profile fail closed neu thieu Firebase adapter; khong fallback GAS.
+- 7/7 domain dev/staging doc Firebase va 0/7 domain ghi GAS.
+- Cache Diem so/Thue phong tach theo Firebase project.
+- Admin read bridge doc day du collection/subcollection, khong truncate tai 100.
+- 148 warning chuyen can da lay mau: khong mat attendance canonical, khong co loi critical/high.
+- Contract, Rules, Emulator E2E, lint, build va authority verifier dev/staging dat.
+
+Bao cao:
+
+```text
+docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
+```
+
 ## 4. Snapshot du lieu canonical 26/07/2026
 
 | Chi so | Snapshot Sheets 26/07 | Firebase staging |
@@ -164,7 +181,7 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 
 ## 7. Canh bao va rui ro con lai
 
-- 148 warning `ATTENDANCE_ENROLLMENT_UNRESOLVED` trong du lieu chuyen can lich su.
+- 148 warning `ATTENDANCE_ENROLLMENT_UNRESOLVED` trong du lieu chuyen can lich su da duoc phan loai: attendance duoc bao ton, chi thieu lien ket enrollment lich su.
 - 3 attendance trung identical da duoc collapse.
 - 1 historical student tombstone va 1 extra lesson khong gan lop duoc bao ton.
 - Bundle JavaScript co chunk lon hon 500 kB.
@@ -174,13 +191,11 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 
 ## 8. Viec con lai theo ke hoach Standalone
 
-1. Kiem tra mau cac warning chuyen can/enrollment.
-2. Gate S2: xac nhan tat ca domain Firebase dung Firestore lam data authority.
-3. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
-4. Gate S4: hoan thien conflict safety va no-delete guard.
-5. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
-6. Gate S6: pilot ghi Firebase staging co kiem soat.
-7. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
+1. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
+2. Gate S4: hoan thien conflict safety va no-delete guard.
+3. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
+4. Gate S6: pilot ghi Firebase staging co kiem soat.
+5. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
 
 ## 9. Lenh kiem tra bat buoc
 

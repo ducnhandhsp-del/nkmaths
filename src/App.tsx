@@ -267,6 +267,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
 
   /* ── Domain hooks (business logic + CRUD) ── */
   const d = useDomains({
+    dataAuthority: backendConfig.profile === 'firebase' ? 'firebase' : 'legacy',
     writesLocked,
     firebaseWrite: firebaseAdminWrite,
     scriptUrl, adminToken, schoolYear, students, payments, expenses, tlogs, uClasses,
@@ -279,6 +280,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     isSavingRef,
   });
   const rental = useRoomRental({
+    dataAuthority: backendConfig.profile === 'firebase' ? 'firebase' : 'legacy',
+    firebaseProjectId: backendConfig.projectId,
     scriptUrl,
     adminToken,
     enabled: screen === 'operations' && operationsSubtab === 'rental',

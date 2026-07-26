@@ -5,6 +5,7 @@ import { fetchWithTimeout, formatDate } from './helpers';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
+import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 
 export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string;
@@ -37,9 +38,9 @@ type ScoreCachePayload = {
   cachedAt: string;
 };
 
-function readScoreCache(): ScoreCachePayload | null {
+function readScoreCache(cacheKey: string): ScoreCachePayload | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(cacheKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.assessments) || !Array.isArray(parsed.scores) || !Array.isArray(parsed.enrollments)) return null;
@@ -132,7 +133,10 @@ function requestId(action: string) {
 
 export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseWrite?: (body: Record<string, unknown>) => Promise<any> }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
-  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache());
+  const dataAuthority: DataAuthority = backendConfig.profile === 'legacy' ? 'legacy' : 'firebase';
+  const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Scores writes');
+  const cacheKey = authorityCacheKey(CACHE_KEY, dataAuthority, backendConfig.projectId);
+  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache(cacheKey));
   const initial = initialCacheRef.current;
   const hasInitialSnapshot = Boolean(initial);
   const snapshotReadyRef = useRef(hasInitialSnapshot);
@@ -159,7 +163,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
     contractVersion: string,
   ) => {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({
+      localStorage.setItem(cacheKey, JSON.stringify({
         assessments: nextAssessments,
         scores: nextScores,
         enrollments: nextEnrollments,
@@ -169,11 +173,15 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
         cachedAt: new Date().toISOString(),
       }));
     } catch {}
-  }, []);
+  }, [cacheKey]);
 
   const request = useCallback(async (body: Record<string, unknown>) => {
     const action = String(body.action || 'write');
-    if (action !== 'getScores' && firebaseWrite) return firebaseWrite(body);
+    if (dataAuthority === 'firebase') {
+      if (action === 'getScores') throw new Error('Scores reads phai dung Firebase repository; khong duoc fallback sang GAS.');
+      return authorityWrite!(body);
+    }
+    if (action !== 'getScores' && authorityWrite) return authorityWrite(body);
     const res = await fetchWithTimeout(scriptUrl, {
       method: 'POST',
       redirect: 'follow',
@@ -190,7 +198,7 @@ export function useScores({ scriptUrl, adminToken, enabled = true, firebaseWrite
       throw error;
     }
     return data;
-  }, [adminToken, firebaseWrite, scriptUrl]);
+  }, [adminToken, authorityWrite, dataAuthority, scriptUrl]);
 
   const load = useCallback(async () => {
     if (backendConfig.profile === 'legacy' && (!scriptUrl || !adminToken)) return null;

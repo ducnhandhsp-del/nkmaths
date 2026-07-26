@@ -57,6 +57,7 @@
     "firebase:candidate:qa": "node scripts/firebase-ready/candidate-qa.mjs",
     "firebase:cutover:rehearse": "node scripts/firebase-ready/cutover-rehearsal.mjs",
     "firebase:ready:verify": "node scripts/firebase-ready/verify-ready.mjs",
+    "firebase:standalone:s2:verify": "node scripts/firebase-standalone/verify-s2-authority.mjs",
     "gas:prepare": "node scripts/prepare-gas-release.mjs",
     "gas:check": "node scripts/check-gas-bundle.mjs",
     "gas:smoke": "node scripts/smoke-gas-webapp.mjs"

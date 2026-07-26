@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { fetchWithTimeout, formatDate, normalizePaymentMethod, normalizeScriptUrl } from './helpers';
 import { RULES } from './rules';
 import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
+import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 
 export type RentalMonthlyPaymentInput = {
   periodId: string;
@@ -156,9 +157,10 @@ const FALLBACK_PRICE_PLANS: RentalPricePlan[] = [
   { id: '', name: '90 phút - có điều hòa', amount: 70_000, durationMinutes: 90, airConditioning: true, status: 'active', order: 2, note: '' },
 ];
 
-export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseBridge }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseBridge?: RentalFirebaseBridge }) {
-  const dataSource: 'firebase' | 'gas' = firebaseBridge ? 'firebase' : 'gas';
-  const cacheKey = `${CACHE_KEY}:${dataSource}`;
+export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseBridge, dataAuthority = 'legacy', firebaseProjectId = '' }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseBridge?: RentalFirebaseBridge; dataAuthority?: DataAuthority; firebaseProjectId?: string }) {
+  const authorityBridge = requireAuthorityAdapter(dataAuthority, firebaseBridge, 'Rental');
+  const dataSource: 'firebase' | 'gas' = authorityBridge ? 'firebase' : 'gas';
+  const cacheKey = authorityCacheKey(CACHE_KEY, dataAuthority, firebaseProjectId);
   const initialMonth = currentMonthKey();
   const initialSnapshot = readCache(cacheKey).months[initialMonth];
   const [month, setMonthState] = useState(initialMonth);
@@ -217,8 +219,8 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
       try {
         let snapshot: RentalSnapshot;
         if (dataSource === 'firebase') {
-          if (!firebaseBridge) throw new Error('Firebase Rental Bridge chưa sẵn sàng.');
-          const loaded = await firebaseBridge.loadMonth(targetMonth);
+          if (!authorityBridge) throw new Error('Firebase Rental Bridge chưa sẵn sàng.');
+          const loaded = await authorityBridge.loadMonth(targetMonth);
           setReadOnly(loaded.readOnly);
           snapshot = loaded.snapshot;
         } else {
@@ -250,7 +252,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     })();
     inFlightRef.current[targetMonth] = task;
     return task;
-  }, [adminToken, applySnapshot, cacheKey, dataSource, firebaseBridge, request, scriptUrl]);
+  }, [adminToken, applySnapshot, authorityBridge, cacheKey, dataSource, request, scriptUrl]);
 
   const setMonth = useCallback((nextMonth: string) => {
     if (!/^\d{4}-\d{2}$/.test(nextMonth)) return;
@@ -277,10 +279,10 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     setSaving(true);
     try {
       if (dataSource === 'firebase') {
-        if (readOnly || !firebaseBridge) throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
+        if (readOnly || !authorityBridge) throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
         const period = monthlyPeriods.find(item => item.id === input.periodId);
         if (!period?.version) throw new Error('Kỳ thuê thiếu version để ghi an toàn.');
-        await firebaseBridge.collectPeriod(input, period);
+        await authorityBridge.collectPeriod(input, period);
         await loadMonth(month, true);
       } else {
         const data = await request({ action: 'saveRentalMonthlyPayment', requestId: requestId(), month, ...input });
@@ -300,14 +302,14 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     } finally {
       setSaving(false);
     }
-  }, [applySnapshot, cacheKey, dataSource, firebaseBridge, loadMonth, month, monthlyPeriods, payments, pricePlans, readOnly, request, slots]);
+  }, [applySnapshot, authorityBridge, cacheKey, dataSource, loadMonth, month, monthlyPeriods, payments, pricePlans, readOnly, request, slots]);
 
   const saveSlot = useCallback(async (input: RentalSlotInput) => {
     setSaving(true);
     try {
       if (dataSource === 'firebase') {
-        if (readOnly || !firebaseBridge) throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
-        await firebaseBridge.saveSlot(input, slots.find(slot => slot.id === input.id), month);
+        if (readOnly || !authorityBridge) throw new Error('Thuê phòng Firebase staging đang ở chế độ chỉ đọc.');
+        await authorityBridge.saveSlot(input, slots.find(slot => slot.id === input.id), month);
       } else {
         await request({ action: input.id ? 'updateRentalSlot' : 'saveRentalSlot', requestId: requestId(), ...input });
       }
@@ -319,15 +321,15 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     } finally {
       setSaving(false);
     }
-  }, [dataSource, firebaseBridge, loadMonth, month, readOnly, request, slots]);
+  }, [authorityBridge, dataSource, loadMonth, month, readOnly, request, slots]);
 
   const voidPayment = useCallback(async (input: RentalVoidPaymentInput) => {
     setSaving(true);
     try {
-      if (dataSource !== 'firebase' || readOnly || !firebaseBridge) throw new Error('Hủy phiếu chỉ mở trong Firebase staging write pilot.');
+      if (dataSource !== 'firebase' || readOnly || !authorityBridge) throw new Error('Hủy phiếu chỉ mở trong Firebase staging write pilot.');
       const payment = payments.find(item => item.id === input.paymentId);
       if (!payment?.version) throw new Error('Phiếu thu thiếu version để hủy an toàn.');
-      await firebaseBridge.voidPayment(input, payment);
+      await authorityBridge.voidPayment(input, payment);
       await loadMonth(month, true);
       toast.success('Đã hủy phiếu thu và đối soát lại kỳ thuê.');
     } catch (error) {
@@ -336,7 +338,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     } finally {
       setSaving(false);
     }
-  }, [dataSource, firebaseBridge, loadMonth, month, payments, readOnly]);
+  }, [authorityBridge, dataSource, loadMonth, month, payments, readOnly]);
 
   return useMemo(() => ({
     month,

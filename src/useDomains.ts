@@ -21,8 +21,10 @@ import {
 } from './helpers';
 import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStudents, isStudentActiveInMonth, isStudentBillableInMonth } from './measures';
 import { RULES } from './rules';
+import { requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 
 interface DomainConfig {
+  dataAuthority?: DataAuthority;
   writesLocked?: boolean;
   firebaseWrite?: (body: Record<string, unknown>) => Promise<any>;
   scriptUrl:   string;
@@ -79,8 +81,9 @@ export function useDomains(cfg: DomainConfig) {
     teachers, materials,
     setStudents, setPayments, setExpenses, setTlogs, setUClasses, setTeachers, setMaterials, setLeaveRequests,
     loadData,
-    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false, firebaseWrite,
+    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false, firebaseWrite, dataAuthority = 'legacy',
   } = cfg;
+  const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Admin domain writes');
 
   const [saving,      setSaving]      = useState(false);
   const [savingScopes, setSavingScopes] = useState<ReadonlySet<SaveScope>>(() => new Set());
@@ -96,7 +99,7 @@ export function useDomains(cfg: DomainConfig) {
 
   /* ── api helper — kiểm tra HTTP status lẫn GAS response body ── */
   const api = useCallback(async (body: object): Promise<any> => {
-    if (firebaseWrite) return firebaseWrite(body as Record<string, unknown>);
+    if (authorityWrite) return authorityWrite(body as Record<string, unknown>);
     const action = String((body as any).action || 'write');
     const requestBody = {
       ...body,
@@ -117,7 +120,7 @@ export function useDomains(cfg: DomainConfig) {
       throw new Error(data?.error || 'GAS không xác nhận thao tác thành công.');
     }
     return data;
-  }, [adminToken, firebaseWrite, scriptUrl]);
+  }, [adminToken, authorityWrite, scriptUrl]);
 
   /* ── withSave ── */
   const withSave = useCallback(async (scope: SaveScope, fn: () => Promise<void>, successMsg?: string, propagateError = false) => {

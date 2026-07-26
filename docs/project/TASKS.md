@@ -34,11 +34,13 @@ Bao cao: `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md`.
 
 ## Gate S2 - Standalone data authority
 
-- [ ] Xac nhan tat ca domain read chinh dung Firebase repositories.
-- [ ] Xac nhan tat ca domain write chinh dung Cloud Functions/Firestore.
-- [ ] Xac nhan cache chi la lop hien thi, khong ghi de du lieu moi.
-- [ ] Chay contract, Rules va Emulator E2E.
-- [ ] Lay mau va kiem tra 148 `ATTENDANCE_ENROLLMENT_UNRESOLVED`.
+- [x] Xac nhan tat ca domain read chinh dung Firebase repositories.
+- [x] Xac nhan tat ca domain write chinh dung Cloud Functions/Firestore.
+- [x] Xac nhan cache chi la lop hien thi, khong ghi de du lieu moi.
+- [x] Chay contract, Rules va Emulator E2E.
+- [x] Lay mau va kiem tra 148 `ATTENDANCE_ENROLLMENT_UNRESOLVED`.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md`.
 
 ## Gate S3 - Sheets import preview
 

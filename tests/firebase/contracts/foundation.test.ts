@@ -4,6 +4,7 @@ import { assertDomainMutationAllowed, parseSystemCapabilitiesEnvelope } from '..
 import { createRepositoryContext } from '../../../src/data/repositories/repositoryFactory';
 import { readFirebaseClientConfig, assertBackendEnvironment, assertStandaloneAdminConfig } from '../../../src/firebase/config';
 import { assertPortalDoesNotPersist, getFirebaseCachePolicy } from '../../../src/firebase/persistence';
+import { authorityCacheKey, requireAuthorityAdapter } from '../../../src/data/standaloneAuthority';
 
 const legacy = readFirebaseClientConfig({});
 assert.equal(legacy.profile, 'legacy');
@@ -50,6 +51,12 @@ const standaloneLocal = readFirebaseClientConfig({
   VITE_FIREBASE_ENV: 'local',
 });
 assert.doesNotThrow(() => assertStandaloneAdminConfig(standaloneLocal));
+assert.throws(() => requireAuthorityAdapter('firebase', undefined, 'Scores'), /khong duoc fallback sang GAS/);
+const firebaseAdapter = async () => ({ ok: true });
+assert.equal(requireAuthorityAdapter('firebase', firebaseAdapter, 'Scores'), firebaseAdapter);
+assert.equal(authorityCacheKey('scores-cache', 'firebase', 'ltnk-staging'), 'scores-cache:firebase:ltnk-staging');
+assert.equal(authorityCacheKey('scores-cache', 'legacy'), 'scores-cache:legacy');
+assert.throws(() => authorityCacheKey('scores-cache', 'firebase'), /project ID/);
 
 const portalCache = getFirebaseCachePolicy('portal');
 assert.equal(portalCache.persistent, false);

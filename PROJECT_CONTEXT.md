@@ -47,8 +47,9 @@ Trang thai Standalone:
 - Firebase dev/staging da co Auth, App Check, Rules, Functions, Hosting va monitoring.
 - Cac domain Admin chinh da nap snapshot va parity dev/staging 12/12 ngay 26/07.
 - Gate AG dat readiness ky thuat.
+- Gate S1-S2 da dat: boundary Standalone va Firestore data authority da duoc hard guard/xac minh.
 - Staging doc Firebase nhung toan bo ghi dang khoa.
-- Cac gate Standalone S1-S7 se xac nhan ranh gioi, data authority, importer va pilot.
+- Cong viec active la Gate S3 - Import Preview.
 - Vercel/GAS khong nam trong pham vi van hanh hay dieu kien Go/No-Go.
 - Parent Portal de sau khi Admin app Firebase on dinh.
 ```
@@ -397,9 +398,7 @@ Khong hien `bank/cash` cho nguoi dung.
 
 ## Next Recommended Work
 
-1. Kiem tra mau 148 warning chuyen can chua resolve enrollment.
-2. Gate S1-S2: xac nhan khong con runtime dependency GAS va Firestore la data authority.
-3. Gate S3-S5: hoan thien Sheets Import on Demand co preview, conflict safety, backup, apply va parity.
-4. Gate S6: mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
-5. Gate S7: quan sat, smoke desktop/mobile va xac nhan san sang su dung thuong xuyen.
-6. Parent Portal, app hoc tap va bundle splitting de task/giai doan rieng.
+1. Gate S3-S5: hoan thien Sheets Import on Demand co preview, conflict safety, backup, apply va parity.
+2. Gate S6: mo pilot ghi Firebase staging theo cua so ngan co kiem soat.
+3. Gate S7: quan sat, smoke desktop/mobile va xac nhan san sang su dung thuong xuyen.
+4. Parent Portal, app hoc tap va bundle splitting de task/giai doan rieng.

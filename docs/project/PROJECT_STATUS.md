@@ -12,6 +12,7 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 - Firebase Foundation va cac domain Admin chinh da duoc trien khai dev/staging.
 - Gate AG dat readiness ky thuat.
 - Gate S1 Standalone boundary da dat.
+- Gate S2 Standalone data authority da dat.
 - Staging dang khoa ghi trong khi hoan thien gates S1-S7.
 - Parent Portal Firebase de sau khi Admin app hoan thanh pilot/on dinh.
 
@@ -29,6 +30,7 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 | Admin app Firebase staging | Hoat dong, hien khoa ghi |
 | Backup/rollback/monitoring | Dat readiness ky thuat |
 | Standalone boundary | Gate S1 dat |
+| Standalone data authority | Gate S2 dat |
 | Sheets Import on Demand | Can hoan thien S3-S5 |
 | Standalone usage pilot | Can thuc hien S6 |
 | Ready for regular use | Chua chot; phu thuoc S7 |
@@ -46,12 +48,13 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 - AG: delta moi 26/07, parity 12/12, backup va final readiness.
 - S1-S7: boundary Standalone, data authority, import on demand, conflict safety, controlled apply, pilot va regular-use readiness.
 
-S1 da dat ngay 26/07/2026. Cong viec active chuyen sang S2.
+S1-S2 da dat ngay 26/07/2026. Cong viec active chuyen sang S3.
 
 Bao cao co bang chung moi nhat:
 
 ```text
 docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
 ```
 
 ## Du lieu staging da doi soat
@@ -92,7 +95,7 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 
 ## Rui ro chua dong
 
-- 148 attendance row lich su chua resolve duoc enrollment.
+- 148 attendance row lich su chua resolve duoc enrollment; da xac minh la warning lien ket, khong mat attendance canonical.
 - Can hoan thien import preview/conflict/apply truoc khi coi Sheets Import on Demand la an toan.
 - Can pilot ghi Firebase co kiem soat va cua so quan sat thuc te.
 - Bundle co chunk lon hon 500 kB.
