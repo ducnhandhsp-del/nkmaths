@@ -68,9 +68,44 @@ export function validateImportManifest(manifest) {
   return manifest;
 }
 
+const time = value => {
+  if (!value) return 0;
+  if (typeof value?.toDate === 'function') return value.toDate().getTime();
+  const parsed = Date.parse(String(value));
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 export function classifyPreviewDocument(planned, current) {
   if (!current) return 'create';
   if (current.sourceContentHash && current.sourceContentHash === planned.sourceContentHash) return 'unchanged';
-  return canonicalJson(current) === canonicalJson(planned) ? 'unchanged' : 'update';
+  if (canonicalJson(current) === canonicalJson(planned)) return 'unchanged';
+  const currentUpdatedAt = time(current.updatedAt);
+  const plannedUpdatedAt = time(planned.updatedAt);
+  const currentActor = String(current.updatedBy || current.createdBy || '');
+  const changedByFirebaseUser = currentActor && !currentActor.startsWith('migration-');
+  if (changedByFirebaseUser || (currentUpdatedAt && plannedUpdatedAt && currentUpdatedAt > plannedUpdatedAt)) return 'conflict';
+  return 'update';
 }
 
+export function evaluateImportSafety(totals, policy = {}) {
+  const mutationCount = Number(totals.create || 0) + Number(totals.update || 0);
+  const considered = mutationCount + Number(totals.unchanged || 0) + Number(totals.conflict || 0);
+  const mutationRatio = considered ? mutationCount / considered : 0;
+  const maxMutations = Number(policy.maxMutations ?? 100);
+  const maxMutationRatio = Number(policy.maxMutationRatio ?? 0.1);
+  const checks = {
+    noConflicts: Number(totals.conflict || 0) === 0,
+    noRejected: Number(totals.rejected || 0) === 0,
+    mutationCountWithinThreshold: mutationCount <= maxMutations,
+    mutationRatioWithinThreshold: mutationRatio <= maxMutationRatio,
+    noDeletes: Number(totals.delete || 0) === 0,
+  };
+  return {
+    mutationCount,
+    mutationRatio,
+    maxMutations,
+    maxMutationRatio,
+    checks,
+    safeToRequestApproval: Object.values(checks).every(Boolean),
+  };
+}

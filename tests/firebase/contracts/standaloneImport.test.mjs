@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import {
   classifyPreviewDocument,
   createImportManifest,
+  evaluateImportSafety,
   IMPORT_DOMAINS,
   validateImportManifest,
 } from '../../../scripts/firebase-standalone/import-contract.mjs';
@@ -28,5 +29,16 @@ assert.equal(manifest.domains.students.rowCounts.rows, 1);
 assert.equal(classifyPreviewDocument({ sourceContentHash: 'same' }, null), 'create');
 assert.equal(classifyPreviewDocument({ sourceContentHash: 'same' }, { sourceContentHash: 'same' }), 'unchanged');
 assert.equal(classifyPreviewDocument({ value: 2 }, { value: 1 }), 'update');
+assert.equal(classifyPreviewDocument(
+  { sourceContentHash: 'sheet-new', updatedAt: '2026-07-25T00:00:00.000Z' },
+  { sourceContentHash: 'firebase-new', updatedAt: '2026-07-26T00:00:00.000Z', updatedBy: 'owner@example.com' },
+), 'conflict');
+assert.equal(classifyPreviewDocument(
+  { sourceContentHash: 'sheet-new', updatedAt: '2026-07-26T00:00:00.000Z' },
+  { sourceContentHash: 'sheet-old', updatedAt: '2026-07-25T00:00:00.000Z', updatedBy: 'migration-gate-b' },
+), 'update');
+assert.equal(evaluateImportSafety({ create: 1, update: 0, unchanged: 99, conflict: 0, rejected: 0, delete: 0 }).safeToRequestApproval, true);
+assert.equal(evaluateImportSafety({ create: 0, update: 0, unchanged: 99, conflict: 1, rejected: 0, delete: 0 }).safeToRequestApproval, false);
+assert.equal(evaluateImportSafety({ create: 11, update: 0, unchanged: 89, conflict: 0, rejected: 0, delete: 0 }).safeToRequestApproval, false);
 assert.throws(() => validateImportManifest({ ...manifest, manifestChecksum: 'tampered' }), /checksum/);
 console.log('firebase standalone import contract tests ok');

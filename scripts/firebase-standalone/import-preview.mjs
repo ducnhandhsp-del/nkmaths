@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { classifyPreviewDocument, sha256, validateImportManifest } from './import-contract.mjs';
+import { canonicalJson, classifyPreviewDocument, evaluateImportSafety, sha256, validateImportManifest } from './import-contract.mjs';
 
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 const { applicationDefault, deleteApp, initializeApp } = require('firebase-admin/app');
@@ -56,7 +56,7 @@ try {
       const snapshots = await db.getAll(...batch.map(item => db.doc(item.path)));
       current.push(...snapshots.map(snapshot => snapshot.exists ? normalize(snapshot.data()) : null));
     }
-    const counts = { create: 0, update: 0, unchanged: 0, conflict: 0, rejected: 0 };
+    const counts = { create: 0, update: 0, unchanged: 0, conflict: 0, rejected: 0, delete: 0, firebaseOnlyPreserved: 0 };
     const changes = [];
     plan.documents.forEach((document, index) => {
       const action = classifyPreviewDocument(document.data, current[index]);
@@ -69,6 +69,12 @@ try {
     });
     const blockingIssues = plan.issues.filter(issue => issue.severity === 'critical' || issue.severity === 'high');
     counts.rejected = blockingIssues.length;
+    const plannedPaths = new Set(plan.documents.map(document => document.path));
+    const collectionPaths = new Set(plan.documents.map(document => document.path.split('/').slice(0, -1).join('/')));
+    for (const collectionPath of collectionPaths) {
+      const snapshot = await db.collection(collectionPath).get();
+      counts.firebaseOnlyPreserved += snapshot.docs.filter(document => !plannedPaths.has(document.ref.path)).length;
+    }
     domains[domain] = {
       snapshotId: plan.snapshotId,
       sourceChecksum: plan.sourceChecksum,
@@ -83,13 +89,27 @@ try {
   const totals = Object.values(domains).reduce((result, domain) => {
     Object.keys(result).forEach(key => result[key] += domain.counts[key]);
     return result;
-  }, { create: 0, update: 0, unchanged: 0, conflict: 0, rejected: 0 });
+  }, { create: 0, update: 0, unchanged: 0, conflict: 0, rejected: 0, delete: 0, firebaseOnlyPreserved: 0 });
+  const safety = evaluateImportSafety(totals, {
+    maxMutations: Number(arg('--max-mutations') || 100),
+    maxMutationRatio: Number(arg('--max-mutation-ratio') || 0.1),
+  });
+  const approvalCore = {
+    contractVersion: 'firebase-standalone-import-approval-v1',
+    environment,
+    projectId,
+    manifestChecksum: manifest.manifestChecksum,
+    totals,
+    domainPlanHashes: Object.fromEntries(Object.entries(domains).map(([domain, item]) => [domain, item.planHash])),
+  };
+  const approvalHash = sha256(canonicalJson(approvalCore));
   const checks = {
     environmentIsDev: environment === 'dev',
     routingWasLocked: routingBefore.data()?.globalWriteLocked === true,
     routingUnchanged: routingBefore.updateTime?.toMillis() === routingAfter.updateTime?.toMillis(),
     allPlansValid: Object.values(domains).every(domain => domain.canApply),
     noMutationAttempted: true,
+    conflictSafetyPassed: safety.safeToRequestApproval,
   };
   const report = {
     contractVersion: 'firebase-standalone-import-preview-v1',
@@ -101,6 +121,9 @@ try {
     mutationAttempted: false,
     domains,
     totals,
+    safety,
+    approvalRequiredForApply: true,
+    approvalHash,
     checks,
     verified: Object.values(checks).every(Boolean),
   };
@@ -112,4 +135,3 @@ try {
 } finally {
   await deleteApp(app);
 }
-

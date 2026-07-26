@@ -17,6 +17,7 @@ Cap nhat: 26/07/2026
 | `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md` | Bang chung Gate S1 Standalone boundary |
 | `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md` | Bang chung Gate S2 Firestore data authority |
 | `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md` | Bang chung Gate S3 import preview khong mutation |
+| `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md` | Bang chung Gate S4 conflict/no-delete/threshold guards |
 
 Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/Git/runtime.
 

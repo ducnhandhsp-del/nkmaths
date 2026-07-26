@@ -54,11 +54,13 @@ Bao cao: `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md`.
 
 ## Gate S4 - Conflict safety
 
-- [ ] Giu Firebase neu chi co tren Firebase hoac Firebase moi hon.
-- [ ] Khong xoa Firebase khi row vang tren Sheets.
-- [ ] Hai ben cung thay doi phai conflict, khong tu merge.
-- [ ] Co threshold dung job khi mutation/conflict vuot nguong.
-- [ ] Apply can lenh/phe duyet rieng cua owner.
+- [x] Giu Firebase neu chi co tren Firebase hoac Firebase moi hon.
+- [x] Khong xoa Firebase khi row vang tren Sheets.
+- [x] Hai ben cung thay doi phai conflict, khong tu merge.
+- [x] Co threshold dung job khi mutation/conflict vuot nguong.
+- [x] Apply can lenh/phe duyet rieng cua owner.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md`.
 
 ## Gate S5 - Controlled apply
 

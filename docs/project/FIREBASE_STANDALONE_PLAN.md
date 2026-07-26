@@ -92,12 +92,14 @@ Bang chung: `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_0
 
 Bang chung: `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md`.
 
-### Gate S4 - Conflict safety
+### Gate S4 - Conflict safety - DAT 26/07/2026
 
 - Phat hien thay doi hai ben.
 - Khong tu dong ghi de Firebase moi hon.
 - Khong xoa ban ghi Firebase vang tren Sheets.
 - Co nguong dung va phe duyet owner.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md`.
 
 ### Gate S5 - Controlled apply
 
