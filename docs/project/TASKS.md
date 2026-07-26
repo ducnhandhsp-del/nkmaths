@@ -44,11 +44,13 @@ Bao cao: `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_2
 
 ## Gate S3 - Sheets import preview
 
-- [ ] Tao import manifest gom checksum, extract time, domain va row counts.
-- [ ] Validate schema va stable IDs.
-- [ ] Dev dry-run khong mutation.
-- [ ] Bao cao `create/update/unchanged/conflict/rejected`.
-- [ ] Luu artifact va checksum de staging dung dung input da duyet.
+- [x] Tao import manifest gom checksum, extract time, domain va row counts.
+- [x] Validate schema va stable IDs.
+- [x] Dev dry-run khong mutation.
+- [x] Bao cao `create/update/unchanged/conflict/rejected`.
+- [x] Luu artifact va checksum de staging dung dung input da duyet.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md`.
 
 ## Gate S4 - Conflict safety
 

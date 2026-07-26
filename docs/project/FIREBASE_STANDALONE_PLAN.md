@@ -83,12 +83,14 @@ Bang chung: `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.m
 
 Bang chung: `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md`.
 
-### Gate S3 - Import preview
+### Gate S3 - Import preview - DAT 26/07/2026
 
 - Snapshot validator va manifest.
 - Dev dry-run.
 - Bao cao create/update/unchanged/conflict/rejected.
 - Khong mutation khi preview.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md`.
 
 ### Gate S4 - Conflict safety
 

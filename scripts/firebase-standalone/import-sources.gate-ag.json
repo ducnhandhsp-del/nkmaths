@@ -1,0 +1,9 @@
+{
+  "students": "output/migration/students/students-live-2026-07-26-gate-ag.json",
+  "training": "output/migration/training/training-live-2026-07-26-gate-ag.json",
+  "operations": "output/migration/operations/operations-live-2026-07-26-gate-ag.json",
+  "scores": "output/migration/scores/scores-live-2026-07-26-gate-ag.json",
+  "finance": "output/migration/finance/finance-live-2026-07-26-gate-ag.json",
+  "reports": "output/migration/reports/reports-live-2026-07-26-gate-ag.json"
+}
+
