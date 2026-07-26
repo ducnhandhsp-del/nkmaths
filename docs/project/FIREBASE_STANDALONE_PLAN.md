@@ -67,11 +67,13 @@ Khong hard-delete Firestore tu job import. Lifecycle nhu nghi hoc, be giang, voi
 
 ## 5. Cac gate moi
 
-### Gate S1 - Standalone boundary
+### Gate S1 - Standalone boundary - DAT 26/07/2026
 
 - Loai bo runtime dependency vao GAS/admin token.
 - Xac nhan Firebase Auth, App Check, Firestore va Functions tu chu.
 - UI khong hien nhan migration/cutover/Vercel.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md`.
 
 ### Gate S2 - Standalone data authority
 
@@ -133,4 +135,3 @@ Firebase Standalone duoc xem la san sang su dung thuong xuyen khi:
 - Khong tu dong import theo lich.
 - Khong coi Sheets la source of truth sau khi Firebase bat dau van hanh.
 - Parent Portal va app Hoc tap/Bai tap ve nha la cac san pham/giai doan rieng.
-

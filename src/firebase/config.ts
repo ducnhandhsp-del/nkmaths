@@ -110,3 +110,9 @@ export function assertBackendEnvironment(
     throw new Error(`Sai Firebase region: build=${config.functionsRegion}, backend=${backend.region}.`);
   }
 }
+
+export function assertStandaloneAdminConfig(config: FirebaseClientConfig) {
+  if (!config.enabled || config.profile !== 'firebase') {
+    throw new Error('Firebase Admin Standalone bat buoc dung VITE_BACKEND_PROFILE=firebase.');
+  }
+}

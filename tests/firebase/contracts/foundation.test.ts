@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { assertDomainMutationAllowed, parseSystemCapabilitiesEnvelope } from '../../../src/data/contracts/capabilities';
 import { createRepositoryContext } from '../../../src/data/repositories/repositoryFactory';
-import { readFirebaseClientConfig, assertBackendEnvironment } from '../../../src/firebase/config';
+import { readFirebaseClientConfig, assertBackendEnvironment, assertStandaloneAdminConfig } from '../../../src/firebase/config';
 import { assertPortalDoesNotPersist, getFirebaseCachePolicy } from '../../../src/firebase/persistence';
 
 const legacy = readFirebaseClientConfig({});
@@ -43,6 +43,13 @@ assert.throws(
 
 assert.doesNotThrow(() => assertBackendEnvironment(local, { environment: 'local', region: 'asia-southeast1' }));
 assert.throws(() => assertBackendEnvironment(local, { environment: 'staging', region: 'asia-southeast1' }), /Sai Firebase environment/);
+assert.throws(() => assertStandaloneAdminConfig(local), /VITE_BACKEND_PROFILE=firebase/);
+
+const standaloneLocal = readFirebaseClientConfig({
+  VITE_BACKEND_PROFILE: 'firebase',
+  VITE_FIREBASE_ENV: 'local',
+});
+assert.doesNotThrow(() => assertStandaloneAdminConfig(standaloneLocal));
 
 const portalCache = getFirebaseCachePolicy('portal');
 assert.equal(portalCache.persistent, false);

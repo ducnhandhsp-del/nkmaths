@@ -14,6 +14,7 @@ Cap nhat: 26/07/2026
 | `docs/project/TASKS.md` | Backlog va thu tu cong viec hien tai |
 | `docs/project/QA_RELEASE_CHECKLIST.md` | Checklist Standalone release/pilot |
 | `docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md` | Bang chung Gate AG moi nhat |
+| `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md` | Bang chung Gate S1 Standalone boundary |
 
 Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/Git/runtime.
 

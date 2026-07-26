@@ -6,6 +6,7 @@ import { defineConfig, loadEnv } from 'vite';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const environment = env.VITE_FIREBASE_ENV;
+  if (env.VITE_BACKEND_PROFILE !== 'firebase') throw new Error('Admin Firebase Standalone bat buoc dung firebase profile.');
   if (environment !== 'dev' && environment !== 'staging') throw new Error('Admin Firebase build chỉ chấp nhận dev/staging.');
   return {
     plugins: [react(), tailwindcss()],

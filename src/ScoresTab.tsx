@@ -606,7 +606,7 @@ export default function ScoresTab({
   }, [finalizedForGradebook, initialStudentId, studentById]);
 
   const openScores = (assessment: Assessment) => {
-    if (!contractReady) return toast.error('Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Hãy tải lại sau khi cập nhật GAS.');
+    if (!contractReady) return toast.error('Nguồn dữ liệu Điểm số chưa dùng contract roster an toàn. Hãy tải lại dữ liệu.');
     setScoreAssessment(assessment);
   };
   const saveAssessment = async (input: AssessmentInput) => {
@@ -625,7 +625,7 @@ export default function ScoresTab({
     setShowAssessment(true);
   };
   const openRecordFlow = () => {
-    if (!contractReady) return toast.error('Cần cập nhật GAS Điểm số trước khi ghi điểm');
+    if (!contractReady) return toast.error('Cần đồng bộ dữ liệu Điểm số trước khi ghi điểm');
     if (pendingAssessments.length === 0) return createAssessment(true);
     if (pendingAssessments.length === 1) return openScores(pendingAssessments[0]);
     setShowScorePicker(true);

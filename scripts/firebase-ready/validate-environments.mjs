@@ -7,7 +7,7 @@ const rc=JSON.parse(readFileSync('.firebaserc','utf8'));
 for(const [env,project] of Object.entries(allowed)){
  if(rc.projects?.[env]!==project)errors.push(`${env}: alias sai project`);
  const clientPath=`.env.firebase.${env}-admin.local`,functionPath=`functions/.env.${project}`;
- if(!existsSync(clientPath))errors.push(`${env}: thiếu ${clientPath}`);else{const e=parse(clientPath);if(e.VITE_FIREBASE_ENV!==env)errors.push(`${env}: VITE_FIREBASE_ENV sai`);if(e.VITE_FIREBASE_PROJECT_ID!==project)errors.push(`${env}: project client sai`);if(!['hybrid','firebase'].includes(e.VITE_BACKEND_PROFILE))errors.push(`${env}: profile không an toàn`);if(env==='staging'&&e.VITE_BACKEND_PROFILE!=='firebase')errors.push('staging: admin phải dùng firebase profile');if(e.VITE_FIREBASE_FUNCTIONS_REGION!=='asia-southeast1')errors.push(`${env}: region sai`);if(env==='staging'&&!e.VITE_FIREBASE_APP_CHECK_SITE_KEY)errors.push('staging: thiếu App Check');}
+ if(!existsSync(clientPath))errors.push(`${env}: thiếu ${clientPath}`);else{const e=parse(clientPath);if(e.VITE_FIREBASE_ENV!==env)errors.push(`${env}: VITE_FIREBASE_ENV sai`);if(e.VITE_FIREBASE_PROJECT_ID!==project)errors.push(`${env}: project client sai`);if(e.VITE_BACKEND_PROFILE!=='firebase')errors.push(`${env}: Admin Standalone phải dùng firebase profile`);if(e.VITE_FIREBASE_FUNCTIONS_REGION!=='asia-southeast1')errors.push(`${env}: region sai`);if(env==='staging'&&!e.VITE_FIREBASE_APP_CHECK_SITE_KEY)errors.push('staging: thiếu App Check');}
  if(!existsSync(functionPath)||parse(functionPath).LTN_FIREBASE_ENV!==env)errors.push(`${env}: functions environment sai`);
 }
 const firebase=JSON.parse(readFileSync('firebase.json','utf8')),publicDirs=(firebase.hosting||[]).map(x=>String(x.public||''));

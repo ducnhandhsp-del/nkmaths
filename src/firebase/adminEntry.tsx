@@ -6,9 +6,10 @@ import '../index.css';
 import App from '../App';
 import { initializeFirebaseAppCheck } from './appCheck';
 import { getAdminFirebaseAuth, signInAdminWithGoogle, signOutAdmin } from './auth';
-import { readFirebaseClientConfig } from './config';
+import { assertStandaloneAdminConfig, readFirebaseClientConfig } from './config';
 
 const config = readFirebaseClientConfig();
+assertStandaloneAdminConfig(config);
 
 function FirebaseAdminGate() {
   const [user, setUser] = useState<User | null | undefined>(undefined);

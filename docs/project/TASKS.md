@@ -25,10 +25,12 @@ Muc tieu hien tai la hoan thien **Firebase Standalone** thanh app tu chu, co con
 
 ## Gate S1 - Standalone boundary
 
-- [ ] Xac nhan runtime Admin khong goi GAS.
-- [ ] Xac nhan khong con yeu cau admin token cua GAS.
-- [ ] Xac nhan UI khong hien nhan migration/cutover/Vercel.
-- [ ] Ghi lai environment/routing status Firebase dev/staging.
+- [x] Xac nhan runtime Admin khong goi GAS.
+- [x] Xac nhan khong con yeu cau admin token cua GAS.
+- [x] Xac nhan UI khong hien nhan migration/cutover/Vercel.
+- [x] Ghi lai environment/routing status Firebase dev/staging.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md`.
 
 ## Gate S2 - Standalone data authority
 

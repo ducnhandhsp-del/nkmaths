@@ -12,9 +12,10 @@ Trang thai canonical moi nhat nam tai:
 docs/project/AI_HANDOFF_CURRENT.md
 docs/project/FIREBASE_STANDALONE_PLAN.md
 docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md
 ```
 
-Tai checkpoint Gate AG `b8046f9`, Firebase dev/staging da parity `12/12` va dat readiness ky thuat. Staging dang khoa ghi trong khi chuan bi cac gate Standalone S1-S7. Khong tu dong mo ghi, import Sheets, deploy hay thay doi Vercel.
+Tai checkpoint Gate AG `b8046f9`, Firebase dev/staging da parity `12/12` va dat readiness ky thuat. Gate S1 Standalone boundary da dat; cong viec active la Gate S2. Staging van dang khoa ghi. Khong tu dong mo ghi, import Sheets, deploy hay thay doi Vercel.
 
 Sau moi thay doi quan trong phai chay:
 

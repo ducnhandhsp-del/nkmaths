@@ -11,6 +11,7 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 - Sheets chi la nguon import theo lenh owner; khong dong bo nen/hai chieu.
 - Firebase Foundation va cac domain Admin chinh da duoc trien khai dev/staging.
 - Gate AG dat readiness ky thuat.
+- Gate S1 Standalone boundary da dat.
 - Staging dang khoa ghi trong khi hoan thien gates S1-S7.
 - Parent Portal Firebase de sau khi Admin app hoan thanh pilot/on dinh.
 
@@ -27,6 +28,7 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 | Thue phong | Firebase flow, E2E va recovery drill da dat |
 | Admin app Firebase staging | Hoat dong, hien khoa ghi |
 | Backup/rollback/monitoring | Dat readiness ky thuat |
+| Standalone boundary | Gate S1 dat |
 | Sheets Import on Demand | Can hoan thien S3-S5 |
 | Standalone usage pilot | Can thuc hien S6 |
 | Ready for regular use | Chua chot; phu thuoc S7 |
@@ -43,6 +45,8 @@ Chi tiet canonical: `docs/project/AI_HANDOFF_CURRENT.md`
 - AC-AF: tai cau truc Diem so, lifecycle, canh bao, thong ke va lien ket.
 - AG: delta moi 26/07, parity 12/12, backup va final readiness.
 - S1-S7: boundary Standalone, data authority, import on demand, conflict safety, controlled apply, pilot va regular-use readiness.
+
+S1 da dat ngay 26/07/2026. Cong viec active chuyen sang S2.
 
 Bao cao co bang chung moi nhat:
 

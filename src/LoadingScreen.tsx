@@ -180,7 +180,7 @@ export default function LoadingScreen({
       {(showSlowHint || error) && (
         <div style={{ marginTop: 18, display: 'grid', gap: 10, justifyItems: 'center', maxWidth: 420, textAlign: 'center' }}>
           <p style={{ margin: 0, color: 'rgba(255,255,255,0.88)', fontSize: 14, fontWeight: 700, lineHeight: 1.45 }}>
-            {error || 'Google Apps Script đang phản hồi chậm hơn bình thường. Hệ thống vẫn đang tự tải lại.'}
+            {error || 'Kết nối dữ liệu đang phản hồi chậm hơn bình thường. Hệ thống vẫn đang tự tải lại.'}
           </p>
           {error && onRetry && (
             <button

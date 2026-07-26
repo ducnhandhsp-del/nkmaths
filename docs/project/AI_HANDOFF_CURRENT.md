@@ -82,6 +82,22 @@ Bao cao chi tiet:
 docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md
 ```
 
+### Gate S1
+
+Gate S1 Standalone boundary da dat:
+
+- Firebase Admin dev/staging bat buoc profile `firebase`.
+- Admin entry tu choi `legacy/hybrid`.
+- Google Login la cua vao duy nhat cua Firebase Admin.
+- UI Firebase khong yeu cau admin token va khong hien nhan migration/cutover/Vercel.
+- Contract, Emulator E2E, dev/staging build va desktop/mobile login smoke dat.
+
+Bao cao:
+
+```text
+docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md
+```
+
 ## 4. Snapshot du lieu canonical 26/07/2026
 
 | Chi so | Snapshot Sheets 26/07 | Firebase staging |
@@ -159,13 +175,12 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 ## 8. Viec con lai theo ke hoach Standalone
 
 1. Kiem tra mau cac warning chuyen can/enrollment.
-2. Gate S1: xac nhan boundary, khong con runtime dependency vao GAS/admin token.
-3. Gate S2: xac nhan tat ca domain Firebase dung Firestore lam data authority.
-4. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
-5. Gate S4: hoan thien conflict safety va no-delete guard.
-6. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
-7. Gate S6: pilot ghi Firebase staging co kiem soat.
-8. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
+2. Gate S2: xac nhan tat ca domain Firebase dung Firestore lam data authority.
+3. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
+4. Gate S4: hoan thien conflict safety va no-delete guard.
+5. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
+6. Gate S6: pilot ghi Firebase staging co kiem soat.
+7. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
 
 ## 9. Lenh kiem tra bat buoc
 

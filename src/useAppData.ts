@@ -526,10 +526,11 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       } else {
         if (fallbackCache?.meta) setCacheMeta({ ...fallbackCache.meta, source: 'cache' });
         setSyncState('error');
+        const remoteSource = backendConfig.profile === 'firebase' ? 'Firebase' : 'Google Apps Script';
         setInitialLoadError(
           err.message?.includes('timeout')
-            ? 'Google Apps Script phản hồi chậm. Hệ thống đang tự tải lại để đảm bảo dữ liệu mới trước khi làm việc.'
-            : 'Chưa tải được dữ liệu mới từ Google Sheets. Hệ thống sẽ tự tải lại sau ít giây.'
+            ? `${remoteSource} phản hồi chậm. Hệ thống đang tự tải lại để đảm bảo dữ liệu mới trước khi làm việc.`
+            : `Chưa tải được dữ liệu mới từ ${remoteSource}. Hệ thống sẽ tự tải lại sau ít giây.`
         );
       }
     } finally {

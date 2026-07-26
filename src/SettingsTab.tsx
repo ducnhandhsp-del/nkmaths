@@ -36,6 +36,7 @@ interface Props {
   scriptUrl: string;
   adminToken: string;
   requiresAdminToken?: boolean;
+  dataSource?: 'firebase' | 'sheets';
   gsOk: boolean | null;  saving: boolean; loadData: () => void;
   cacheMeta?: CacheMeta | null; syncState?: DataSyncState;
   baseTuition: number;   setBaseTuition: (v: number) => void;
@@ -245,7 +246,7 @@ function TemplateModal({ open, onClose, initial, onSave }: {
 ══════════════════════════════════════════════════════════════════ */
 export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
-  scriptUrl, adminToken, requiresAdminToken = true, gsOk, saving, loadData, cacheMeta, syncState,
+  scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
 }: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
@@ -260,12 +261,13 @@ export default function SettingsTab({
   const [showDeleteTpl, setShowDeleteTpl] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const isMobile = useIsMobile();
+  const isFirebase = dataSource === 'firebase';
 
   useEffect(() => { setCacheSize(getCacheSize()); }, []);
   useEffect(() => { const t = templates.find(t => t.id === activeTplId); if (t) setTplContent(t.content); }, [activeTplId, templates]);
 
   const currentSettingsKey = JSON.stringify({
-    bankId, accountNo, accountName, scriptUrl, baseTuition, schoolYear, tuitionDueDay,
+    bankId, accountNo, accountName, scriptUrl: isFirebase ? '' : scriptUrl, baseTuition, schoolYear, tuitionDueDay,
     templates, tplContent,
   });
   const [lastSavedKey, setLastSavedKey] = useState(currentSettingsKey);
@@ -273,9 +275,9 @@ export default function SettingsTab({
 
   type SettingIssue = { label: string; detail: string; tone: 'danger' | 'warning'; section: string };
   const settingIssues: SettingIssue[] = [];
-  if (requiresAdminToken && !adminToken.trim()) settingIssues.push({ label: 'Thiếu khóa quản trị', detail: 'Các thao tác quản trị cần mã xác thực hợp lệ.', tone: 'danger', section: 'system' });
-  if (!scriptUrl.trim()) settingIssues.push({ label: 'Thiếu nguồn đồng bộ', detail: 'App chưa có nguồn dữ liệu Google Sheets.', tone: 'danger', section: 'system' });
-  else if (!scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) settingIssues.push({ label: 'Nguồn đồng bộ chưa chuẩn', detail: 'Cấu hình kết nối cần được kiểm tra lại.', tone: 'warning', section: 'system' });
+  if (!isFirebase && requiresAdminToken && !adminToken.trim()) settingIssues.push({ label: 'Thiếu khóa quản trị', detail: 'Các thao tác quản trị cần mã xác thực hợp lệ.', tone: 'danger', section: 'system' });
+  if (!isFirebase && !scriptUrl.trim()) settingIssues.push({ label: 'Thiếu nguồn đồng bộ', detail: 'App chưa có nguồn dữ liệu Google Sheets.', tone: 'danger', section: 'system' });
+  else if (!isFirebase && !scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) settingIssues.push({ label: 'Nguồn đồng bộ chưa chuẩn', detail: 'Cấu hình kết nối cần được kiểm tra lại.', tone: 'warning', section: 'system' });
   if (baseTuition <= 0) settingIssues.push({ label: 'Học phí chưa hợp lệ', detail: 'Mức học phí mặc định phải lớn hơn 0.', tone: 'danger', section: 'finance' });
   const schoolYearMatch = schoolYear.trim().match(/^(\d{4})-(\d{4})$/);
   const isValidSchoolYear = !!schoolYearMatch && Number(schoolYearMatch[2]) === Number(schoolYearMatch[1]) + 1;
@@ -285,17 +287,26 @@ export default function SettingsTab({
 
   /* ── Handlers ─────────────────────────────────────────────────── */
   const handleLoadData = () => {
-    if (!scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) { toast.error('Script URL không hợp lệ'); return; }
-    if (requiresAdminToken && !adminToken.trim()) { toast.error('Khóa quản trị không hợp lệ'); return; }
+    if (!isFirebase && !scriptUrl.trim().startsWith('https://script.google.com/macros/s/')) { toast.error('Script URL không hợp lệ'); return; }
+    if (!isFirebase && requiresAdminToken && !adminToken.trim()) { toast.error('Khóa quản trị không hợp lệ'); return; }
     loadData();
   };
   const handleClearCache = async () => {
-    if (!(await confirm('Xóa cache offline?', 'Dữ liệu tạm trong trình duyệt sẽ bị xóa, sau đó app tải lại từ Google Sheets.', 'warning'))) return;
-    try { localStorage.removeItem('ltn-cache'); setCacheSize(getCacheSize()); toast.success('Đã xóa cache offline'); loadData(); }
+    const reloadSource = isFirebase ? 'Firebase' : 'Google Sheets';
+    if (!(await confirm('Xóa cache offline?', `Dữ liệu tạm trong trình duyệt sẽ bị xóa, sau đó app tải lại từ ${reloadSource}.`, 'warning'))) return;
+    try {
+      if (isFirebase) {
+        Object.keys(localStorage).filter(key => key.startsWith('ltn-cache-firebase-')).forEach(key => localStorage.removeItem(key));
+      } else {
+        localStorage.removeItem('ltn-cache');
+      }
+      setCacheSize(getCacheSize()); toast.success('Đã xóa cache offline'); loadData();
+    }
     catch { toast.error('Không xóa được cache'); }
   };
   const handleResetSettings = async () => {
-    if (!(await confirm('Reset cài đặt ứng dụng?', 'Chỉ xóa cài đặt lưu trên trình duyệt này. Dữ liệu Google Sheets không bị ảnh hưởng.', 'danger'))) return;
+    const protectedSource = isFirebase ? 'Dữ liệu Firestore không bị ảnh hưởng.' : 'Dữ liệu Google Sheets không bị ảnh hưởng.';
+    if (!(await confirm('Reset cài đặt ứng dụng?', `Chỉ xóa cài đặt lưu trên trình duyệt này. ${protectedSource}`, 'danger'))) return;
     try {
       localStorage.removeItem('ltn-settings');
       toast.success('Đã reset cài đặt đã lưu. Tải lại trang để dùng mặc định.');
@@ -312,8 +323,13 @@ export default function SettingsTab({
       toast.error('Niên khóa cần gồm hai năm liền kề, ví dụ 2026-2027'); return;
     }
     const previousSettings = loadSettings() || {};
+    const { adminToken: _legacyToken, scriptUrl: _legacyScriptUrl, ...safeSettings } = previousSettings as any;
     setZaloTpl(tplContent);
-    saveSettings({ ...previousSettings, baseTuition, schoolYear, tuitionDueDay, zaloTpl: tplContent, bankId, accountNo, accountName, scriptUrl });
+    saveSettings({
+      ...safeSettings,
+      baseTuition, schoolYear, tuitionDueDay, zaloTpl: tplContent, bankId, accountNo, accountName,
+      ...(!isFirebase ? { scriptUrl } : {}),
+    });
     saveTemplates(templates);
     setLastSavedKey(currentSettingsKey);
     toast.success('Đã lưu cài đặt');
@@ -346,7 +362,7 @@ export default function SettingsTab({
   const activeTpl = templates.find(t => t.id === activeTplId);
   // FIX: xoá activeNav — computed nhưng không dùng ở đâu trong JSX
 
-  const connText  = gsOk === true ? 'Kết nối thành công' : gsOk === false ? 'Lỗi kết nối' : 'Đang kiểm tra...';
+  const connText  = gsOk === true ? (isFirebase ? 'Firebase đã kết nối' : 'Kết nối thành công') : gsOk === false ? 'Lỗi kết nối' : 'Đang kiểm tra...';
   const cacheTimeText = cacheMeta?.cachedAt
     ? new Date(cacheMeta.cachedAt).toLocaleString('vi-VN')
     : 'Chưa có metadata cache';
@@ -354,7 +370,7 @@ export default function SettingsTab({
     syncState === 'syncing' ? 'Đang đồng bộ'
       : syncState === 'cache' ? 'Đang dùng dữ liệu lưu gần nhất'
         : syncState === 'error' ? 'Chưa đồng bộ được'
-          : syncState === 'fresh' ? 'Dữ liệu mới từ Google Sheets'
+          : syncState === 'fresh' ? (isFirebase ? 'Dữ liệu mới từ Firebase' : 'Dữ liệu mới từ Google Sheets')
             : 'Sẵn sàng';
 
   return (
@@ -444,7 +460,7 @@ export default function SettingsTab({
         <summary style={{ padding: '12px 14px', fontSize: 13, fontWeight: 900, color: '#334155' }}>Hệ thống & dữ liệu</summary>
         <div style={{ borderTop: '1px solid #eef2f7', padding: 14, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>
           <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 9, background: '#f8fafc' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Cache offline</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Cập nhật: {cacheTimeText} · {cacheSize || '…'}</p><Button intent="danger" variant="outline" size="sm" icon={<Trash2 size={13} />} onClick={handleClearCache}>Xóa cache</Button></div>
-          <div style={{ padding: 12, border: '1px solid #fecaca', borderRadius: 9, background: '#fffafa' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Dữ liệu trình duyệt</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Reset chỉ xóa cài đặt local, không xóa Google Sheets.</p><Button intent="danger" variant="outline" size="sm" onClick={handleResetSettings}>Reset cài đặt</Button></div>
+          <div style={{ padding: 12, border: '1px solid #fecaca', borderRadius: 9, background: '#fffafa' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Dữ liệu trình duyệt</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Reset chỉ xóa cài đặt local, không xóa {isFirebase ? 'Firestore' : 'Google Sheets'}.</p><Button intent="danger" variant="outline" size="sm" onClick={handleResetSettings}>Reset cài đặt</Button></div>
         </div>
       </details>
 

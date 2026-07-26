@@ -702,6 +702,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   scriptUrl={scriptUrl}
                   adminToken={adminToken}
                   requiresAdminToken={backendConfig.profile === 'legacy'}
+                  dataSource={backendConfig.profile === 'firebase' ? 'firebase' : 'sheets'}
                   gsOk={gsOk}
                   cacheMeta={cacheMeta}
                   syncState={syncState}
