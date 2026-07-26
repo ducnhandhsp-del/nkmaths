@@ -75,12 +75,14 @@ Bao cao: `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md`.
 
 ## Gate S6 - Standalone usage pilot
 
-- [ ] Chon giao dich pilot co the void/cleanup.
-- [ ] Mo ghi Firebase staging trong cua so ngan.
-- [ ] Thu read/write tung domain chinh tren desktop/mobile.
-- [ ] Kiem tra cache, reload, report va idempotency.
-- [ ] Theo doi Auth/App Check/session/network/Functions/audit.
-- [ ] Ghi nhan va sua cac bug Firebase thuc te.
+- [x] Chon giao dich pilot co the void/cleanup.
+- [x] Mo ghi Firebase staging trong cua so ngan.
+- [x] Thu read/write tung domain chinh va smoke responsive desktop/mobile.
+- [x] Kiem tra cleanup, report va idempotency.
+- [x] Theo doi Auth/App Check/Functions/audit bang Emulator E2E, candidate QA va staging service pilot.
+- [x] Sua lifecycle Diem so trong pilot: mo lai khao sat truoc khi huy.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.md`.
 
 ## Gate S7 - Ready for regular use
 

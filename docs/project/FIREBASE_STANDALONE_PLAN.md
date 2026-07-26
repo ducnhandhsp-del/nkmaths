@@ -110,12 +110,14 @@ Bang chung: `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md`.
 
 Bang chung: `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md`.
 
-### Gate S6 - Standalone usage pilot
+### Gate S6 - Standalone usage pilot - DAT 26/07/2026
 
 - Mo ghi staging theo pham vi duyet.
 - Kiem tra desktop/mobile va tung domain.
 - Theo doi Auth, App Check, Functions, cache, audit va bao cao.
 - Sua loi Firebase doc lap, khong lien ket van hanh voi Vercel.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.md`.
 
 ### Gate S7 - Ready for regular use
 
