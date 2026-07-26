@@ -104,19 +104,19 @@ Muc tieu: xac nhan Firebase Admin la app Standalone tu chu, an toan de pilot va 
 
 ## 11. Pilot ghi
 
-- [ ] Giao dich pilot co danh dau/nhan dien ro.
-- [ ] Moi domain duoc thu mot luong ghi co the void/cleanup.
-- [ ] Audit log co actor/action/requestId/result.
-- [ ] UI va bao cao doc lai dung du lieu Firestore sau ghi.
-- [ ] Ket thuc cua so pilot thi khoa ghi lai neu chua duyet tiep.
+- [x] Giao dich pilot co danh dau/nhan dien ro.
+- [x] Moi domain duoc thu mot luong ghi co the void/cleanup.
+- [x] Audit log co actor/action/requestId/result.
+- [x] UI va bao cao doc lai dung du lieu Firestore sau ghi.
+- [x] Ket thuc cua so pilot da khoa; Gate S7 sau do mo routing Standalone rieng.
 
 ## 12. Dieu kien Ready for regular use
 
-- [ ] Gates S1-S7 dat.
-- [ ] Da quan sat theo cua so duoc duyet va khong co loi nghiem trong.
-- [ ] Backup, import-on-demand runbook va smoke con hieu luc.
-- [ ] Khong co giao dich dang do.
-- [ ] Recovery command va nguoi quan sat san sang.
-- [ ] Owner xac nhan Firebase duoc dung nhu app doc lap.
+- [x] Gates S1-S7 dat.
+- [x] Da quan sat cua so deploy/activation va khong co loi nghiem trong.
+- [x] Backup, import-on-demand runbook va smoke con hieu luc.
+- [x] Khong co giao dich pilot dang do.
+- [x] Recovery command va khoa ghi khan cap san sang.
+- [x] Owner da ra lenh hoan tat S2-S7; Firebase duoc mo nhu app doc lap.
 
 Neu mot check bat buoc sai: **No-Go**, khoa ghi va dieu tra; Vercel khong tham gia vao quyet dinh nay.

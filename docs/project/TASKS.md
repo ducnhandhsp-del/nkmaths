@@ -86,11 +86,13 @@ Bao cao: `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.m
 
 ## Gate S7 - Ready for regular use
 
-- [ ] Khong co loi nghiem trong trong cua so quan sat da duyet.
-- [ ] Smoke Auth/doc/ghi/report/idempotency desktop/mobile dat.
-- [ ] Backup/recovery va Sheets Import on Demand runbook dat.
-- [ ] Dashboard/bao cao phan anh dung du lieu Firestore.
-- [ ] Owner xac nhan Firebase san sang su dung nhu app rieng.
+- [x] Khong co loi nghiem trong trong cua so deploy/activation; Cloud Logging 30 phut co 0 entry severity ERROR.
+- [x] Smoke Auth/doc/ghi/report/idempotency va responsive desktop/mobile dat.
+- [x] Backup/recovery va Sheets Import on Demand runbook dat.
+- [x] Dashboard/bao cao co monthly summaries Firestore va verifier dat.
+- [x] Firebase staging da mo `standalone`, 7/7 domain ghi Firebase, co the dung nhu app rieng.
+
+Bao cao: `docs/specs/FIREBASE_GATE_S7_REGULAR_USE_READINESS_REPORT_2026_07_26.md`.
 
 ## Deferred
 
@@ -109,7 +111,7 @@ Bao cao: `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.m
 - [ ] Khong deploy Vercel.
 - [ ] Khong sua GAS/Sheets.
 - [ ] Khong import Sheets neu chua co lenh owner va preview.
-- [ ] Khong mo Firebase write ngoai cua so duoc duyet.
+- [ ] Khong doi routing Standalone/lock neu khong co lenh owner hoac xu ly su co theo runbook.
 - [ ] Khong ghi nguoc Firebase ve Sheets.
 - [ ] Khong xoa artifact/worktree tam.
 

@@ -13,6 +13,7 @@ Cap nhat: 26/07/2026
 | `docs/project/PROJECT_STATUS.md` | Tom tat tien do hien tai |
 | `docs/project/TASKS.md` | Backlog va thu tu cong viec hien tai |
 | `docs/project/QA_RELEASE_CHECKLIST.md` | Checklist Standalone release/pilot |
+| `docs/project/FIREBASE_STANDALONE_RUNBOOK.md` | Van hanh hang ngay, import theo yeu cau, khoa ghi va phuc hoi |
 | `docs/specs/FIREBASE_GATE_AG_PRODUCTION_READINESS_REPORT_2026_07_26.md` | Bang chung Gate AG moi nhat |
 | `docs/specs/FIREBASE_GATE_S1_STANDALONE_BOUNDARY_REPORT_2026_07_26.md` | Bang chung Gate S1 Standalone boundary |
 | `docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md` | Bang chung Gate S2 Firestore data authority |
@@ -20,6 +21,7 @@ Cap nhat: 26/07/2026
 | `docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md` | Bang chung Gate S4 conflict/no-delete/threshold guards |
 | `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md` | Bang chung Gate S5 controlled apply/backup/audit/replay |
 | `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.md` | Bang chung Gate S6 staging write pilot, cleanup, deploy va responsive smoke |
+| `docs/specs/FIREBASE_GATE_S7_REGULAR_USE_READINESS_REPORT_2026_07_26.md` | Bang chung Gate S7 regular-use routing va final readiness |
 
 Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/Git/runtime.
 

@@ -58,7 +58,7 @@ checkpoint Gate AG: b8046f9
 - App Check tach cho Admin va Parent Portal.
 - Firestore, Cloud Functions, Security Rules, Hosting, monitoring va budget alert da co.
 - Admin app doc du lieu Firebase.
-- Toan bo ghi staging hien dang khoa.
+- Staging dang o `readyRouting.mode=standalone`; 7/7 domain doc/ghi Firebase.
 - Flag legacy `productionCutover=false` van co the ton tai nhu environment guard, nhung cutover khong con la muc tieu san pham.
 - Parent Portal Firebase tiep tuc de sau khi Admin app on dinh.
 
@@ -115,11 +115,30 @@ Bao cao:
 docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
 ```
 
+### Gates S3-S7
+
+- S3: manifest va dev preview khong mutation dat.
+- S4: conflict/no-delete/threshold/approval guard dat.
+- S5: managed backup, controlled apply, audit, replay, parity va recovery dat.
+- S6: reversible staging write pilot cho tat ca domain, cleanup va desktop/mobile smoke dat.
+- S7: Functions/Hosting health, regression, Cloud Logging, runbook va final verifier dat.
+- Routing staging hien la `standalone`; `globalWriteLocked=false`, 7/7 domain ghi Firebase.
+
+Bao cao:
+
+```text
+docs/specs/FIREBASE_GATE_S3_IMPORT_PREVIEW_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S4_CONFLICT_SAFETY_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.md
+docs/specs/FIREBASE_GATE_S7_REGULAR_USE_READINESS_REPORT_2026_07_26.md
+```
+
 ## 4. Snapshot du lieu canonical 26/07/2026
 
 | Chi so | Snapshot Sheets 26/07 | Firebase staging |
 | --- | ---: | ---: |
-| Hoc sinh | 85 | 85 |
+| Hoc sinh | 85 | 86 (gom 1 Firebase-only duoc bao ton) |
 | Giao vien | 2 | 2 |
 | Lop | 10 | 10 |
 | Buoi hoc | 126 | 126 |
@@ -187,15 +206,14 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 - Bundle JavaScript co chunk lon hon 500 kB.
 - Auth/App Check va cache da cai thien, nhung van can quan sat tren mang thuc.
 - Managed export da dat; restore that tren project tach rieng chua duoc dung lam quy trinh hang ngay.
-- Import on demand chua duoc coi la hoan tat cho den khi co preview, conflict guard, backup, audit va post-import parity.
+- Import on demand da co preview, conflict guard, backup, audit va post-import verification; chi chay khi owner ra lenh.
 
 ## 8. Viec con lai theo ke hoach Standalone
 
-1. Gate S3: hoan thien snapshot manifest va dry-run preview tren dev.
-2. Gate S4: hoan thien conflict safety va no-delete guard.
-3. Gate S5: backup, controlled apply, audit, parity va recovery rehearsal.
-4. Gate S6: pilot ghi Firebase staging co kiem soat.
-5. Gate S7: quan sat, smoke desktop/mobile va chot san sang su dung thuong xuyen.
+1. Su dung Firebase Admin thuong xuyen va bao loi thuc te neu co.
+2. Khoa ghi theo runbook neu co incident nghiem trong.
+3. Chi import snapshot Sheets moi khi owner ra lenh.
+4. Parent Portal va app Hoc tap/Bai tap ve nha la giai doan rieng.
 
 ## 9. Lenh kiem tra bat buoc
 
@@ -222,6 +240,6 @@ npm.cmd run firebase:ready:verify -- --env staging
 - File handoff nay co uu tien hon cac file status/task cu neu co mau thuan.
 - Bao cao gate cu la bang chung lich su, khong phai trang thai runtime hien tai.
 - Git, code, Firebase routing status va parity report moi nhat la bang chung thuc thi.
-- Khong danh dau Ready for regular use chi vi lint/build/parity dat.
-- Khong mo ghi, import Sheets, deploy Firebase Hosting, xoa artifact hay don worktree main neu owner chua cho phep.
+- Gate S7 da dat bang pilot, recovery, smoke, logging va verifier; khong ha cap ket luan chi vi bao cao gate cu.
+- Khong doi routing, import Sheets, deploy Firebase Hosting, xoa artifact hay don worktree main neu owner chua cho phep.
 - Khong deploy hoac thay doi Vercel tu worktree Firebase.

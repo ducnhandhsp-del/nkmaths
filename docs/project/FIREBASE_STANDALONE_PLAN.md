@@ -119,12 +119,14 @@ Bang chung: `docs/specs/FIREBASE_GATE_S5_CONTROLLED_APPLY_REPORT_2026_07_26.md`.
 
 Bang chung: `docs/specs/FIREBASE_GATE_S6_STANDALONE_USAGE_PILOT_REPORT_2026_07_26.md`.
 
-### Gate S7 - Ready for regular use
+### Gate S7 - Ready for regular use - DAT 26/07/2026
 
 - Khong co loi nghiem trong trong cua so quan sat.
 - Backup/restore va runbook import dat.
 - Owner co the su dung Firebase nhu mot app rieng.
 - Vercel khong phai dieu kien Go/No-Go.
+
+Bang chung: `docs/specs/FIREBASE_GATE_S7_REGULAR_USE_READINESS_REPORT_2026_07_26.md`.
 
 ## 6. Dinh nghia hoan thanh
 

@@ -47,17 +47,17 @@ Trang thai Standalone:
 - Firebase dev/staging da co Auth, App Check, Rules, Functions, Hosting va monitoring.
 - Cac domain Admin chinh da nap snapshot va parity dev/staging 12/12 ngay 26/07.
 - Gate AG dat readiness ky thuat.
-- Gate S1-S2 da dat: boundary Standalone va Firestore data authority da duoc hard guard/xac minh.
-- Staging doc Firebase nhung toan bo ghi dang khoa.
-- Cong viec active la Gate S3 - Import Preview.
+- Gates S1-S7 da dat: boundary, data authority, import safety, controlled apply, pilot va regular-use readiness.
+- Staging dang o mode `standalone`; 7/7 domain doc/ghi Firebase va co lenh khoa ghi khan cap.
+- Admin Firebase co the dung thuong xuyen tai `https://ltnk-staging-20260715.web.app/app`.
 - Vercel/GAS khong nam trong pham vi van hanh hay dieu kien Go/No-Go.
 - Parent Portal de sau khi Admin app Firebase on dinh.
 ```
 
-Snapshot staging da doi soat:
+Snapshot Sheets da doi soat va trang thai Firebase hien tai:
 
 ```text
-85 hoc sinh; 2 giao vien; 10 lop; 126 buoi hoc
+85 hoc sinh tu snapshot + 1 record Firebase-only duoc bao ton; 2 giao vien; 10 lop; 126 buoi hoc
 1.002 attendance canonical
 59 phieu thu = 36.100.000 VND
 3 phieu chi = 2.663.000 VND

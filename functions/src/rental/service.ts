@@ -210,6 +210,8 @@ export async function requireRentalWritesEnabled(db: Firestore): Promise<void> {
     throw new HttpsError('failed-precondition', 'Ghi Thuê phòng Firebase đang khóa.');
   }
   if (environment === 'staging') {
+    const readyMode = String(record(data.readyRouting).mode || '');
+    if (readyMode === 'standalone' && record(data.readyRouting).productionCutover === false) return;
     const pilotId = String(rental.writePilotId || '');
     const expiresAt = String(rental.writePilotExpiresAt || '');
     const remaining = Date.parse(expiresAt) - Date.now();
