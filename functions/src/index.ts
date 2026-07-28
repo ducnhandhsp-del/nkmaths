@@ -224,7 +224,7 @@ export const rentalIntegritySweep = onSchedule({
   if (!result.ok) throw new Error(`RENTAL_INTEGRITY_DRIFT:${result.driftMonthCount}`);
 });
 
-export const rentalShadowObservation = onSchedule({
+export const rentalShadowObservation = process.env.LTN_FIREBASE_ENV === 'staging' ? onSchedule({
   region: REGION,
   schedule: '15 3 * * *',
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -254,4 +254,4 @@ export const rentalShadowObservation = onSchedule({
     mismatchCount: report.mismatches.length, moneyDifference: report.moneyDifference,
   });
   if (!report.verified) throw new Error(`RENTAL_SHADOW_DRIFT:${report.mismatches.length}:${report.moneyDifference}`);
-});
+}) : undefined;
