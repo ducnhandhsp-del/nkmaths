@@ -299,6 +299,9 @@ export async function loadFirebaseAdminCore(
         overlappingEnrollments: 0,
         inactiveOpenEnrollments: 0,
       },
+      // Keep inactive/tombstoned identities available for historical-reference
+      // validation without exposing them again in the current student roster.
+      knownStudentIds: studentDocs.map(item => String(item.id || '').trim()).filter(Boolean),
       sourceCounts: {
         students: studentDocs.length,
         classes: classDocs.length,

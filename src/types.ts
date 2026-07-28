@@ -300,6 +300,7 @@ export interface CoreIntegritySummary {
     overlappingEnrollments: number;
     inactiveOpenEnrollments: number;
   };
+  knownStudentIds?: string[];
 }
 
 export interface CacheMeta {

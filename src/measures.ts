@@ -934,7 +934,10 @@ export const buildDataHealthReport = ({
   integrity?: CoreIntegritySummary;
 }): DataHealthReport => {
   const classIds = new Set(classes.map(classIdOf).filter(Boolean));
-  const studentIds = new Set(students.map(s => String(s.id || '').trim()).filter(Boolean));
+  const studentIds = new Set([
+    ...students.map(s => String(s.id || '').trim()).filter(Boolean),
+    ...(integrity?.knownStudentIds || []).map(id => String(id || '').trim()).filter(Boolean),
+  ]);
   const activeStudents = students.filter(isStudentActive);
 
   const missingClass = activeStudents.filter(s => !String(s.classId || '').trim()).length;
