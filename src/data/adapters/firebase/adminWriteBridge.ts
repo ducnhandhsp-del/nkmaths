@@ -5,9 +5,15 @@ type Row=Record<string,any>;
 const uuid=()=>crypto.randomUUID();
 const callable=async(config:FirebaseClientConfig,name:string,action:string,payload:Row,expectedVersion?:number,reason?:string)=>{const {httpsCallable}=await import('firebase/functions');const fn=httpsCallable<Row,any>(await getFirebaseFunctions('admin',config),name);const result=await fn({action,command:{requestId:uuid(),payload,...(expectedVersion!==undefined?{expectedVersion}:{}),...(reason?{reason}:{})}});return {ok:true,...(result.data?.data||result.data||{})};};
 const expected=(body:Row)=>{const value=Number(body.expectedVersion??body.version);return Number.isInteger(value)&&value>=0?value:undefined;};
-const time=(value:any)=>{const match=String(value||'').match(/(\d{1,2})[h:]([0-5]\d)/);return match?`${match[1].padStart(2,'0')}:${match[2]}`:'';};
+export const normalizeAdminTime=(value:any)=>{
+ const match=String(value||'').trim().match(/(?:^|\s)(\d{1,2})(?:h|:)([0-5]\d)?(?:\s|$)/i);
+ if(!match)return '';
+ const hour=Number(match[1]);
+ if(hour<0||hour>23)return '';
+ return `${String(hour).padStart(2,'0')}:${match[2]||'00'}`;
+};
 const weekday=(value:any)=>{const x=String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();if(/\bcn\b|chu nhat/.test(x))return 7;const m=x.match(/(?:thu\s*)?([2-7])/);return m?Number(m[1])-1:0;};
-const schedules=(body:Row)=>[body.Buoi1,body.Buoi2,body.Buoi3].filter(Boolean).map((label:any,i)=>({ruleId:`${body.MaLop}-${i+1}`,weekday:weekday(label),startTime:time(label),endTime:''})).map(x=>({...x,endTime:x.startTime?`${String((Number(x.startTime.slice(0,2))+2)%24).padStart(2,'0')}:${x.startTime.slice(3)}`:''}));
+const schedules=(body:Row)=>[body.Buoi1,body.Buoi2,body.Buoi3].filter(Boolean).map((label:any,i)=>({ruleId:`${body.MaLop}-${i+1}`,weekday:weekday(label),startTime:normalizeAdminTime(label),endTime:''})).map(x=>({...x,endTime:x.startTime?`${String((Number(x.startTime.slice(0,2))+2)%24).padStart(2,'0')}:${x.startTime.slice(3)}`:''}));
 
 export function createAdminWriteBridge(config:FirebaseClientConfig){return async(body:Row)=>{const action=String(body.action||'');
  if(['saveHS','updateHS'].includes(action))return callable(config,'trainingWrite','saveStudent',{...body,id:body.id||body.studentCode},expected(body));
@@ -17,7 +23,7 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(['saveClass','updateClass'].includes(action))return callable(config,'trainingWrite','saveClass',{...body,id:body.MaLop,name:body.TenLop,grade:body.Khoi,teacherId:body.MaGV,branch:body.CoSo,defaultTuition:body.HocPhiMacDinh,schedule:schedules(body)},expected(body));
  if(action==='deleteClass')return callable(config,'trainingWrite','deactivateClass',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(action==='transferStudents')return callable(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
- if(['saveDiary','updateDiary'].includes(action))return callable(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:time(body.caDay)||body.caDay,businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
+ if(['saveDiary','updateDiary'].includes(action))return callable(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
  if(['savePayment','updatePayment'].includes(action))return callable(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
  if(action==='deletePayment')return callable(config,'financeWrite','voidPayment',{id:body.docNum},body.expectedVersion,String(body.reason||'').trim()||'Hủy từ giao diện Admin');
  if(['saveExpense','updateExpense'].includes(action))return callable(config,'financeWrite','saveExpense',{...body,id:body.soCT,voucherNumber:body.soCT,expenseDate:body.date,amount:body.amount,content:body.description,description:body.description,spenderName:body.spender,note:body.note},expected(body));
