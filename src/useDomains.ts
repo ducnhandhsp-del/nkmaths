@@ -525,7 +525,7 @@ export function useDomains(cfg: DomainConfig) {
         originalClassId: form.originalClassId || form.classId,
         originalCaDay: form.originalCaDay || form.caDay || '',
         classId: form.classId, content: form.content || '',
-        homework: form.homework || '---', teacherNote: form.teacherNote || '',
+        homework: form.homework || '', teacherNote: form.teacherNote || '',
         teacherName: form.teacherName || '', caDay: form.caDay || '',
         lessonType: form.lessonType || 'regular',
         present, absent, late, excused, attendanceList: attList,
@@ -553,7 +553,7 @@ export function useDomains(cfg: DomainConfig) {
         teacherName:    form.teacherName || '',
         attendanceList: attList,
         content:        form.content,
-        homework:       form.homework || '---',
+        homework:       form.homework || '',
         teacherNote:    form.teacherNote || '',
         lessonType:      form.lessonType || 'regular',
         expectedVersion: editDiary?.version,
@@ -615,6 +615,7 @@ export function useDomains(cfg: DomainConfig) {
       await api({
         action: actionMap[delTarget.type],
         [delTarget.type === 'student' ? 'id' : 'docNum']: delTarget.id,
+        reason: delTarget.reason || '',
       });
       requestReloadAfterSave();
     }, '✅ Đã xóa thành công!');

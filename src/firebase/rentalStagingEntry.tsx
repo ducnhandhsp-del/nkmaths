@@ -16,6 +16,7 @@ function RentalStagingPreview() {
     <div style={{ minHeight: '100dvh', background: '#f0f2f8' }}>
       <main style={{ width: '100%', maxWidth: 1440, margin: '0 auto', padding: 'clamp(14px, 2vw, 28px)', boxSizing: 'border-box' }}>
         <RoomRentalTab
+          centerName="LỚP TOÁN NK"
           sub="rental"
           setSub={() => undefined}
           month={rental.month}

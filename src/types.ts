@@ -78,6 +78,8 @@ export interface RentalBooking {
 export interface RentalPayment {
   id: string;
   version?: number;
+  receiptNumber?: string;
+  slotId?: string;
   bookingId: string;
   cycleId?: string;
   monthlyPeriodId?: string;
@@ -87,6 +89,7 @@ export interface RentalPayment {
   method: 'cash' | 'bank';
   note: string;
   createdAt?: string;
+  createdBy?: string;
 }
 
 export interface RentalCycle {
@@ -215,6 +218,7 @@ export interface Payment {
   thangHP?:    number;
   namHP?:      number;
   maLop?:      string;
+  teacherId?:   string;
   createdAt?:   string;
   updatedAt?:   string;
   version?:     number;
@@ -237,6 +241,11 @@ export interface TeachingLog {
   id?:             string;
   version?:        number;
   maBuoi?:        string;
+  scheduleOccurrenceId?: string;
+  shiftId?:         string;
+  startAt?:         string;
+  attendanceState?: 'complete' | 'missing' | 'unavailable' | 'legacy_missing';
+  attendanceStateReason?: string;
   rawDate:         string;
   date:            string;
   originalDate:    string;
@@ -305,6 +314,7 @@ export interface DeleteTarget {
   type: 'student' | 'payment' | 'expense' | 'lead' | 'teacher' | 'class' | 'material';
   id:   string;
   name: string;
+  reason?: string;
   lifecycle?: 'class-close' | 'teacher-stop';
 }
 

@@ -157,6 +157,7 @@ export function DetailModal({
   width = 800,
   busy = false,
   closeOnBackdrop = true,
+  panelClassName = '',
 }: {
   open?: boolean;
   onClose: () => void;
@@ -172,6 +173,7 @@ export function DetailModal({
   width?: number;
   busy?: boolean;
   closeOnBackdrop?: boolean;
+  panelClassName?: string;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -219,7 +221,7 @@ export function DetailModal({
     }}>
       <div
         ref={panelRef}
-        className={`ltn-detail-modal-panel${summary ? ' ltn-detail-modal-panel--with-summary' : ''}`}
+        className={`ltn-detail-modal-panel${summary ? ' ltn-detail-modal-panel--with-summary' : ''}${panelClassName ? ` ${panelClassName}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -1196,9 +1198,14 @@ export function MonthText({ month, year, style }: { month: number; year: number;
 function formatMoneyCompact(value: number) {
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
-  if (abs >= 1_000_000_000) return `${sign}${parseFloat((abs / 1_000_000_000).toFixed(1))} tỷ`;
-  if (abs >= 1_000_000) return `${sign}${parseFloat((abs / 1_000_000).toFixed(1))}tr`;
-  return `${sign}${fmtVND(abs)}`;
+  const compact = (amount: number, unit: string) => {
+    const text = Number.isInteger(amount) ? String(amount) : amount.toFixed(1).replace('.', ',');
+    return `${sign}${text}${unit}`;
+  };
+  if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'B');
+  if (abs >= 1_000_000) return compact(abs / 1_000_000, 'M');
+  if (abs >= 1_000) return compact(abs / 1_000, 'K');
+  return `${sign}${Math.round(abs)}đ`;
 }
 
 export function ChartPanel({

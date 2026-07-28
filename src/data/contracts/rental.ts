@@ -62,6 +62,8 @@ export type FirebaseRentalPricePlan = {
 export type FirebaseRentalPayment = {
   id: string;
   version: number;
+  receiptNumber?: string;
+  slotId?: string;
   periodId: string;
   monthKey: string;
   paidDate: string;
@@ -71,6 +73,7 @@ export type FirebaseRentalPayment = {
   status: 'confirmed' | 'voided';
   note: string;
   createdAt: string;
+  createdBy?: string;
 };
 
 export type FirebaseRentalMonth = {
@@ -154,10 +157,14 @@ function parsePayment(value: unknown): FirebaseRentalPayment {
   if (transactionType !== 'collection' && transactionType !== 'void') throw new Error('Rental payment transaction type không hợp lệ.');
   if (status !== 'confirmed' && status !== 'voided') throw new Error('Rental payment status không hợp lệ.');
   return {
-    id: stringField(value.id, 'payment.id'), version: numberField(value.version, 'payment.version'), periodId: stringField(value.periodId, 'payment.periodId'),
+    id: stringField(value.id, 'payment.id'), version: numberField(value.version, 'payment.version'),
+    receiptNumber: typeof value.receiptNumber === 'string' ? value.receiptNumber : stringField(value.id, 'payment.id'),
+    slotId: typeof value.slotId === 'string' ? value.slotId : '',
+    periodId: stringField(value.periodId, 'payment.periodId'),
     monthKey: stringField(value.monthKey, 'payment.monthKey'), paidDate: stringField(value.paidDate, 'payment.paidDate'),
     amount: numberField(value.amount, 'payment.amount'), method, transactionType, status,
     note: stringField(value.note, 'payment.note'), createdAt: stringField(value.createdAt, 'payment.createdAt'),
+    createdBy: typeof value.createdBy === 'string' ? value.createdBy : '',
   };
 }
 

@@ -408,18 +408,10 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
       render: (_: unknown, c: ClassRecord) => {
         const classId = getClassCode(c);
         const hasSchedule = !!compactScheduleLabel(getSchedule(c));
-        if (!onAddDiary || !hasSchedule) return <span title="Lớp chưa có lịch để ghi buổi" aria-label={`Lớp ${classId || 'này'} chưa có lịch để ghi buổi`} style={{ color: '#cbd5e1', fontWeight: 900 }}>—</span>;
-        return (
-          <button
-            type="button"
-            title="Ghi buổi"
-            aria-label={`Ghi buổi ${classId || 'lớp'}`}
-            onClick={event => { event.stopPropagation(); onAddDiary(classId); }}
-            style={{ width: 32, height: 32, borderRadius: 999, border: '1px solid #bbf7d0', color: '#047857', background: '#f0fdf4', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-          >
-            <Clock size={14} />
-          </button>
-        );
+        const hint = hasSchedule
+          ? `Ghi buổi lớp ${classId || ''} từ Lịch dạy để liên kết đúng lịch`
+          : `Lớp ${classId || 'này'} chưa có lịch để ghi buổi`;
+        return <span title={hint} aria-label={hint} style={{ color: '#94a3b8', fontWeight: 900 }}>—</span>;
       },
     },
   ], [curMo, getClassStatus, getSchedule, onAddDiary]);

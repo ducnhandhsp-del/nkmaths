@@ -175,6 +175,15 @@ export function PaymentFormModal({
   ), [baseTuition, classes, payments, selectedStudent, tlogs]);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
+    if (!editingPayment && Number(initialPayment?.cycleIndex) > 0) {
+      return {
+        cycleIndex: Number(initialPayment.cycleIndex),
+        done: Number(initialPayment.cycleDone) || 0,
+        target: Number(initialPayment.cycleTarget) || selectedAccount.target,
+        startAttendanceIndex: Number(initialPayment.cycleStartAttendanceIndex) || 1,
+        endAttendanceIndex: Number(initialPayment.cycleEndAttendanceIndex) || selectedAccount.target,
+      };
+    }
     const unpaid = selectedAccount.cycles.find(cycle => !cycle.paid);
     const cycleIndex = unpaid?.cycleIndex || selectedAccount.paidCycleCount + 1;
     const done = cycleIndex === selectedAccount.currentCycle.cycleIndex ? selectedAccount.currentCycle.done : 0;
@@ -185,7 +194,7 @@ export function PaymentFormModal({
       startAttendanceIndex: (cycleIndex - 1) * selectedAccount.target + 1,
       endAttendanceIndex: cycleIndex * selectedAccount.target,
     };
-  }, [selectedAccount]);
+  }, [editingPayment, initialPayment, selectedAccount]);
   const duplicatePayment = useMemo(() => {
     if (!selectedStudent || editingPayment) return null;
     const state = getTuitionAccountState({ student: selectedStudent, classes, payments, tlogs, baseTuition });
@@ -231,6 +240,13 @@ export function PaymentFormModal({
     if (!form.soTien || Number(form.soTien) <= 0) { toast.error('Số tiền không hợp lệ'); return; }
     if (!form.thangHP) { toast.error('Vui lòng chọn tháng học phí'); return; }
     if (duplicatePayment && !window.confirm(`Chu kỳ hiện tại của học sinh ${selectedStudent?.name || maHS} đã có phiếu ${duplicatePayment.docNum || duplicatePayment.id}. Bạn vẫn muốn lưu thêm phiếu cho chu kỳ tiếp theo?`)) return;
+    if (!editingPayment && Number(initialPayment?.cycleIndex) > 0) {
+      const liveCycle = selectedAccount?.oldestUnpaidCollectibleCycle || selectedAccount?.currentCycle;
+      if (!liveCycle || liveCycle.cycleIndex !== Number(initialPayment.cycleIndex)) {
+        toast.error('Chu kỳ công nợ đã thay đổi. Vui lòng đóng form và mở lại từ danh sách công nợ.');
+        return;
+      }
+    }
     const maLop = String(form.maLop || selectedStudent?.classId || '').trim();
     const nguoiThu = String(form.nguoiThu || selectedStudent?.teacher || teacherOf(selectedClass) || '').trim();
     try {
@@ -268,7 +284,7 @@ export function PaymentFormModal({
         <div className="ltn-grid-12">
           <div className="ltn-quick-field span-4">
             <label>Mã học sinh</label>
-            <input value={form.maHS || ''} onChange={e => update('maHS', extractStudentId(e.target.value))} placeholder="HS001" list="payment-students" autoComplete="off" />
+            <input value={form.maHS || ''} onChange={e => update('maHS', extractStudentId(e.target.value))} placeholder="HS001" list="payment-students" autoComplete="off" readOnly={!!editingPayment} />
             <datalist id="payment-students">
               {activeStudents.map(s => <option key={s.id} value={`${s.id} - ${s.name}`} />)}
             </datalist>
@@ -279,7 +295,7 @@ export function PaymentFormModal({
           </div>
           <div className="ltn-quick-field span-4">
             <label>Tháng</label>
-            <select value={tuitionPeriodValue} onChange={e => {
+            <select value={tuitionPeriodValue} disabled={!!editingPayment} onChange={e => {
               const [m, y] = e.target.value.split('/').map(Number);
               update('thangHP', m);
               update('namHP', y);

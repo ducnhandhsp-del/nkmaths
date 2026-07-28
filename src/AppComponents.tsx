@@ -5,10 +5,14 @@ import { EmptyState as SystemEmptyState, PageToolbar as SystemPageToolbar } from
 /* ── Định dạng số tiền theo triệu ── */
 export function fmtM(amount: number): string {
   if (amount === 0) return '0';
-  const m = amount / 1_000_000;
-  if (m >= 1000) return `${Math.round(m/1000)}tỷ`;
-  if (m % 1 === 0) return `${m}tr`;
-  return `${parseFloat(m.toFixed(1))}tr`;
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  const compact = (value: number, unit: string) =>
+    `${sign}${Number.isInteger(value) ? value : value.toFixed(1).replace('.', ',')}${unit}`;
+  if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'B');
+  if (abs >= 1_000_000) return compact(abs / 1_000_000, 'M');
+  if (abs >= 1_000) return compact(abs / 1_000, 'K');
+  return `${amount}đ`;
 }
 
 /* ═══════════════════════════════════════════

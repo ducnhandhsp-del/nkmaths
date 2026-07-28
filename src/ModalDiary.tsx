@@ -211,7 +211,7 @@ export function DiaryModal({
   ), [classId, date, leaveRequests]);
   const caList=normalizeCaDayOptions(caDayOptions);
   const classOptions=[
-    {value:'',label:'-- Không gắn lớp --'},
+    {value:'',label:'-- Chọn lớp --'},
     ...uniqueClasses
       .map(c=>({value:classCode(c),label:`Lớp ${classCode(c)}`}))
       .filter(o=>o.value)
@@ -283,17 +283,18 @@ export function DiaryModal({
   const diaryContext = date && caDay
     ? `${classId ? `Lớp ${classId}` : lessonTypeLabel(lessonType)} · ${formatDate(date)} · ${caDay}`
     : 'Chọn ngày học, ca dạy và thêm học sinh vào buổi';
-  const editingLessonId = String(editingLog?.maBuoi || editingLog?.id || '').trim();
   const canAddExtraStudent = extraQuery.trim() && filteredExtraStudents.length > 0;
   const attendanceTitle = classId
     ? `Điểm danh học sinh · ${cls.length} trong lớp · ${extraIds.length} thêm vào buổi`
     : `Điểm danh học sinh · ${extraIds.length} học sinh trong buổi`;
 
   const doSave=()=>{
+    if(!classId){toast.error('⚠️ Vui lòng chọn lớp để buổi học có liên kết chính thức!');return;}
+    if(!teacherName){toast.error(`⚠️ Lớp ${classId} chưa có giáo viên liên kết. Vui lòng sửa hồ sơ lớp trước khi ghi buổi!`);return;}
     if(!caDay){toast.error('⚠️ Vui lòng chọn ca dạy!');return;}
     if(!content.trim()){toast.error('⚠️ Vui lòng nhập nội dung bài dạy!');return;}
     if(saveAttendance.length === 0){toast.error('⚠️ Vui lòng thêm ít nhất một học sinh vào buổi!');return;}
-    onSave({ date,classId,caDay: normalizeCaDayLabel(caDay),lessonType,content,homework:hw||'---',teacherNote:teacherNote.trim(),teacherName,
+    onSave({ date,classId,caDay: normalizeCaDayLabel(caDay),lessonType,content,homework:hw.trim(),teacherNote:teacherNote.trim(),teacherName,
       ...(editingLog&&{originalId:editingLog.maBuoi||editingLog.id,originalDate:editingLog.originalDate||editingLog.rawDate,originalClassId:editingLog.originalClassId||editingLog.classId,originalCaDay:editingLog.originalCaDay||editingLog.caDay||''}),
       attendance:saveAttendance,
     });
@@ -309,11 +310,6 @@ export function DiaryModal({
               <div>
                 <h2>{editingLog ? 'Cập nhật buổi học' : 'Ghi buổi học'}</h2>
                 <p>{editingLog ? `Đang sửa nhật ký đã lưu · ${diaryContext}` : diaryContext}</p>
-                {editingLessonId && (
-                  <span className="ltn-diary-id-chip">
-                    Mã buổi <strong>{editingLessonId}</strong>
-                  </span>
-                )}
               </div>
             </div>
             <button className="ltn-quick-close" onClick={onClose} aria-label="Đóng">×</button>
@@ -460,7 +456,7 @@ export function DiaryDetailModal({ log, onClose, onEdit }: { log:any; onClose:()
     ? detailAttendance.filter((a:any) => normalizeAttendanceLabel(a.trangThai||a['Trạng thái']||a.TrangThai||'') === 'Có phép').length
     : Number(l.excused || 0);
   const attendanceRows = detailAttendance.map((a:any, i:number) => {
-    const name = a['Họ và tên'] || a.tenHS || a['tenHS'] || '---';
+    const name = a['Họ và tên'] || a.tenHS || a['tenHS'] || `Học sinh ${a.maHS || ''}`.trim();
     const status = normalizeAttendanceLabel(a.trangThai || a['Trạng thái'] || a.TrangThai || 'Có mặt');
     const note = a.ghiChu || a['Ghi chú'] || a['ghiChu'] || '';
     const sty = STATUS_STYLES[status] || STATUS_STYLES['Có mặt'];
@@ -508,11 +504,11 @@ export function DiaryDetailModal({ log, onClose, onEdit }: { log:any; onClose:()
               </div>
               <div className="ltn-info-cell compact">
                 <p>Bài tập về nhà</p>
-                <p>{l.homework && l.homework !== '---' ? l.homework : '---'}</p>
+                <p>{l.homework && l.homework !== '---' ? l.homework : 'Chưa giao bài tập'}</p>
               </div>
               <div className="ltn-info-cell compact">
                 <p>Ghi chú GV</p>
-                <p>{isLessonOffLog(l) ? (getLessonOffReason(l) || 'Chưa ghi lý do nghỉ') : (l.teacherNote || '---')}</p>
+                <p>{isLessonOffLog(l) ? (getLessonOffReason(l) || 'Chưa ghi lý do nghỉ') : (l.teacherNote || 'Không có ghi chú')}</p>
               </div>
             </div>
           </section>

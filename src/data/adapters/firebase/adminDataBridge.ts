@@ -125,6 +125,7 @@ export function mapFirebasePayment(item: Row): Row {
     MaPhieuThu: item.receiptNumber || item.id,
     MaHS: item.studentId || '',
     MaLop: item.classId || '',
+    teacherId: item.teacherId || '',
     NgayThu: item.paidDate || '',
     SoTien: Number(item.amount || 0),
     HinhThuc: item.method || '',
@@ -203,11 +204,13 @@ export async function loadFirebaseAdminCore(
   const students = studentDocs
     .filter(item => item.legacyTombstone !== true)
     .map(item => mapFirebaseStudent(item, classTeachers));
+  const studentNames = new Map(students.map(item => [String(item.id), String(item.name || '')]));
 
-  const logs = await Promise.all(lessonDocs.map(async lesson => {
+  const logs = await Promise.all(lessonDocs.filter(lesson => lesson.status !== 'voided').map(async lesson => {
     const attendance = await readCollectionPages(db, `lessonSessions/${lesson.id}/attendance`);
     const attendanceList = attendance.map(item => ({
       maHS: item.studentId || item.id,
+      tenHS: studentNames.get(String(item.studentId || item.id)) || '',
       trangThai: attendanceLabel(item.status),
       ghiChu: item.note || '',
       attendanceType: item.attendanceType || 'regular',
@@ -216,6 +219,11 @@ export async function loadFirebaseAdminCore(
     return {
       id: lesson.id,
       maBuoi: lesson.id,
+      scheduleOccurrenceId: lesson.scheduleOccurrenceId || '',
+      shiftId: lesson.shiftId || '',
+      startAt: lesson.startAt || '',
+      attendanceState: lesson.attendanceState || (attendanceList.length ? 'complete' : 'missing'),
+      attendanceStateReason: lesson.attendanceStateReason || '',
       rawDate: lesson.businessDate,
       date: lesson.businessDate,
       classId: lesson.classId || '',

@@ -19,6 +19,7 @@ import {
   classIdOf,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
+  isStudentActive,
   parsePeriod,
   summarizeTuitionAccounts,
 } from './measures';
@@ -308,9 +309,10 @@ export default function FinanceTab({
   const financeStudents = useMemo(() => {
     return students.filter(s => {
       if (fFC && s.classId !== fFC) return false;
+      if (isCurrentDebtPeriod && !isStudentActive(s) && debtStatusFilter !== 'collected') return false;
       return true;
     });
-  }, [fFC, students]);
+  }, [debtStatusFilter, fFC, isCurrentDebtPeriod, students]);
 
   const financeCycleRows = useMemo(() => financeStudents.map(buildDebtRow), [buildDebtRow, financeStudents]);
 
@@ -375,12 +377,18 @@ export default function FinanceTab({
   const makePaymentDraft = useCallback((row: DebtTableRow) => {
     const s = row.student;
     const amount = baseTuition;
+    const cycle = row.account.oldestUnpaidCollectibleCycle || row.account.currentCycle;
     return {
       maHS: s.id,
       maLop: s.classId || '',
       soTien: amount,
       thangHP: curMo,
       namHP: curYr,
+      cycleIndex: cycle.cycleIndex,
+      cycleDone: cycle.done,
+      cycleTarget: cycle.target,
+      cycleStartAttendanceIndex: cycle.startAttendanceIndex,
+      cycleEndAttendanceIndex: cycle.endAttendanceIndex,
     };
   }, [baseTuition, curMo, curYr]);
 
@@ -437,9 +445,10 @@ export default function FinanceTab({
       width: '6%',
       render: (_: unknown, row: DebtTableRow) => {
         if (!row.target) return <span style={{ color: '#94a3b8', fontWeight: 900 }}>—</span>;
+        const collectible = row.account.oldestUnpaidCollectibleCycle;
         return (
-          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 2, color: '#334155', fontWeight: 950, fontSize: 12, lineHeight: 1.1 }}>
-            CK{row.currentCycleIndex} · {row.done}/{row.target}
+          <span style={{ color: '#334155', fontWeight: 950, fontSize: 12, whiteSpace: 'nowrap' }}>
+            {`CK${collectible?.cycleIndex || row.currentCycleIndex} · ${row.done}/${row.target}`}
           </span>
         );
       },
@@ -453,17 +462,6 @@ export default function FinanceTab({
         const periodStatus = getDebtPeriodStatus(row);
         return <MoneyText value={getDebtDisplayAmount(row)} compact tone={debtStatusFilter === 'collected' || periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />;
       },
-    },
-    {
-      key: 'due',
-      label: 'Chu kỳ cần thu',
-      align: 'center' as const,
-      width: '10%',
-      render: (_: unknown, row: DebtTableRow) => (
-        <span style={{ color: row.unpaidCycleCount > 1 ? '#be123c' : '#475569', fontSize: 12, fontWeight: 900 }}>
-          {row.unpaidCycleCount > 0 ? `${row.unpaidCycleCount} kỳ` : '—'}
-        </span>
-      ),
     },
     {
       key: 'status',
@@ -493,7 +491,7 @@ export default function FinanceTab({
           <div className="ltn-mobile-action-row" onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             {(debtStatusFilter === 'collected' || periodStatus === 'paid') && receipt ? (
               <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(receipt)}>Biên lai</Button>
-            ) : isCurrentDebtPeriod && !row.isInactive ? (
+            ) : isCurrentDebtPeriod && !row.isInactive && (periodStatus === 'due' || periodStatus === 'overdue') ? (
               <>
                 <button
                   type="button"
@@ -608,7 +606,7 @@ export default function FinanceTab({
       render: (_: unknown, p: Payment) => (
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
           <Button intent="primary" variant="outline" size="sm" onClick={() => onEditPayment(p)}>Sửa</Button>
-          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeletePayment(p)}>Xóa</Button>
+          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeletePayment(p)}>Hủy phiếu</Button>
         </div>
       ),
     },
@@ -666,7 +664,7 @@ export default function FinanceTab({
       render: (_: unknown, e: Expense) => (
         <div onClick={event => event.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
           <Button intent="primary" variant="outline" size="sm" onClick={() => onEditExpense(e)}>Sửa</Button>
-          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeleteExpense(e)}>Xóa</Button>
+          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeleteExpense(e)}>Hủy phiếu</Button>
         </div>
       ),
     },
@@ -784,7 +782,7 @@ export default function FinanceTab({
         <ActionableKpiGrid>
           <ActionableKpi
             icon={TrendingUp}
-            value={<MoneyText value={collectedAmount} compact tone="success" />}
+            value={<MoneyText value={collectedAmount} tone="success" />}
             label="Đã thu trong tháng"
             sub={`${selectedMonthPayments.length} phiếu theo ngày thu`}
             tone="success"
@@ -827,7 +825,7 @@ export default function FinanceTab({
             @media(max-width:767px){.fin-debt-desktop{display:none!important}.fin-debt-mobile{display:block!important}}
           `}</style>
           <section>
-          <div className="fin-debt-desktop">
+          {!isMobileViewport && <div className="fin-debt-desktop">
             <DataTable
               columns={debtColumns}
               data={pagedDebtRows}
@@ -839,9 +837,9 @@ export default function FinanceTab({
               density="compact"
               footer={<Pager page={pgF} total={debtTableRows.length} perPage={IPP} setPage={setPgF} showTotal />}
             />
-          </div>
+          </div>}
 
-          <div className="fin-debt-mobile" style={{ padding: 6 }}>
+          {isMobileViewport && <div className="fin-debt-mobile" style={{ padding: 6 }}>
             {pagedDebtRows.length === 0 ? (
               <EmptyState text="Không có học sinh phù hợp" sub="Thử đổi bộ lọc công nợ." compact />
             ) : <MobileRecordList>{pagedDebtRows.map(row => {
@@ -854,7 +852,12 @@ export default function FinanceTab({
               const receipt = getDebtPeriodPayment(row);
               const amount = getDebtDisplayAmount(row);
               const actionAmount = amount || row.debtAmount || baseTuition;
-              const sessionLabel = row.target ? `CK${row.currentCycleIndex} · ${row.done}/${row.target} buổi${row.unpaidCycleCount > 1 ? ` · ${row.unpaidCycleCount} kỳ cần thu` : ''}` : 'Chưa có lịch';
+              const collectible = row.account.oldestUnpaidCollectibleCycle;
+              const sessionLabel = row.target
+                ? collectible && collectible.cycleIndex !== row.currentCycleIndex
+                  ? `Cần thu CK${collectible.cycleIndex} · hiện CK${row.currentCycleIndex} ${row.done}/${row.target} buổi`
+                  : `CK${row.currentCycleIndex} · ${row.done}/${row.target} buổi${row.unpaidCycleCount > 1 ? ` · ${row.unpaidCycleCount} kỳ cần thu` : ''}`
+                : 'Chưa có lịch';
               const classId = s.classId || 'HS';
               return (
                 <MobileRecordRow
@@ -873,7 +876,7 @@ export default function FinanceTab({
                         <MobileRecordTextAction title="Biên lai" tone="primary" onClick={() => onViewInvoice(receipt)}>
                           Biên lai
                         </MobileRecordTextAction>
-                      ) : isCurrentDebtPeriod && !row.isInactive ? (
+                      ) : isCurrentDebtPeriod && !row.isInactive && (periodStatus === 'due' || periodStatus === 'overdue') ? (
                         <>
                           <MobileRecordAction title="Thu phí" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}>
                             <ReceiptText size={15} />
@@ -898,7 +901,7 @@ export default function FinanceTab({
               );
             })}</MobileRecordList>}
             <Pager page={pgF} total={debtTableRows.length} perPage={IPP} setPage={setPgF} showTotal />
-          </div>
+          </div>}
           </section>
         </div>
       )}
@@ -913,7 +916,7 @@ export default function FinanceTab({
             @media(max-width:767px){.fin-ledger-desktop,.fin-expense-desktop{display:none!important}.fin-ledger-mobile,.fin-expense-mobile{display:grid!important}}
           `}</style>
           <section className="finance-transaction-section">
-            <div className="fin-ledger-desktop">
+            {!isMobileViewport && <div className="fin-ledger-desktop">
               <DataTable
                 columns={ledgerColumns}
                 data={pagedLedger}
@@ -925,8 +928,8 @@ export default function FinanceTab({
                 density="compact"
                 footer={<Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />}
               />
-            </div>
-            <div className="fin-ledger-mobile" style={{ gap: 6, padding: 6 }}>
+            </div>}
+            {isMobileViewport && <div className="fin-ledger-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedLedger.length === 0 ? (
                 <EmptyState text="Chưa có phiếu thu phù hợp" sub="Thử đổi tháng hoặc lớp." compact />
               ) : <MobileRecordList>{pagedLedger.map(p => {
@@ -937,7 +940,7 @@ export default function FinanceTab({
                     key={p.id || p.docNum || `${p.studentId}-${p.date}-${p.amount}`}
                     marker={<MobileRecordMarker tone="success"><ReceiptText size={15} /></MobileRecordMarker>}
                     title={capitalizeName(p.studentName) || p.docNum || 'Phiếu thu'}
-                    right={<MoneyText value={p.amount} compact tone="success" />}
+                    right={<MoneyText value={p.amount} tone="success" />}
                     meta={(
                       <>
                         <DateText value={p.date} /> · {period ? <MonthText month={period.m} year={period.y} /> : 'Chưa rõ kỳ'}{cls ? ` · ${cls}` : ''}
@@ -949,14 +952,14 @@ export default function FinanceTab({
                     actions={(
                       <>
                         <MobileRecordAction title="Sửa phiếu thu" tone="primary" onClick={() => onEditPayment(p)}><Edit3 size={15} /></MobileRecordAction>
-                        <MobileRecordAction title="Xóa phiếu thu" tone="danger" onClick={() => onDeletePayment(p)}><Trash2 size={15} /></MobileRecordAction>
+                        <MobileRecordAction title="Hủy phiếu thu" tone="danger" onClick={() => onDeletePayment(p)}><Trash2 size={15} /></MobileRecordAction>
                       </>
                     )}
                   />
                 );
               })}</MobileRecordList>}
               <Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />
-            </div>
+            </div>}
           </section>
         </div>
       )}
@@ -966,7 +969,7 @@ export default function FinanceTab({
             .fin-expense-desktop{display:block}.fin-expense-mobile{display:none}
             @media(max-width:767px){.fin-expense-desktop{display:none!important}.fin-expense-mobile{display:grid!important}}
           `}</style>
-          <div className="fin-expense-desktop">
+          {!isMobileViewport && <div className="fin-expense-desktop">
             <DataTable
               columns={expenseColumns}
               data={pagedExpense}
@@ -978,8 +981,8 @@ export default function FinanceTab({
               density="compact"
               footer={<Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />}
             />
-          </div>
-          <div className="fin-expense-mobile" style={{ gap: 6, padding: 6 }}>
+          </div>}
+          {isMobileViewport && <div className="fin-expense-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedExpense.length === 0 ? (
               <EmptyState text="Chưa có phiếu chi phù hợp" sub="Thử đổi tháng hoặc người chi." compact />
             ) : <MobileRecordList>{pagedExpense.map(e => (
@@ -987,7 +990,7 @@ export default function FinanceTab({
                   key={e.id || e.docNum || `${e.date}-${e.description}-${e.amount}`}
                   marker={<MobileRecordMarker tone="danger"><TrendingDown size={15} /></MobileRecordMarker>}
                   title={e.description || e.docNum || 'Phiếu chi'}
-                  right={<MoneyText value={e.amount} compact tone="danger" />}
+                  right={<MoneyText value={e.amount} tone="danger" />}
                   meta={<><DateText value={e.date} /> · {e.category || 'Chưa phân loại'}</>}
                   note={e.spender || 'Chưa rõ người chi'}
                   tone="danger"
@@ -995,13 +998,13 @@ export default function FinanceTab({
                   actions={(
                     <>
                       <MobileRecordAction title="Sửa phiếu chi" tone="primary" onClick={() => onEditExpense(e)}><Edit3 size={15} /></MobileRecordAction>
-                      <MobileRecordAction title="Xóa phiếu chi" tone="danger" onClick={() => onDeleteExpense(e)}><Trash2 size={15} /></MobileRecordAction>
+                      <MobileRecordAction title="Hủy phiếu chi" tone="danger" onClick={() => onDeleteExpense(e)}><Trash2 size={15} /></MobileRecordAction>
                     </>
                   )}
                 />
             ))}</MobileRecordList>}
             <Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />
-          </div>
+          </div>}
         </div>
       )}
 

@@ -264,8 +264,10 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
 
 export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
   target: { type:string; id:string; name:string; lifecycle?:'class-close'|'teacher-stop' };
-  onClose: ()=>void; onConfirm: ()=>void; isSaving: boolean;
+  onClose: ()=>void; onConfirm: (reason?: string)=>void; isSaving: boolean;
 }) {
+  const financialVoid = target.type === 'payment' || target.type === 'expense';
+  const [reason, setReason] = React.useState('');
   const lifecycle = target.lifecycle === 'class-close'
     ? { title:'Bế giảng lớp', message:'Lớp sẽ ngừng hoạt động nhưng toàn bộ học sinh, buổi học, học phí và báo cáo vẫn được giữ lại.', confirm:'Bế giảng' }
     : target.lifecycle === 'teacher-stop'
@@ -278,15 +280,16 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
           <AlertTriangle size={32} color="#e11d48"/>
         </div>
         <div style={{ textAlign:'center' }}>
-          <h3 style={{ fontSize:22, fontWeight:700, color:'#0f172a', margin:'0 0 8px' }}>{lifecycle?.title || 'Xác nhận xóa'}</h3>
+          <h3 style={{ fontSize:22, fontWeight:700, color:'#0f172a', margin:'0 0 8px' }}>{financialVoid ? 'Xác nhận hủy phiếu' : lifecycle?.title || 'Xác nhận xóa'}</h3>
           <p style={{ fontSize:16, color:'#64748b', margin:0, lineHeight:1.5 }}>
-            Bạn có chắc muốn {lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
+            {financialVoid ? 'Bạn có chắc muốn hủy' : `Bạn có chắc muốn ${lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'}`} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{financialVoid ? 'Phiếu gốc được giữ trong lịch sử và loại khỏi số liệu sau khi hủy.' : lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
           </p>
         </div>
+        {financialVoid && <label style={{ width:'100%', display:'grid', gap:6, fontSize:13, fontWeight:800, color:'#334155' }}>Lý do hủy<textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} placeholder="Nhập lý do để lưu audit..." style={{ width:'100%', border:'1px solid #cbd5e1', borderRadius:10, padding:10 }} /></label>}
         <div style={{ display:'flex', gap:12, width:'100%' }}>
           <button onClick={onClose} style={{ flex:1, padding:'10px', borderRadius:10, border:'1px solid #e2e8f0', background:'white', fontWeight:700, fontSize:14, cursor:'pointer' }}>Hủy bỏ</button>
-          <button onClick={onConfirm} disabled={isSaving} style={{ flex:1, padding:'10px', borderRadius:10, border:'none', background:'#e11d48', color:'white', fontWeight:700, fontSize:14, cursor:isSaving?'not-allowed':'pointer', opacity:isSaving?0.6:1 }}>
-            {isSaving ? 'Đang xử lý...' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
+          <button onClick={() => onConfirm(reason.trim())} disabled={isSaving || (financialVoid && !reason.trim())} style={{ flex:1, padding:'10px', borderRadius:10, border:'none', background:'#e11d48', color:'white', fontWeight:700, fontSize:14, cursor:isSaving?'not-allowed':'pointer', opacity:isSaving?0.6:1 }}>
+            {isSaving ? 'Đang xử lý...' : financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
           </button>
         </div>
       </div>

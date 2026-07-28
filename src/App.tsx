@@ -611,6 +611,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
               <ErrorBoundary fallbackLabel="Vận hành">
                 {operationsSubtab === 'rental' ? (
                   <RoomRentalTab
+                    centerName={centerName}
                     sub={operationsSubtab}
                     setSub={setOperationsSubtab}
                     month={rental.month}
@@ -785,6 +786,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   firebaseSettingsVersion={Number(appSettings?.version || 0)}
                   firebaseSettingsWritable={firebaseSettingsWritable}
                   onSaveFirebaseSettings={saveFirebaseSettings}
+                  students={students} payments={payments} expenses={expenses} tlogs={tlogs} uClasses={uClasses} integrity={integrity}
                 />
               </ErrorBoundary>
             )}
@@ -867,7 +869,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       {d.vInvoice && <InvoiceModal payment={d.vInvoice} onClose={() => d.setVInvoice(null)} centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses} />}
       {vExpense   && <ExpenseModal expense={vExpense} onClose={() => setVExpense(null)} centerName={centerName} />}
       {vFinance   && <FinanceDetailModal student={vFinance} classes={uClasses} payments={payments} tlogs={tlogs} baseTuition={baseTuition} onClose={() => setVFinance(null)} />}
-      {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={() => { d.handleDelete(delTarget!); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
+      {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={(reason) => { d.handleDelete({ ...delTarget!, reason }); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
     </div>
   );
 }

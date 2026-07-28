@@ -59,6 +59,8 @@ export function mapFirebaseRentalMonthToUi(month: FirebaseRentalMonth, cachedAt 
       .map(payment => ({
         id: payment.id,
         version: payment.version,
+        receiptNumber: payment.receiptNumber,
+        slotId: payment.slotId,
         bookingId: '',
         monthlyPeriodId: payment.periodId,
         date: formatDate(payment.paidDate),
@@ -67,6 +69,7 @@ export function mapFirebaseRentalMonthToUi(month: FirebaseRentalMonth, cachedAt 
         method: payment.method,
         note: payment.note,
         createdAt: payment.createdAt,
+        createdBy: payment.createdBy,
       })),
     pricePlans: month.pricePlans.map(plan => ({
       id: plan.id,

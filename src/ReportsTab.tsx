@@ -7,7 +7,6 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
-  DatabaseZap,
   Download,
   Printer,
   TrendingUp,
@@ -16,7 +15,6 @@ import {
 } from 'lucide-react';
 import { exportCSV, fixVietnameseText, fmtVND, isLessonOffLog, parseDMY } from './helpers';
 import {
-  buildDataHealthReport,
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
   getTuitionAccountState,
@@ -245,7 +243,7 @@ export default function ReportsTab({
       Number(operations.attendanceTotal ?? 0) === attendanceTotals.total,
       Number(training.activeStudentCount ?? 0) === expectedActive,
     ].every(Boolean);
-    return { matched, label: matched ? 'Firestore đã đối soát' : 'Snapshot Firestore cần dựng lại' };
+    return { matched, label: matched ? 'Dữ liệu đã đối soát' : 'Số liệu tổng hợp cần cập nhật' };
   }, [attendanceTotals.total, expenses, filterMo, filterYr, firestoreSummary, monthRevenue, monthTlogs.length, students]);
 
   const avgStudentsPerMonth = useMemo(() => {
@@ -284,11 +282,6 @@ export default function ReportsTab({
   const maxRevenue = Math.max(...monthlyRevenue.map(row => row.revenue), 0);
   const yearlyReceiptCount = monthlyRevenue.reduce((sum, row) => sum + row.count, 0);
   const totalClassStudents = classStudentRows.reduce((sum, row) => sum + row.students, 0);
-  const dataHealth = useMemo(
-    () => buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity }),
-    [students, uClasses, payments, tlogs, integrity],
-  );
-  const visibleHealthIssues = dataHealth.issues.filter(issue => issue.count > 0);
   const reportAsOfTs = useMemo(() => {
     const endOfSelectedMonth = new Date(filterYr, filterMo, 0, 23, 59, 59, 999).getTime();
     return Math.min(endOfSelectedMonth, Date.now());
@@ -517,8 +510,8 @@ export default function ReportsTab({
 
         <section className="report-section" ref={classSectionRef}>
           <div className="report-section-head">
-            <h3 className="report-section-title">Học sinh theo lớp</h3>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>{totalClassStudents} HS</span>
+            <h3 className="report-section-title">Học sinh có ghi danh trong tháng theo lớp</h3>
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>{totalClassStudents} lượt ghi danh</span>
           </div>
           {classStudentRows.length === 0 ? (
             <EmptyState text="Chưa có dữ liệu lớp" sub="Danh sách lớp và sĩ số sẽ hiển thị tại đây." compact />
@@ -545,42 +538,6 @@ export default function ReportsTab({
         </section>
       </div>
 
-      <section className="report-section">
-        <div className="report-section-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <DatabaseZap size={15} color={dataHealth.tone === 'success' ? '#059669' : dataHealth.tone === 'danger' ? '#dc2626' : '#d97706'} />
-            <h3 className="report-section-title">Sức khỏe dữ liệu</h3>
-          </div>
-          <span style={{ fontSize: 12, fontWeight: 900, color: dataHealth.totalIssues > 0 ? '#d97706' : '#059669' }}>
-            {dataHealth.totalIssues > 0 ? `${dataHealth.totalIssues} cần rà` : 'Ổn'}
-          </span>
-        </div>
-        {visibleHealthIssues.length === 0 ? (
-          <div className="report-health-ok">
-            <div>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 950, color: '#047857' }}>Dữ liệu chính đang ổn</p>
-              <p style={{ margin: '3px 0 0', fontSize: 12, fontWeight: 750, color: '#059669' }}>Không phát hiện học sinh sai lớp, lịch thiếu, phiếu thu lệch hoặc buổi học thiếu điểm danh.</p>
-            </div>
-            <span style={{ fontSize: 13, fontWeight: 950, color: '#047857', whiteSpace: 'nowrap' }}>0 lỗi</span>
-          </div>
-        ) : (
-          <div className="report-health-grid">
-            {visibleHealthIssues.map(issue => {
-              const color = issue.tone === 'danger' ? '#dc2626' : '#d97706';
-              const bg = issue.tone === 'danger' ? '#fff1f2' : '#fffbeb';
-              return (
-                <div key={issue.key} className="report-health-card" style={{ background: bg }}>
-                  <div className="report-health-top">
-                    <p className="report-health-label">{issue.label}</p>
-                    <span className="report-health-count" style={{ color }}>{issue.count}</span>
-                  </div>
-                  <p className="report-health-detail">{issue.detail}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

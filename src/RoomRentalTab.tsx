@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, ReceiptText, Wallet } from 'lucide-react';
+import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, Printer, ReceiptText, Save, Wallet } from 'lucide-react';
 
 import { Button, Input, Select } from './dsComponents';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
@@ -7,6 +7,7 @@ import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, MobileCard, ModalForm, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
 
 type Props = {
+  centerName: string;
   sub: OperationsSub;
   setSub: (sub: OperationsSub) => void;
   month: string;
@@ -105,8 +106,10 @@ function PaymentModal({ period, saving, onClose, onSave }: {
     setNote('');
   }, [period]);
 
+  if (!period) return null;
+
   const submit = async () => {
-    if (!period || period.balance <= 0) return;
+    if (period.balance <= 0) return;
     try {
       await onSave({ periodId: period.id, date: dmy(date), method, note: note.trim() });
       onClose();
@@ -114,17 +117,134 @@ function PaymentModal({ period, saving, onClose, onSave }: {
   };
 
   return (
-    <ModalForm open={!!period} onClose={onClose} onSubmit={submit} title="Thu tiền thuê" subtitle={period ? `${period.name} · ${period.startDate}–${period.endDate}` : ''} submitLabel="Xác nhận thu đủ" isSaving={saving}>
-      <div style={{ padding: '14px 16px', marginBottom: 14, border: '1px solid #c7d2fe', borderRadius: 12, background: '#eef2ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <span style={{ fontSize: 13, fontWeight: 800, color: '#475569' }}>Số tiền thu đủ</span>
-        <MoneyText value={period?.balance || 0}/>
+    <div className="ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose}/>
+      <div className="ltn-quick-modal narrow ltn-finance-modal rental-payment-modal" style={{ position: 'relative' }}>
+        <header className="ltn-quick-head">
+          <div className="ltn-quick-title-row">
+            <div className="ltn-quick-title">
+              <div className="ltn-quick-icon"><ReceiptText size={20}/></div>
+              <div>
+                <h2>Lập phiếu thu tiền thuê</h2>
+                <p>Xác nhận kỳ thuê, số tiền và hình thức thanh toán.</p>
+              </div>
+            </div>
+            <button className="ltn-quick-close" onClick={onClose} aria-label="Đóng">×</button>
+          </div>
+          <div className="ltn-quick-context">
+            <span className="ltn-context-chip"><strong>{period.name}</strong></span>
+            <span className="ltn-context-chip">{period.startDate}–{period.endDate}</span>
+            <span className="ltn-context-chip">Chỉ thu đủ một lần</span>
+          </div>
+        </header>
+
+        <div className="ltn-quick-body">
+          <section className="ltn-quick-card">
+            <div className="rental-payment-summary">
+              <div>
+                <span>Số tiền phiếu thu</span>
+                <strong>{period.balance.toLocaleString('vi-VN')}đ</strong>
+              </div>
+              <small>{period.plannedSessions} buổi · {period.unitPrice.toLocaleString('vi-VN')}đ/buổi</small>
+            </div>
+
+            <div className="ltn-inline-pair">
+              <div className="ltn-quick-field">
+                <label>Ngày thu</label>
+                <input type="date" value={date} onChange={event => setDate(event.target.value)}/>
+              </div>
+              <div className="ltn-quick-field">
+                <label>Kỳ thu</label>
+                <input value={period.startDate + '–' + period.endDate} readOnly/>
+              </div>
+            </div>
+
+            <div className="ltn-quick-field full">
+              <label>Hình thức</label>
+              <div className="ltn-pay-choice">
+                <button type="button" className={method === 'bank' ? 'active' : ''} onClick={() => setMethod('bank')}>Chuyển khoản</button>
+                <button type="button" className={method === 'cash' ? 'active' : ''} onClick={() => setMethod('cash')}>Tiền mặt</button>
+              </div>
+            </div>
+
+            <div className="ltn-quick-field full">
+              <label>Ghi chú</label>
+              <textarea value={note} onChange={event => setNote(event.target.value)} rows={2} placeholder="Nội dung thu hoặc thông tin cần lưu" style={{ minHeight: 58, resize: 'vertical' }}/>
+            </div>
+          </section>
+        </div>
+
+        <div className="ltn-quick-foot ltn-finance-foot">
+          <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
+          <Button intent="success" loading={saving} icon={<Save size={14}/>} onClick={() => void submit()}>
+            {saving ? 'Đang lưu...' : 'Lưu phiếu thu'}
+          </Button>
+        </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-        <Input label="Ngày thu" type="date" value={date} onChange={setDate}/>
-        <Select label="Hình thức" value={method} onChange={value => setMethod(value as 'cash' | 'bank')} options={[{ value: 'cash', label: 'Tiền mặt' }, { value: 'bank', label: 'Chuyển khoản' }]}/>
-        <Input label="Ghi chú" value={note} onChange={setNote}/>
+    </div>
+  );
+}
+
+function RentalReceiptModal({ payment, row, centerName, onClose }: {
+  payment: RentalPayment;
+  row: RentalRow;
+  centerName: string;
+  onClose: () => void;
+}) {
+  const receiptNumber = payment.receiptNumber || payment.id;
+  const paymentMethod = payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt';
+  const createdTime = payment.createdAt ? new Date(payment.createdAt) : null;
+  const createdLabel = createdTime && !Number.isNaN(createdTime.getTime())
+    ? createdTime.toLocaleString('vi-VN')
+    : '—';
+
+  return (
+    <div className="ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose}/>
+      <div className="ltn-receipt-modal" style={{ position: 'relative' }}>
+        <article className="ltn-receipt-paper" id="rental-receipt">
+          <header className="ltn-receipt-top">
+            <div className="ltn-receipt-brand">
+              <div className="ltn-receipt-logo">Σ</div>
+              <div>
+                <h2>{centerName}</h2>
+                <p>Biên lai thu tiền thuê phòng</p>
+              </div>
+            </div>
+            <div className="ltn-receipt-meta">
+              <span>Phiếu thu</span>
+              <strong>{receiptNumber}</strong>
+            </div>
+          </header>
+          <div className="ltn-receipt-body">
+            <div className="ltn-receipt-grid">
+              <div className="ltn-receipt-info">
+                <div className="ltn-receipt-cell"><span>Người nộp</span><strong>{row.renterName || '—'}</strong></div>
+                <div className="ltn-receipt-cell"><span>Liên hệ</span><strong>{phoneDigits(row.renterPhone) || '—'}</strong></div>
+                <div className="ltn-receipt-cell"><span>Suất thuê</span><strong>{row.name}</strong></div>
+                <div className="ltn-receipt-cell"><span>Phòng</span><strong>{row.roomName || 'Phòng học'}</strong></div>
+                <div className="ltn-receipt-cell"><span>Kỳ thu</span><strong>{row.period.startDate}–{row.period.endDate}</strong></div>
+                <div className="ltn-receipt-cell"><span>Số buổi / đơn giá</span><strong>{row.period.plannedSessions} buổi · {row.period.unitPrice.toLocaleString('vi-VN')}đ</strong></div>
+                <div className="ltn-receipt-cell"><span>Số tiền đã thu</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>
+                <div className="ltn-receipt-cell"><span>Ngày thu</span><strong>{payment.date}</strong></div>
+                <div className="ltn-receipt-cell"><span>Hình thức</span><strong>{paymentMethod}</strong></div>
+                <div className="ltn-receipt-cell"><span>Ghi chú</span><strong>{payment.note || 'Không có'}</strong></div>
+              </div>
+              <aside className="ltn-receipt-qr-card rental-receipt-confirmation">
+                <div className="rental-receipt-stamp"><ReceiptText size={30}/><strong>ĐÃ THU</strong></div>
+                <span>Xác nhận lúc</span>
+                <b>{createdLabel}</b>
+              </aside>
+            </div>
+          </div>
+        </article>
+        <footer className="ltn-receipt-foot print:hidden">
+          <Button variant="outline" intent="neutral" onClick={onClose}>Đóng</Button>
+          <Button variant="outline" intent="neutral" icon={<Printer size={15}/>} onClick={() => window.print()}>In biên lai</Button>
+          <Button intent="primary" onClick={() => window.print()}>Tải PDF</Button>
+        </footer>
       </div>
-    </ModalForm>
+    </div>
   );
 }
 
@@ -281,6 +401,7 @@ export default function RoomRentalTab(props: Props) {
   const [slotFormOpen, setSlotFormOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<RentalSlot | null>(null);
   const [voidingPayment, setVoidingPayment] = useState<RentalPayment | null>(null);
+  const [receipt, setReceipt] = useState<{ payment: RentalPayment; row: RentalRow } | null>(null);
 
   const slotById = useMemo(() => Object.fromEntries(props.slots.map(slot => [slot.id, slot])), [props.slots]);
   const rows = useMemo(() => props.monthlyPeriods.map(period => {
@@ -319,7 +440,6 @@ export default function RoomRentalTab(props: Props) {
   const tabs: { id: OperationsSub; label: string }[] = [
     { id: 'schedule', label: 'Lịch dạy' },
     { id: 'lessons', label: 'Buổi học' },
-    { id: 'attendance', label: 'Chuyên cần' },
     { id: 'rental', label: 'Thuê phòng' },
   ];
 
@@ -344,9 +464,15 @@ export default function RoomRentalTab(props: Props) {
         .rental-detail-schedule-card{min-width:0;padding:10px;border:1px solid #ddd6fe;border-left:3px solid #6366f1;border-radius:10px;background:#fafaff}
         .rental-detail-schedule-day{display:inline-flex;padding:2px 7px;border-radius:999px;background:#eef2ff;color:#4f46e5;font-size:10px;font-weight:900}
         .rental-detail-schedule-time{margin:6px 0 0;color:#1e293b;font-size:13px;font-weight:900;white-space:nowrap}
+        .rental-payment-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;border:1px solid #c7d2fe;border-radius:14px;background:#eef2ff}.rental-payment-summary>div{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex:1}.rental-payment-summary span{color:#64748b;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.04em}.rental-payment-summary strong{color:#3730a3;font-size:22px;font-weight:950;white-space:nowrap}.rental-payment-summary small{color:#64748b;font-size:11px;font-weight:750;white-space:nowrap}
         .rental-detail-payment-empty{display:flex;align-items:center;gap:8px;padding:11px 12px;color:#64748b;background:#fff;font-size:12px;font-weight:750}
         .rental-detail-payment-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid #eef2f7;font-size:12px}
         .rental-detail-payment-row:last-child{border-bottom:0}
+        .rental-receipt{padding:12px;border-bottom:1px solid #eef2f7}.rental-receipt:last-child{border-bottom:0}
+        .rental-receipt-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.rental-receipt-head strong{color:#0f172a;font-size:13px}
+        .rental-receipt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin-top:10px}
+        .rental-receipt-field span{display:block;color:#94a3b8;font-size:9px;font-weight:900;text-transform:uppercase}.rental-receipt-field b{display:block;margin-top:2px;color:#334155;font-size:12px}
+        .rental-receipt-confirmation{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:7px}.rental-receipt-confirmation>span{color:#94a3b8;font-size:9px;font-weight:900;text-transform:uppercase}.rental-receipt-confirmation>b{color:#475569;font-size:11px}.rental-receipt-stamp{width:112px;height:112px;border:3px double #059669;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#047857;background:#ecfdf5}.rental-receipt-stamp strong{font-size:16px;letter-spacing:.08em}
         @media(max-width:720px){
           .room-rental-monthly{overflow-x:hidden}
           .room-rental-monthly>*{min-width:0;max-width:100%}
@@ -362,6 +488,8 @@ export default function RoomRentalTab(props: Props) {
           .rental-detail-meta-item:nth-child(2n){border-right:0}
           .rental-detail-meta-item:nth-last-child(-n+2){border-bottom:0}
           .rental-detail-schedule-grid{grid-template-columns:1fr}
+          .rental-receipt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .rental-payment-summary{align-items:flex-start;flex-direction:column;gap:5px}.rental-payment-summary>div{width:100%}.rental-payment-summary strong{font-size:20px}.rental-payment-summary small{white-space:normal}
         }
       `}</style>
       <PageToolbar title="Vận hành" actions={<Button size="sm" icon={<Plus size={15}/>} disabled={props.readOnly} onClick={openAdd}>Thêm suất</Button>} controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
@@ -370,7 +498,7 @@ export default function RoomRentalTab(props: Props) {
       </PageToolbar>
 
       {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
-      {props.source === 'firebase' && <div role="status" style={{ padding: '9px 12px', border: `1px solid ${props.readOnly ? '#bfdbfe' : '#bbf7d0'}`, borderRadius: 10, background: props.readOnly ? '#eff6ff' : '#ecfdf5', color: props.readOnly ? '#1d4ed8' : '#047857', fontSize: 12, fontWeight: 800 }}>{props.readOnly ? 'Dữ liệu Firebase · Chế độ chỉ đọc' : 'Thuê phòng đang hoạt động · Đọc và ghi Firebase'}</div>}
+      {props.source === 'firebase' && props.readOnly && <div role="status" style={{ padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800 }}>Dữ liệu Firebase · Chế độ chỉ đọc</div>}
 
       <ActionableKpiGrid>
         <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>
@@ -479,10 +607,27 @@ export default function RoomRentalTab(props: Props) {
             </div>
             {paymentsForSelected.length === 0
               ? <div className="rental-detail-payment-empty"><ReceiptText size={15}/>Chưa có phiếu thu trong kỳ này.</div>
-              : paymentsForSelected.map(payment => <div key={payment.id} className="rental-detail-payment-row"><span>{payment.date} · {payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</span><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong>{!props.readOnly && props.onVoidPayment && <Button size="xs" variant="ghost" onClick={() => setVoidingPayment(payment)}>Hủy</Button>}</span></div>)}
+              : paymentsForSelected.map(payment => <article key={payment.id} className="rental-receipt">
+                <div className="rental-receipt-head">
+                  <strong>{payment.receiptNumber || payment.id}</strong>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><MoneyText value={payment.amount}/><Button size="xs" variant="outline" icon={<ReceiptText size={13}/>} onClick={() => setReceipt({ payment, row: selected })}>Biên lai</Button>{!props.readOnly && props.onVoidPayment && <Button size="xs" variant="ghost" onClick={() => setVoidingPayment(payment)}>Hủy</Button>}</span>
+                </div>
+                <div className="rental-receipt-grid">
+                  <div className="rental-receipt-field"><span>Người thuê</span><b>{selected.renterName}</b></div>
+                  <div className="rental-receipt-field"><span>Liên hệ</span><b>{phoneDigits(selected.renterPhone) || 'Chưa cập nhật'}</b></div>
+                  <div className="rental-receipt-field"><span>Phòng / suất</span><b>{selected.roomName} · {selected.name}</b></div>
+                  <div className="rental-receipt-field"><span>Kỳ thu</span><b>{selected.period.startDate}–{selected.period.endDate}</b></div>
+                  <div className="rental-receipt-field"><span>Ngày thu</span><b>{payment.date}</b></div>
+                  <div className="rental-receipt-field"><span>Phương thức</span><b>{payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</b></div>
+                  <div className="rental-receipt-field"><span>Trạng thái</span><b>Đã xác nhận</b></div>
+                  <div className="rental-receipt-field"><span>Ghi chú</span><b>{payment.note || 'Không có ghi chú'}</b></div>
+                  <div className="rental-receipt-field"><span>Thời điểm tạo</span><b>{payment.createdAt ? new Date(payment.createdAt).toLocaleString('vi-VN') : 'Chưa cập nhật'}</b></div>
+                </div>
+              </article>)}
           </section>
         </div>
       </DetailModal>}
+      {receipt && <RentalReceiptModal payment={receipt.payment} row={receipt.row} centerName={props.centerName} onClose={() => setReceipt(null)}/>}
     </div>
   );
 }

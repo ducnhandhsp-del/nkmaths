@@ -480,9 +480,10 @@ function periodTotals(periods: Array<DocumentData>): { totalSessions: number; am
 function publicPayment(id: string, data: DocumentData): Record<string, unknown> {
   const createdAt = data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : String(data.createdAt || '');
   return {
-    id, version: Number(data.version), periodId: data.periodId, monthKey: data.monthKey, paidDate: data.paidDate,
+    id, version: Number(data.version), receiptNumber: String(data.receiptNumber || id), slotId: String(data.slotId || ''),
+    periodId: data.periodId, monthKey: data.monthKey, paidDate: data.paidDate,
     amount: Number(data.amount), method: data.method, transactionType: data.transactionType,
-    status: data.status, note: String(data.note || ''), createdAt,
+    status: data.status, note: String(data.note || ''), createdAt, createdBy: String(data.createdBy || ''),
   };
 }
 

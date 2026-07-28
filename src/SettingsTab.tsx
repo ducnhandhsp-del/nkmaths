@@ -23,11 +23,12 @@ function useIsMobile(bp = 640) {
   return is;
 }
 import toast from 'react-hot-toast';
-import { RefreshCw, Save, Plus, X, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare } from 'lucide-react';
+import { RefreshCw, Save, Plus, X, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap } from 'lucide-react';
 import { loadSettings, saveSettings, makeVietQR, getCacheSize, fmtVND, formatDate } from './helpers';
 import { ModalWrap, useConfirm } from './UIComponents';
 import { Button, IconButton, Input } from './dsComponents';
-import type { CacheMeta, DataSyncState } from './types';
+import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, Student, TeachingLog } from './types';
+import { buildDataHealthReport } from './measures';
 
 interface Props {
   bankId: string;        setBankId: (v: string) => void;
@@ -46,6 +47,7 @@ interface Props {
   firebaseSettingsVersion?: number;
   firebaseSettingsWritable?: boolean;
   onSaveFirebaseSettings?: (payload: Record<string, unknown>, expectedVersion: number) => Promise<void>;
+  students?: Student[]; payments?: Payment[]; expenses?: Expense[]; tlogs?: TeachingLog[]; uClasses?: any[]; integrity?: CoreIntegritySummary;
 }
 
 interface ZaloTemplate { id: string; name: string; content: string; }
@@ -251,8 +253,7 @@ export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
-  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings,
-}: Props) {
+  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity}: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [showQR,   setShowQR]   = useState(false);
   const [cacheSize, setCacheSize] = useState('');
@@ -397,6 +398,8 @@ export default function SettingsTab({
           : syncState === 'fresh' ? (isFirebase ? 'Dữ liệu mới từ Firebase' : 'Dữ liệu mới từ Google Sheets')
             : 'Sẵn sàng';
 
+  const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity });
+  const healthIssues = dataHealth.issues.filter(issue => issue.count > 0);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: isMobile ? 84 : 0 }}>
       <style>{`
@@ -478,6 +481,15 @@ export default function SettingsTab({
           {showDeleteTpl && <div style={{ gridColumn: '1 / -1', padding: 14, background: '#fff1f2', border: '1px solid #fecaca', borderRadius: 8 }}><p style={{ fontSize: 13, fontWeight: 600, color: '#be123c', margin: '0 0 10px' }}>Xóa mẫu "<b>{activeTpl?.name}</b>"?</p><div style={{ display: 'flex', gap: 8 }}><Button variant="outline" intent="neutral" fullWidth onClick={() => setShowDeleteTpl(false)}>Hủy</Button><Button intent="danger" fullWidth onClick={handleDeleteTpl}>Xóa mẫu</Button></div></div>}
           <TemplateModal open={showTplModal} onClose={() => { setShowTplModal(false); setEditingTpl(null); }} initial={editingTpl} onSave={handleSaveTpl} />
         </div>
+      </SCard>
+
+      <SCard icon={DatabaseZap} title="Sức khỏe dữ liệu" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
+        {healthIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có cảnh báo dữ liệu cần xử lý.</p> : <div style={{ display: 'grid', gap: 8 }}>
+          {healthIssues.map(issue => <div key={issue.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, padding: 11, border: '1px solid #fde68a', borderRadius: 9, background: '#fffbeb' }}>
+            <div><strong style={{ display: 'block', color: '#92400e', fontSize: 12 }}>{issue.label}</strong><span style={{ display: 'block', marginTop: 3, color: '#78716c', fontSize: 11 }}>{issue.detail.replaceAll('attendanceList', 'danh sách điểm danh')}</span></div>
+            <strong style={{ color: '#d97706', fontSize: 17 }}>{issue.count}</strong>
+          </div>)}
+        </div>}
       </SCard>
 
       <details className="settings-advanced" style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: 'white' }}>

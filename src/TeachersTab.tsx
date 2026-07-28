@@ -1,4 +1,4 @@
-﻿/**
+/**
  * TeachersTab.tsx
  * Tab giáo viên theo hướng vận hành: hồ sơ, lớp phụ trách, buổi dạy,
  * học sinh, học phí và chi tiết công việc trong tháng.
@@ -409,6 +409,8 @@ export default function TeachersTab({
       }));
       const billableStudents = tuitionStates.filter(state => state.billable).map(state => state.student);
       const teacherPayments = payments.filter(p => {
+        if (p.teacherId) return p.teacherId === teacher.id;
+        if (p.maLop && classIds.has(p.maLop)) return true;
         const st = studentById.get(p.studentId);
         return !!st && (teacherMatches(st.teacher, name) || classIds.has(st.classId));
       });
@@ -822,4 +824,3 @@ export default function TeachersTab({
     </div>
   );
 }
-

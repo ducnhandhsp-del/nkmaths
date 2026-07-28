@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 import type { Assessment, ScoreEntry, ScoresSub, Student } from './types';
 import type { AssessmentInput, ScoreDraft, ScoreRosterMap, ScoreVersionMap } from './useScores';
 import { compareClassCode, formatDate, localDateStr, parseDMY, toInputDate } from './helpers';
-import { Button, Input, SearchBar, Select, TableActions } from './dsComponents';
+import { Button, Input, SearchBar, Select } from './dsComponents';
 import {
   ActionableKpi,
   ActionableKpiGrid,
@@ -409,6 +409,7 @@ function ScoreEditor({
       closeOnBackdrop={false}
       busy={saving}
       width={1040}
+      panelClassName="score-editor-modal"
       footer={<div style={{ width: '100%', display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
         <Button intent="neutral" variant="outline" onClick={() => void requestClose()} disabled={saving}>Đóng</Button>
         {locked ? <Button intent="warning" icon={<RotateCcw size={14} />} loading={saving} disabled={!contractReady} onClick={() => void reopen()}>Mở lại để sửa</Button> : <>
@@ -418,7 +419,6 @@ function ScoreEditor({
       </div>}
     >
       {!contractReady && <div style={{ marginBottom: 10, padding: '9px 11px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff1f2', color: '#be123c', fontSize: 12, fontWeight: 800 }}>Contract roster chưa sẵn sàng. Chỉ được xem, chưa thể lưu điểm.</div>}
-      {locked && <div style={{ marginBottom: 10, padding: '9px 11px', borderRadius: 10, background: '#ecfdf5', color: '#047857', fontSize: 12, fontWeight: 800 }}>Bài đã chốt và đang khóa chỉnh sửa.</div>}
       <div className="score-entry-toolbar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <div className="score-entry-search"><SearchBar value={query} onChange={setQuery} placeholder="Học sinh" size="sm" width={190} /></div>
         <div className="score-entry-filter-tabs"><ToolbarTabs tabs={[{ id: 'all', label: `Tất cả (${rows.length})` }, { id: 'missing', label: `Chưa nhập (${missing})` }, { id: 'scored', label: `Có điểm (${scoredCount})` }, { id: 'other', label: `Vắng/Miễn (${absentCount + exemptCount})` }]} active={focus} onChange={id => setFocus(id as typeof focus)} /></div>
@@ -539,6 +539,7 @@ export default function ScoresTab({
   const [showScorePicker, setShowScorePicker] = useState(false);
   const [editingAssessment, setEditingAssessment] = useState<Assessment | null>(null);
   const [scoreAssessment, setScoreAssessment] = useState<Assessment | null>(null);
+  const [detailAssessment, setDetailAssessment] = useState<Assessment | null>(null);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
   const [historyAssessments, setHistoryAssessments] = useState<Assessment[]>([]);
   const [focusedStudentId, setFocusedStudentId] = useState('');
@@ -667,17 +668,12 @@ export default function ScoresTab({
   };
 
   const assessmentColumns: any[] = [
-    { key: 'date', label: 'Ngày', width: 95, render: (_: unknown, row: Assessment) => <strong>{formatDate(row.date)}</strong> },
+    { key: 'date', label: 'Ngày', width: 125, render: (_: unknown, row: Assessment) => <strong>{formatDate(row.date)}</strong> },
     { key: 'name', label: 'Bài kiểm tra', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}{sourceLabel(row) ? ` · ${sourceLabel(row)}` : ''}</div></div> },
     { key: 'classId', label: 'Lớp', align: 'center', width: 80, render: (_: unknown, row: Assessment) => <StatusBadge status="class" label={row.classId} tone="violet" dot={false} /> },
     { key: 'scale', label: 'Thang / HS', align: 'center', width: 90, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
     { key: 'progress', label: 'Tiến độ', align: 'center', width: 85, render: (_: unknown, row: Assessment) => { const progress = progressOf(row); return <strong style={{ color: progress.total && progress.entered === progress.total ? '#047857' : '#334155' }}>{progress.entered}/{progress.total}</strong>; } },
     { key: 'status', label: 'Trạng thái', align: 'center', width: 105, render: (_: unknown, row: Assessment) => <StatusBadge status={row.status} label={statusMeta(row.status).label} tone={statusMeta(row.status).tone} /> },
-    { key: 'actions', label: 'Thao tác', align: 'right', width: 170, render: (_: unknown, row: Assessment) => <TableActions compact actions={[
-      { label: row.status === 'finalized' ? 'Xem điểm' : progressOf(row).entered ? 'Tiếp tục ghi' : 'Ghi điểm', icon: <BookOpenCheck size={13} />, intent: 'primary', onClick: () => openScores(row) },
-      { label: 'Sửa', icon: <Edit3 size={13} />, disabled: !contractReady || row.status === 'finalized', onClick: () => { setContinueToScores(false); setEditingAssessment(row); setShowAssessment(true); } },
-      { label: 'Hủy khảo sát', icon: <Trash2 size={13} />, intent: 'danger', disabled: !contractReady || row.status === 'finalized' || row.status === 'voided', onClick: () => void remove(row) },
-    ]} /> },
   ];
 
   const gradebookColumns: any[] = [
@@ -707,6 +703,19 @@ export default function ScoresTab({
     <div className="scores-filter-control scores-filter-period"><Select value={periodFilter} onChange={setPeriodFilter} options={sub === 'assessments' ? monthOptions : requiredPeriodOptions} size="sm" style={{ width: '100%' }} /></div>
     {sub === 'assessments' && <div className="scores-filter-search"><SearchBar value={query} onChange={setQuery} placeholder="Tìm khảo sát" size="sm" width="100%" /></div>}
   </>;
+  const changeSub = (next: ScoresSub) => {
+    setSub(next);
+    setQuery('');
+    setFocusedStudentId('');
+    const nextPeriod = next === 'assessments' ? monthValues[0] || '' : finalizedMonthValues[0] || '';
+    setPeriodFilter(nextPeriod);
+    if (next === 'gradebook' || next === 'insights') {
+      const firstClass = finalizedAll.find(item => !nextPeriod || assessmentMonth(item) === nextPeriod)?.classId || '';
+      setClassFilter(firstClass);
+    } else {
+      setClassFilter('');
+    }
+  };
 
   return <div className="scores-screen" style={{ display: 'grid', gap: 12 }}>
     <style>{`
@@ -714,6 +723,7 @@ export default function ScoresTab({
       .score-entry-desktop{display:table}.score-entry-mobile{display:none!important}
       .scores-screen{width:100%;max-width:100%;min-width:0}.scores-screen>.ltn-page-toolbar{position:relative;width:100%;max-width:100%;min-width:0;box-sizing:border-box}.scores-top-filters{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0}.scores-filter-search{width:152px;flex:0 0 152px}.scores-filter-control{width:94px;flex:0 0 auto}.scores-filter-period{width:126px}
       .score-modal-subtitle{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}.score-modal-subtitle>span{white-space:nowrap}.score-compact-input,.score-comment-input,.score-status-select{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 9px}.score-compact-input{width:88px;font-weight:800}.score-status-select{width:132px;font-weight:700}.score-comment-input{width:100%;min-width:180px}
+      .score-editor-modal{height:min(720px,calc(100dvh - 32px))}.score-editor-modal .ltn-detail-modal-body{display:flex;flex-direction:column}.score-editor-modal .score-entry-scroll{min-height:0;flex:1;overflow:auto}
       .score-picker-row{width:100%;border:1px solid #e2e8f0;border-radius:12px;background:#fff;padding:11px 12px;display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer}.score-picker-row strong,.score-picker-row span{display:block}.score-picker-row>div:first-child>strong{font-size:13px;color:#0f172a}.score-picker-row span{margin-top:3px;color:#64748b;font-size:11px}
       .score-history-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.score-history-summary>div{border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc}.score-history-summary span{display:block;font-size:10px;font-weight:800;text-transform:uppercase;color:#64748b}.score-history-summary strong{display:block;margin-top:4px;font-size:17px;color:#0f172a}
       .score-history-table{width:100%;border-collapse:collapse}.score-history-table th{padding:9px 10px;text-align:left;font-size:10px;text-transform:uppercase;color:#64748b;background:#f8fafc;border-bottom:1px solid #e2e8f0}.score-history-table td{padding:10px;border-bottom:1px solid #eef2f7;font-size:12px;color:#334155}.score-history-table td span{display:block;margin-top:2px;font-size:10px;color:#94a3b8}
@@ -724,7 +734,7 @@ export default function ScoresTab({
       }
     `}</style>
     <PageToolbar title="Điểm số" controlsStyle={{ flex: '1 1 auto', flexWrap: 'nowrap' }} actions={<div className="scores-main-actions" style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'nowrap' }}><Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={!contractReady} onClick={() => createAssessment(false)}>Tạo khảo sát</Button><Button size="sm" icon={<BookOpenCheck size={14} />} disabled={!contractReady} onClick={openRecordFlow}>Ghi điểm</Button></div>}>
-      <ToolbarTabs tabs={[{ id: 'assessments', label: 'Khảo sát' }, { id: 'gradebook', label: 'Sổ điểm' }]} active={sub === 'insights' ? 'gradebook' : sub} onChange={id => setSub(id as ScoresSub)} />
+      <ToolbarTabs tabs={[{ id: 'assessments', label: 'Khảo sát' }, { id: 'gradebook', label: 'Sổ điểm' }]} active={sub === 'insights' ? 'gradebook' : sub} onChange={id => changeSub(id as ScoresSub)} />
       <div className="scores-top-filters">{toolbarFilters}</div>
     </PageToolbar>
 
@@ -736,24 +746,18 @@ export default function ScoresTab({
         <div style={{ flex: 1, minWidth: 190 }}><strong style={{ display: 'block', color: '#92400e', fontSize: 13 }}>{pendingAssessments.length} bài đang chờ xử lý</strong><span style={{ display: 'block', marginTop: 2, color: '#78716c', fontSize: 11 }}>Cũ nhất: {next.name} · Lớp {next.classId} · {progress.entered}/{progress.total}</span></div>
         <Button size="xs" intent="warning" disabled={!contractReady} onClick={() => openScores(next)}>Ghi điểm</Button>
       </section>; })()}
-      <div className="scores-desktop"><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có bài kiểm tra phù hợp" onRowClick={openScores} /></div>
+      <div className="scores-desktop"><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có bài kiểm tra phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>
       <div className="scores-mobile" style={{ gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có bài kiểm tra phù hợp" /> : filteredAssessments.map(item => {
         const progress = progressOf(item);
-        return <article key={item.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
+        return <article key={item.id} onClick={() => setDetailAssessment(item)} style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
-          <div style={{ marginTop: 9, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: '#64748b' }}>Thang {item.maxScore} · đã xử lý {progress.entered}/{progress.total}</span><Button size="xs" variant="outline" disabled={!contractReady} onClick={() => openScores(item)}>{item.status === 'finalized' ? 'Xem' : progress.entered ? 'Tiếp tục' : 'Ghi điểm'}</Button></div>
+          <div style={{ marginTop: 9, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: '#64748b' }}>Thang {item.maxScore} · đã xử lý {progress.entered}/{progress.total}</span><Button size="xs" variant="outline" disabled={!contractReady || item.status === 'voided'} onClick={() => openScores(item)}>{item.status === 'finalized' ? 'Xem' : progress.entered ? 'Tiếp tục' : 'Ghi điểm'}</Button></div>
         </article>;
       })}</div>
     </>}
 
     {sub === 'gradebook' && <>
       {classFilter && finalizedForGradebook.length ? <>
-        <div style={{ color: '#64748b', fontSize: 11, fontWeight: 700 }}>
-          Tổng hợp từ {finalizedForGradebook.length} khảo sát đã chốt trong phạm vi đang chọn.
-        </div>
-        <section aria-label="Phân bố điểm" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 7 }}>
-          {[['Dưới 5', distribution.below5, '#be123c'], ['5–<6,5', distribution.from5To65, '#b45309'], ['6,5–<8', distribution.from65To8, '#0369a1'], ['Từ 8', distribution.from8, '#047857']].map(([label, value, color]) => <div key={String(label)} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 10px', background: '#fff' }}><strong style={{ display: 'block', color: String(color), fontSize: 17 }}>{value}</strong><span style={{ color: '#64748b', fontSize: 10 }}>{label}</span></div>)}
-        </section>
         <ActionableKpiGrid cols={4}>
           <ActionableKpi icon={AlertTriangle} value={insights.length} label="Cần hỗ trợ" tone="warning" />
           <ActionableKpi icon={BookOpenCheck} value={insights.filter(row => row.count >= 2 && row.average != null && row.average < 5).length} label="TB dưới 5" tone="danger" />
@@ -771,6 +775,27 @@ export default function ScoresTab({
     </>}
 
     {showScorePicker && <ScorePickerModal assessments={pendingAssessments} progressOf={progressOf} onClose={() => setShowScorePicker(false)} onPick={assessment => { setShowScorePicker(false); openScores(assessment); }} onCreate={() => createAssessment(true)} />}
+    {detailAssessment && <DetailModal
+      open
+      onClose={() => setDetailAssessment(null)}
+      title={detailAssessment.name}
+      subtitle={`Lớp ${detailAssessment.classId} · ${formatDate(detailAssessment.date)}`}
+      summary={<StatusBadge status={detailAssessment.status} label={statusMeta(detailAssessment.status).label} tone={statusMeta(detailAssessment.status).tone} />}
+      width={680}
+      footer={<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', width: '100%' }}>
+        <Button variant="outline" intent="neutral" onClick={() => setDetailAssessment(null)}>Đóng</Button>
+        <Button variant="outline" intent="primary" icon={<Edit3 size={13} />} disabled={!contractReady || detailAssessment.status === 'finalized' || detailAssessment.status === 'voided'} onClick={() => { setEditingAssessment(detailAssessment); setContinueToScores(false); setDetailAssessment(null); setShowAssessment(true); }}>Sửa</Button>
+        <Button variant="outline" intent="danger" icon={<Trash2 size={13} />} disabled={!contractReady || detailAssessment.status === 'finalized' || detailAssessment.status === 'voided'} onClick={() => { const item=detailAssessment; setDetailAssessment(null); void remove(item); }}>Hủy khảo sát</Button>
+        <Button intent="primary" icon={<BookOpenCheck size={13} />} disabled={!contractReady || detailAssessment.status === 'voided'} onClick={() => { const item=detailAssessment; setDetailAssessment(null); openScores(item); }}>{detailAssessment.status === 'finalized' ? 'Xem điểm' : 'Ghi điểm'}</Button>
+      </div>}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}><span style={{ color: '#64748b', fontSize: 11 }}>Chuyên đề</span><strong style={{ display: 'block', marginTop: 4 }}>{detailAssessment.topic || 'Chưa ghi'}</strong></div>
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}><span style={{ color: '#64748b', fontSize: 11 }}>Tiến độ</span><strong style={{ display: 'block', marginTop: 4 }}>{progressOf(detailAssessment).entered}/{progressOf(detailAssessment).total} học sinh</strong></div>
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}><span style={{ color: '#64748b', fontSize: 11 }}>Thang điểm</span><strong style={{ display: 'block', marginTop: 4 }}>{detailAssessment.maxScore}</strong></div>
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}><span style={{ color: '#64748b', fontSize: 11 }}>Hệ số</span><strong style={{ display: 'block', marginTop: 4 }}>{detailAssessment.weight}</strong></div>
+      </div>
+    </DetailModal>}
     {showAssessment && <AssessmentModal editing={editingAssessment} classes={classes} initialClass={classFilter} version={editingAssessment ? versions[editingAssessment.id] || '' : ''} saving={saving} continueToScores={continueToScores} onClose={() => { setShowAssessment(false); setEditingAssessment(null); setContinueToScores(false); }} onSave={saveAssessment} />}
     {scoreAssessment && <ScoreEditor assessment={scoreAssessment} rosterIds={rosters[scoreAssessment.id] || []} version={versions[scoreAssessment.id] || ''} contractReady={contractReady} students={students} existing={scores.filter(entry => entry.assessmentId === scoreAssessment.id)} saving={saving} onClose={() => setScoreAssessment(null)} onAssessmentChange={setScoreAssessment} onSave={(entries, expected, updatedAt, version, finalize) => onSaveScores(scoreAssessment.id, entries, expected, updatedAt, version, finalize)} onReopen={(updatedAt, version) => onReopen(scoreAssessment.id, updatedAt, version)} />}
     {historyStudent && <StudentScoreHistory student={historyStudent} assessments={historyAssessments} scoreByKey={scoreByKey} onClose={() => { setHistoryStudent(null); setHistoryAssessments([]); }} />}

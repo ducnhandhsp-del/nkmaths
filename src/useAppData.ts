@@ -629,7 +629,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
   /* ── Auto reload: online + visibility + interval ── */
   useEffect(() => {
-    if (!RULES.network.autoReloadEnabled) return;
+    if (!RULES.network.autoReloadEnabled || backendConfig.profile === 'firebase') return;
     const reload = () => {
       /* FIX D5: không auto-reload khi đang save để tránh state bị replace giữa chừng */
       if (isSavingRef.current) return;
@@ -662,7 +662,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       document.removeEventListener('visibilitychange', handleVis);
       clearInterval(iv);
     };
-  }, [loadData]);
+  }, [backendConfig.profile, loadData]);
 
   return {
     students, uClasses, payments, expenses, tlogs,
