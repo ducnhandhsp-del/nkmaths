@@ -7,7 +7,9 @@ import { assertBackendEnvironment, readFirebaseClientConfig } from './config';
 
 export function createRentalStagingBridge(): RentalFirebaseBridge {
   const config = readFirebaseClientConfig();
-  if (config.environment !== 'staging') throw new Error('Rental staging bridge chỉ được dùng ở staging.');
+  if (config.environment !== 'staging' && config.environment !== 'prod') {
+    throw new Error('Rental Firebase bridge chỉ được dùng ở staging/production.');
+  }
   const repositories = createRepositoryContext(config);
   if (!repositories.rental) throw new Error('Firebase Rental Repository chưa sẵn sàng.');
 
