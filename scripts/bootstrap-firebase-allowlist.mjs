@@ -18,6 +18,7 @@ const aliases = JSON.parse(readFileSync(join(root, '.firebaserc'), 'utf8')).proj
 const allowedProjects = new Map([
   [aliases.dev, 'dev'],
   [aliases.staging, 'staging'],
+  [aliases.production, 'production'],
 ].filter(([project]) => Boolean(project)));
 
 if (process.versions.node.split('.')[0] !== '22') {

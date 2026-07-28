@@ -202,7 +202,7 @@ export async function requireRentalWritesEnabled(db: Firestore): Promise<void> {
   if (process.env.FUNCTIONS_EMULATOR === 'true') return;
   await requireDomainWritesEnabled(db, 'rental', RENTAL_CONTRACT_VERSION);
   const environment = process.env.LTN_FIREBASE_ENV;
-  if (environment !== 'dev' && environment !== 'staging') throw new HttpsError('failed-precondition', 'Thuê phòng Firebase chưa cho phép ghi ở môi trường này.');
+  if (environment !== 'dev' && environment !== 'staging' && environment !== 'prod') throw new HttpsError('failed-precondition', 'Thuê phòng Firebase chưa cho phép ghi ở môi trường này.');
   const routing = await db.doc('settings/backendRouting').get();
   const data = routing.data() || {};
   const rental = record(record(data.domains).rental);

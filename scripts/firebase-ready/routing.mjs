@@ -15,13 +15,13 @@ const environment = arg('--env');
 const dryRun = args.includes('--dry-run');
 const reason = arg('--reason');
 const approval = arg('--approval');
-const projects = { dev: 'ltnk-dev-20260715', staging: 'ltnk-staging-20260715' };
+const projects = { dev: 'ltnk-dev-20260715', staging: 'ltnk-staging-20260715', production: 'ltnk-prod-20260728' };
 const project = projects[environment];
 if (!project || !['status', 'pilot', 'standalone', 'lock'].includes(mode)) {
-  throw new Error('Chi ho tro dev/staging va mode status|pilot|standalone|lock.');
+  throw new Error('Chi ho tro dev/staging/production va mode status|pilot|standalone|lock.');
 }
-if (mode === 'standalone' && environment !== 'staging') {
-  throw new Error('Standalone regular-use chi duoc mo tren Firebase staging.');
+if (mode === 'standalone' && !['staging', 'production'].includes(environment)) {
+  throw new Error('Standalone regular-use chi duoc mo tren Firebase staging/production.');
 }
 if (mode !== 'status' && (!reason || approval !== `CONFIRM-${environment.toUpperCase()}-${mode.toUpperCase()}`)) {
   throw new Error('Thieu reason hoac approval chinh xac.');
@@ -90,7 +90,7 @@ if (mode === 'standalone') {
       mode: 'standalone',
       reason,
       activatedAt: new Date().toISOString(),
-      productionCutover: false,
+      productionCutover: environment === 'production',
     },
     updatedAt: Timestamp.now(),
   };

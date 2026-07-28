@@ -211,7 +211,7 @@ export const rentalIntegritySweep = onSchedule({
   retryCount: 0,
 }, async () => {
   const environment = emulator ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown';
-  if (environment !== 'dev' && environment !== 'staging' && environment !== 'local') {
+  if (environment !== 'dev' && environment !== 'staging' && environment !== 'prod' && environment !== 'local') {
     logEvent('rental_integrity_sweep', { outcome: 'skipped', reason: 'environment_not_enabled' });
     return;
   }

@@ -8,7 +8,7 @@ const surface = String(import.meta.env.VITE_FIREBASE_SURFACE ?? '') as FirebaseS
 if (surface !== 'admin' && surface !== 'portal') throw new Error('VITE_FIREBASE_SURFACE phải là admin hoặc portal.');
 
 const config = readFirebaseClientConfig();
-if (config.environment !== 'staging') throw new Error('Smoke page chỉ được build cho staging.');
+if (config.environment !== 'staging' && config.environment !== 'prod') throw new Error('Smoke page chỉ được build cho staging/production.');
 
 const metaNode = document.querySelector<HTMLDivElement>('#meta');
 const appCheckStatus = document.querySelector<HTMLDivElement>('#app-check-status');
@@ -38,7 +38,7 @@ async function verifyAppCheck() {
     const { getToken } = await import('firebase/app-check');
     const result = await getToken(appCheck, true);
     if (!result.token) throw new Error('Không nhận được App Check token.');
-    setStatus(appCheckStatus, `App Check đạt trên ${surface} staging.`, 'success');
+    setStatus(appCheckStatus, `App Check đạt trên ${surface} ${config.environment}.`, 'success');
   } catch (error) {
     setStatus(appCheckStatus, error instanceof Error ? error.message : 'App Check thất bại.', 'error');
     throw error;

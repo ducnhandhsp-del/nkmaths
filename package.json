@@ -12,6 +12,7 @@
     "build:admin": "vite build",
     "build:admin:dev": "vite build --config vite.admin.config.ts --mode firebase.dev-admin",
     "build:admin:staging": "vite build --config vite.admin.config.ts --mode firebase.staging-admin",
+    "build:admin:production": "vite build --config vite.admin.config.ts --mode firebase.production-admin",
     "build:portal": "vite build --config vite.portal.config.ts && node scripts/promote-portal-build.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
