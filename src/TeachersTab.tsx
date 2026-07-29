@@ -17,10 +17,10 @@ import {
   Users,
 } from 'lucide-react';
 
-import { isValidDateDMY, isValidPhone, parseDMY } from './helpers';
+import { digitsOnlyPhone, isValidDateDMY, isValidPhone, parseDMY } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, isStudentActiveInMonth } from './measures';
 import { Button, SearchBar, Select } from './dsComponents';
-import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, StatusBadge } from './uiSystem';
+import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog } from './types';
 
 type TeacherStatus = 'active' | 'inactive' | 'onleave' | string;
@@ -60,6 +60,7 @@ interface Props {
   focusFilter?: 'all' | 'active';
   embedded?: boolean;
   addTrigger?: number;
+  onAddTriggerConsumed?: () => void;
   toolbarPrefix?: React.ReactNode;
 }
 
@@ -104,7 +105,7 @@ const teacherMatches = (raw: any, teacherName: string) => {
 
 const stableSyntheticId = (name: string) => `SYN-${norm(name).replace(/[^a-z0-9]+/g, '-')}`;
 
-const getClassId = (c: ClassRecord) => String(c['Mã Lớp'] || c.MaLop || c['Ma Lop'] || '');
+const getClassId = (c: ClassRecord) => String(c.MaLop || '');
 const getClassTeacherId = (c: ClassRecord) => String((c as any).MaGV || (c as any).teacherId || '');
 const getClassTeacherName = (c: ClassRecord) => String(c['Giáo viên'] || (c as any).GiaoVien || '');
 const getLogTeacherId = (l: TeachingLog) => String((l as any).maGV || (l as any).MaGV || (l as any).teacherId || '');
@@ -342,6 +343,7 @@ export default function TeachersTab({
   isSaving,
   embedded = false,
   addTrigger = 0,
+  onAddTriggerConsumed,
   toolbarPrefix,
 }: Props) {
   const [showModal, setShowModal] = useState(false);
@@ -485,8 +487,10 @@ export default function TeachersTab({
   };
 
   useEffect(() => {
-    if (addTrigger > 0) openAdd();
-  }, [addTrigger]);
+    if (addTrigger <= 0) return;
+    openAdd();
+    onAddTriggerConsumed?.();
+  }, [addTrigger, onAddTriggerConsumed]);
 
   const openEdit = (teacher: Teacher) => {
     setEditing(teacher);
@@ -585,7 +589,7 @@ export default function TeachersTab({
       align: 'center' as const,
       width: '8%',
       render: (_: unknown, r: TeacherRow) => {
-        const phone = String(r.teacher.phone || '').replace(/\D/g, '');
+        const phone = digitsOnlyPhone(r.teacher.phone);
         return (
           <div onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             {phone.length >= 9 && (
@@ -604,10 +608,8 @@ export default function TeachersTab({
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
       <style>{`
         .teacher-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-        .teacher-desktop-table{display:block}.teacher-mobile-cards{display:none}
         @media(max-width:767px){
           .teacher-toolbar-filters{display:none!important}
-          .teacher-desktop-table{display:none!important}.teacher-mobile-cards{display:block!important}
         }
       `}</style>
 
@@ -634,8 +636,9 @@ export default function TeachersTab({
           />
         </div>
       </PageToolbar>
-      <div>
-        <div className="teacher-desktop-table">
+      <ResponsiveDataViews
+        desktop={(
+        <div>
           <DataTable
             columns={teacherColumns}
             data={visibleRows}
@@ -648,8 +651,9 @@ export default function TeachersTab({
             density="compact"
           />
         </div>
-
-        <div className="teacher-mobile-cards" style={{ padding: 6 }}>
+        )}
+        mobile={(
+        <div style={{ padding: 6 }}>
           {visibleRows.length === 0 ? (
             <div style={{ padding: '28px 12px' }}>
               <EmptyState text={emptyText} sub={emptySub} compact />
@@ -657,7 +661,7 @@ export default function TeachersTab({
           ) : <MobileRecordList>{visibleRows.map(r => {
             const t = r.teacher;
             const status = teacherStatus(t.status);
-            const phone = String(t.phone || '').replace(/\D/g, '');
+            const phone = digitsOnlyPhone(t.phone);
             const classIds = r.classes.map(getClassId).filter(Boolean);
             const attendanceText = r.attendancePct == null ? 'Chưa có CC' : `CC ${r.attendancePct}%`;
             const tuitionText = `Cần thu: ${r.unpaidCount} HS`;
@@ -690,7 +694,8 @@ export default function TeachersTab({
             );
           })}</MobileRecordList>}
         </div>
-      </div>
+        )}
+      />
 
       {detailRow && (
         <DetailModal

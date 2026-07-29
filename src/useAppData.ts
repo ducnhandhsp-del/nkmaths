@@ -16,7 +16,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import toast from 'react-hot-toast';
 
 import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState, CoreIntegritySummary } from './types';
-import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText } from './helpers';
+import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText, normalizeClassCode } from './helpers';
 import { buildChartData } from './measures';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
@@ -180,10 +180,11 @@ function txLogs(raw: any[], tl: string[]): any[] {
   }).sort((a: any, b: any) => parseDMY(b.date) - parseDMY(a.date));
 }
 
-function txClasses(raw: any[], tl: string[]): any[] {
+export function txClasses(raw: any[], tl: string[]): any[] {
   const map = new Map<string, any>();
   raw.forEach((c: any) => {
-    const maLop = fixVietnameseText(c.MaLop || c['Ma Lop'] || c['Mã Lớp'] || c['MÃ£ Lá»›p'] || c['MÃƒÂ£ LÃ¡Â»â€ºp'] || '');
+    if (!c || typeof c !== 'object') return;
+    const maLop = normalizeClassCode(c);
     if (!maLop || map.has(maLop)) return;
     map.set(maLop, {
       status: c.status || 'active',
@@ -191,6 +192,7 @@ function txClasses(raw: any[], tl: string[]): any[] {
       version: Number(c.version || 0),
       createdAt: String(c.createdAt || c.CreatedAt || ''),
       updatedAt: String(c.updatedAt || c.UpdatedAt || ''),
+      MaLop:       maLop,
       'Mã Lớp':    maLop,
       MaGV:        c.MaGV    || c.maGV       || c.teacherId || '',
       teacherId:    c.teacherId || c.MaGV || c.maGV || '',
@@ -251,7 +253,8 @@ function txMaterials(raw: any[]): Material[] {
    HOOK
 ═══════════════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 3;
+// v4 requires canonical MaLop on every cached class record.
+const CACHE_VERSION = 4;
 
 type CachePayload = {
   hs: Student[];

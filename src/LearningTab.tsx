@@ -75,6 +75,8 @@ interface Props {
   onSaveTeacher: (form: any) => void | Promise<void>;
   onDeleteTeacher?: (t: DeleteTarget) => void;
   isSaving: boolean;
+  teacherAddTrigger?: number;
+  onTeacherAddTriggerConsumed?: () => void;
   onAddDiary: (classId?: string, date?: string, caDay?: string) => void;
   onViewClassScores?: (classId: string) => void;
 }
@@ -170,6 +172,8 @@ export default function LearningTab(props: Props) {
           onSave={props.onSaveTeacher}
           onDeleteTeacher={props.onDeleteTeacher}
           isSaving={props.isSaving}
+          addTrigger={props.teacherAddTrigger}
+          onAddTriggerConsumed={props.onTeacherAddTriggerConsumed}
           toolbarPrefix={toolbarTabs}
         />
       )}

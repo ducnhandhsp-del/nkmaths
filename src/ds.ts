@@ -45,7 +45,6 @@ export type ThemeRadius = keyof typeof radius;
 export type Size    = 'xs'|'sm'|'md'|'lg'|'xl';
 export type Intent  = 'primary'|'secondary'|'success'|'warning'|'danger'|'neutral';
 export type Variant = 'solid'|'outline'|'ghost'|'text';
-export type Align   = 'left'|'center'|'right';
 export type BadgeColor = 'indigo'|'teal'|'emerald'|'amber'|'rose'|'sky'|'violet'|'slate';
 export type AttendanceStatus = 'present'|'absent'|'excused';
 export type ConnectionState = 'connected'|'disconnected'|'loading'|'error';
@@ -120,17 +119,6 @@ export interface StatCardProps {
   label:string; value:string|number; sub?:string; gradient:string;
   icon:React.ComponentType<{size?:number;color?:string}>;
   trend?:number|null; trendLabel?:string; onClick?:()=>void; clickable?:boolean;
-}
-export interface ColumnDef<T> {
-  key:keyof T|string; label:string; width?:number|string; align?:Align; sortable?:boolean;
-  render?:(value:any,row:T,index:number)=>React.ReactNode;
-  headerStyle?:React.CSSProperties; cellStyle?:React.CSSProperties;
-}
-export interface DataTableProps<T extends Record<string,any>> {
-  columns:ColumnDef<T>[]; data:T[]; rowKey:keyof T; loading?:boolean;
-  emptyIcon?:string; emptyText?:string; emptyAction?:{label:string;onClick:()=>void};
-  striped?:boolean; hoverable?:boolean; page?:number; perPage?:number; total?:number;
-  onPageChange?:(page:number)=>void; scrollX?:boolean; style?:React.CSSProperties;
 }
 export interface TableActionsProps { actions:TableAction[]; compact?:boolean; }
 export interface AttendancePickerProps {

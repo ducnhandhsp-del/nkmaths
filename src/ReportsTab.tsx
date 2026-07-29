@@ -13,13 +13,12 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { exportCSV, fixVietnameseText, fmtVND, isLessonOffLog, parseDMY } from './helpers';
+import { exportCSV, fixVietnameseText, fmtCompactVNDVi, fmtVND, isLessonOffLog, isStudentActive, parseDMY } from './helpers';
 import {
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
   getTuitionAccountState,
   summarizeTuitionAccounts,
-  isStudentActive,
   isStudentActiveInMonth,
   parsePeriod,
 } from './measures';
@@ -73,7 +72,7 @@ function readFirst(row: Record<string, any>, keys: string[]) {
 }
 
 function classIdOf(c: Record<string, any>) {
-  return readFirst(c, ['Mã Lớp', 'MaLop', 'Ma Lop', 'MÃ£ Lá»›p', 'classId', 'id']);
+  return String(c.MaLop || '');
 }
 
 function classNameOf(c: Record<string, any>) {
@@ -82,16 +81,6 @@ function classNameOf(c: Record<string, any>) {
 
 function teacherOf(c: Record<string, any>) {
   return readFirst(c, ['Giáo viên', 'GiaoVien', 'Giao Vien', 'GiÃ¡o viÃªn', 'teacherName', 'teacher']) || '—';
-}
-
-function formatReportMoney(value: number) {
-  const safe = Number.isFinite(value) ? value : 0;
-  const abs = Math.abs(safe);
-  const sign = safe < 0 ? '-' : '';
-  if (abs >= 1_000_000_000) return `${sign}${parseFloat((abs / 1_000_000_000).toFixed(1))} tỷ`;
-  if (abs >= 1_000_000) return `${sign}${parseFloat((abs / 1_000_000).toFixed(1))}tr`;
-  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}k`;
-  return `${sign}${abs}đ`;
 }
 
 export default function ReportsTab({
@@ -477,7 +466,7 @@ export default function ReportsTab({
           <div className="report-section-head">
             <h3 className="report-section-title">Thống kê doanh thu tháng ({filterYr})</h3>
             <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>
-              {formatReportMoney(yearRevenue)} · {yearlyReceiptCount} phiếu
+              {fmtCompactVNDVi(yearRevenue)} · {yearlyReceiptCount} phiếu
             </span>
           </div>
           {yearRevenue <= 0 ? (
@@ -493,9 +482,9 @@ export default function ReportsTab({
                   <div key={row.month} className={`report-revenue-row ${isActive ? 'active' : ''} ${isBest ? 'best' : ''}`}>
                     <span className="report-month-badge">T{row.month}/{String(filterYr).slice(2)}</span>
                     <div className="report-revenue-main">
-                      <span className="report-revenue-amount" title={fmtVND(row.revenue)}>{formatReportMoney(row.revenue)}</span>
+                      <span className="report-revenue-amount" title={fmtVND(row.revenue)}>{fmtCompactVNDVi(row.revenue)}</span>
                       <span className="report-revenue-sub" title={`Trung bình ${fmtVND(avgReceipt)} / phiếu`}>
-                        {row.count} phiếu · TB {formatReportMoney(avgReceipt)}
+                        {row.count} phiếu · TB {fmtCompactVNDVi(avgReceipt)}
                       </span>
                     </div>
                     <span className="report-revenue-delta flat" title={`${yearShare}% doanh thu năm ${filterYr}`}>

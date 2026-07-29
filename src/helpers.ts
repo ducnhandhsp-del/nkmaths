@@ -93,6 +93,16 @@ export const isValidPhone = (phone: any): boolean => {
   return /^0\d{9}$/.test(cleaned);
 };
 
+/** Keep only phone digits without changing local/international prefixes. */
+export const digitsOnlyPhone = (input: unknown): string =>
+  String(input ?? '').replace(/\D/g, '');
+
+/** Rental compatibility: add the missing local 0 only when exactly 9 digits remain. */
+export const normalizePhoneWithLeadingZero = (input: unknown): string => {
+  const digits = digitsOnlyPhone(input);
+  return digits.length === 9 ? `0${digits}` : digits;
+};
+
 /**
  * isValidDateDMY — BUG FIX v23.0
  * Trước: chỉ test regex → "99/99/9999" hay "31/02/2024" vẫn pass.
@@ -158,6 +168,21 @@ export const fmtVND = (n: number | undefined | null): string => {
   return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + 'đ';
 };
 
+/** Định dạng tiền rút gọn thuần Việt cho báo cáo, tối đa một chữ số thập phân. */
+export const fmtCompactVNDVi = (n: number | undefined | null): string => {
+  const safe = typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  const abs = Math.abs(safe);
+  const sign = safe < 0 ? '-' : '';
+  const compact = (value: number, unit: string) => {
+    const rounded = Number(value.toFixed(1));
+    return `${sign}${String(rounded).replace('.', ',')} ${unit}`;
+  };
+  if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'tỷ');
+  if (abs >= 1_000_000) return compact(abs / 1_000_000, 'triệu');
+  if (abs >= 1_000) return compact(abs / 1_000, 'nghìn');
+  return `${safe}đ`;
+};
+
 export function normalizePaymentMethod(raw: any): string {
   const value = String(raw || '').trim();
   if (!value || value === '---') return '---';
@@ -211,6 +236,34 @@ export function fixVietnameseText(raw: any): string {
   return value
     .replace(/\?{1,2}o T\?n/gi, 'Đào Tấn')
     .replace(/Nguy\?n Quang B[ií]ch/gi, 'Nguyễn Quang Bích');
+}
+
+/**
+ * Resolve the canonical class code at the data-adapter boundary.
+ * Accepts a scalar code or a legacy record, never throws, and returns an
+ * intentionally empty string when no supported value is available.
+ */
+export function normalizeClassCode(raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+  if (typeof raw !== 'object') return fixVietnameseText(raw).trim().toUpperCase();
+
+  const record = raw as Record<string, unknown>;
+  const keys = [
+    'MaLop',
+    'Mã Lớp',
+    'Mã lớp',
+    'Ma Lop',
+    'classId',
+    'id',
+    'MÃ£ Lá»›p',
+    'MÃƒÂ£ LÃ¡Â»â€ºp',
+  ];
+  for (const key of keys) {
+    const value = record[key];
+    if (value === null || value === undefined || String(value).trim() === '') continue;
+    return fixVietnameseText(value).trim().toUpperCase();
+  }
+  return '';
 }
 
 /**

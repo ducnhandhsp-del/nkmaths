@@ -66,7 +66,7 @@ function readClassField(c: any, keys: string[]): string {
 }
 
 function classCode(c: any): string {
-  return readClassField(c, ['Mã Lớp', 'Mã lớp', 'MaLop', 'classId']);
+  return String(c?.MaLop || '');
 }
 
 function normalizeSearchText(value: string): string {

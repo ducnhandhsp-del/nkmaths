@@ -5,27 +5,18 @@
  * Nơi duy nhất định nghĩa mọi "measure" / KPI / derived field.
  * Pure functions, không phụ thuộc React — testable độc lập.
  *
- * Trước đây:
- *   - fmtVND trong helpers.ts, fmtM trong AppComponents.tsx (2 formatter khác nhau)
- *   - isStudentActive trong helpers.ts
- *   - attendancePct tính inline trong StudentDetailModal
- *   - debtStatus tính inline trong FinanceTab
+ * Quy ước:
+ *   - helper hiển thị/chung như fmtVND và isStudentActive nằm trong helpers.ts
+ *   - KPI, aggregation và derived state nghiệp vụ nằm trong file này
  */
 
 import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary } from './types';
 import { RULES } from './rules';
-import { isLessonOffLog, parseDMY } from './helpers';
+import { isLessonOffLog, isStudentActive, parseDMY } from './helpers';
 
 /* ─────────────────────────────────────────────
-   FORMATTERS — một nơi duy nhất
+   FORMATTERS — số tiền rút gọn
 ───────────────────────────────────────────── */
-
-/**
- * Định dạng tiền VNĐ đầy đủ: 1500000 → "1 500 000đ"
- * (dùng non-breaking space làm separator)
- */
-export const formatVND = (n: number): string =>
-  n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + 'đ';
 
 /**
  * Định dạng tiền rút gọn: 1500000 → "1.5tr", 2000000000 → "2tỷ"
@@ -46,10 +37,6 @@ export const formatMoneyShort = (amount: number): string => {
 /* ─────────────────────────────────────────────
    HỌC SINH — derived fields
 ───────────────────────────────────────────── */
-
-/** Học sinh đang hoạt động (chưa nghỉ) */
-export const isStudentActive = (s: Pick<Student, 'status' | 'endDate'>): boolean =>
-  s.status !== 'inactive' && (!s.endDate || s.endDate === '---' || s.endDate === '');
 
 /** Danh sách học sinh đang hoạt động */
 export const getActiveStudents = (students: Student[]): Student[] =>
@@ -310,7 +297,7 @@ export const attendanceColor = (pct: number | null): string => {
 };
 
 export const classIdOf = (classRecord: Partial<ClassRecord> | Record<string, any> | null | undefined): string =>
-  String(classRecord?.['Mã Lớp'] || classRecord?.['MÃ£ Lá»›p'] || classRecord?.['Mã lớp'] || classRecord?.MaLop || classRecord?.classId || '').trim();
+  String(classRecord?.MaLop || '').trim();
 
 export const classScheduleSlots = (classRecord: Partial<ClassRecord> | Record<string, any> | null | undefined): string[] =>
   [classRecord?.['Buổi 1'], classRecord?.['Buá»•i 1'], classRecord?.Buoi1, classRecord?.['Buổi 2'], classRecord?.['Buá»•i 2'], classRecord?.Buoi2, classRecord?.['Buổi 3'], classRecord?.['Buá»•i 3'], classRecord?.Buoi3]

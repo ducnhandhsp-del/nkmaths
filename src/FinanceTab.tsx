@@ -14,12 +14,11 @@
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { Plus, Check, TrendingDown, TrendingUp, Wallet, MessageCircle, ReceiptText, Edit3, Trash2 } from 'lucide-react';
-import { fmtVND, capitalizeName, compareClassCode, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
+import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
-  isStudentActive,
   parsePeriod,
   summarizeTuitionAccounts,
 } from './measures';
@@ -339,7 +338,7 @@ export default function FinanceTab({
   const classOptions = useMemo(() => [
     { value: '', label: 'Lớp' },
     ...uClasses
-      .map(c => ({ value: c['Mã Lớp'], label: c['Mã Lớp'] }))
+      .map(c => ({ value: c.MaLop, label: c.MaLop }))
       .filter(o => o.value)
       .sort((a, b) => compareClassCode(a.value, b.value)),
   ], [uClasses]);
@@ -481,8 +480,8 @@ export default function FinanceTab({
       width: '13%',
       render: (_: unknown, row: DebtTableRow) => {
         const s = row.student;
-        const ph = String(s.parentPhone || '').replace(/\D/g, '');
-        const sh = String(s.studentPhone || '').replace(/\D/g, '');
+        const ph = digitsOnlyPhone(s.parentPhone);
+        const sh = digitsOnlyPhone(s.studentPhone);
         const zaloPhone = sh.length >= 9 ? sh : ph;
         const receipt = getDebtPeriodPayment(row);
         const amount = getDebtPeriodAmount(row) || row.debtAmount || baseTuition;
@@ -735,18 +734,18 @@ export default function FinanceTab({
     setPgF(1);
     scrollTo(debtListRef);
   };
+  const ledgerEmptyText = 'Chưa có phiếu thu phù hợp';
+  const ledgerEmptySub = 'Thử đổi tháng hoặc lớp.';
+  const expenseEmptyText = 'Chưa có phiếu chi phù hợp';
+  const expenseEmptySub = 'Thử đổi tháng hoặc người chi.';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <style>{`
-        .finance-toolbar-title{display:flex;align-items:center;gap:12px}
-        .finance-mobile-add{display:none}
         .finance-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         .finance-toolbar-filters select{min-width:96px}
         .finance-mobile-only{display:none}
         @media(max-width:767px){
-          .finance-toolbar-title{width:calc(100vw - 84px);justify-content:space-between}
-          .finance-mobile-add{display:none!important}
           .finance-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
           .finance-toolbar-filters > *{width:100%!important;min-width:0!important}
           .finance-toolbar-filters select{width:100%!important;min-width:0!important}
@@ -755,16 +754,7 @@ export default function FinanceTab({
         }
       `}</style>
       <PageToolbar
-        title={(
-          <div className="finance-toolbar-title">
-            <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'HỌC PHÍ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>
-            <span className="finance-mobile-add">
-              <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')} style={{ minWidth: 82 }}>
-                Thêm
-              </Button>
-            </span>
-          </div>
-        )}
+        title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'HỌC PHÍ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>}
         hideActionsOnMobile
         actions={(
           <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')}>
@@ -820,10 +810,6 @@ export default function FinanceTab({
       {/* ══ CÔNG NỢ ══ */}
       {finSub === 'debt' && (
         <div ref={debtListRef} style={{ display: 'grid', gap: 14 }}>
-          <style>{`
-            .fin-debt-desktop{display:block}.fin-debt-mobile{display:none}
-            @media(max-width:767px){.fin-debt-desktop{display:none!important}.fin-debt-mobile{display:block!important}}
-          `}</style>
           <section>
           {!isMobileViewport && <div className="fin-debt-desktop">
             <DataTable
@@ -844,8 +830,8 @@ export default function FinanceTab({
               <EmptyState text="Không có học sinh phù hợp" sub="Thử đổi bộ lọc công nợ." compact />
             ) : <MobileRecordList>{pagedDebtRows.map(row => {
               const s = row.student;
-              const ph = String(s.parentPhone || '').replace(/\D/g, '');
-              const sh = String(s.studentPhone || '').replace(/\D/g, '');
+              const ph = digitsOnlyPhone(s.parentPhone);
+              const sh = digitsOnlyPhone(s.studentPhone);
               const zaloPhone = ph || sh;
               const periodStatus = getDebtPeriodStatus(row);
               const meta = debtStatusMeta(periodStatus);
@@ -921,8 +907,8 @@ export default function FinanceTab({
                 columns={ledgerColumns}
                 data={pagedLedger}
                 rowKey={(p) => p.id || p.docNum || `${p.studentId}-${p.date}-${p.amount}`}
-                emptyText="Chưa có phiếu thu phù hợp"
-                emptySub="Thử đổi tháng hoặc lớp."
+                emptyText={ledgerEmptyText}
+                emptySub={ledgerEmptySub}
                 onRowClick={onViewInvoice}
                 scrollX={false}
                 density="compact"
@@ -931,7 +917,7 @@ export default function FinanceTab({
             </div>}
             {isMobileViewport && <div className="fin-ledger-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedLedger.length === 0 ? (
-                <EmptyState text="Chưa có phiếu thu phù hợp" sub="Thử đổi tháng hoặc lớp." compact />
+                <EmptyState text={ledgerEmptyText} sub={ledgerEmptySub} compact />
               ) : <MobileRecordList>{pagedLedger.map(p => {
                 const period = getPaymentReceiptPeriod(p);
                 const cls = paymentClassId(p, students);
@@ -974,8 +960,8 @@ export default function FinanceTab({
               columns={expenseColumns}
               data={pagedExpense}
               rowKey={(e) => e.id || e.docNum || `${e.date}-${e.description}-${e.amount}`}
-              emptyText="Chưa có phiếu chi phù hợp"
-              emptySub="Thử đổi tháng hoặc người chi."
+              emptyText={expenseEmptyText}
+              emptySub={expenseEmptySub}
               onRowClick={onViewExpense}
               scrollX={false}
               density="compact"
@@ -984,7 +970,7 @@ export default function FinanceTab({
           </div>}
           {isMobileViewport && <div className="fin-expense-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedExpense.length === 0 ? (
-              <EmptyState text="Chưa có phiếu chi phù hợp" sub="Thử đổi tháng hoặc người chi." compact />
+              <EmptyState text={expenseEmptyText} sub={expenseEmptySub} compact />
             ) : <MobileRecordList>{pagedExpense.map(e => (
                 <MobileRecordRow
                   key={e.id || e.docNum || `${e.date}-${e.description}-${e.amount}`}

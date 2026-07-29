@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, Printer, ReceiptText, Save, Wallet } from 'lucide-react';
 
 import { Button, Input, Select } from './dsComponents';
+import { normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, MobileCard, ModalForm, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
@@ -32,11 +33,6 @@ type RentalRow = RentalSlot & { period: RentalMonthlyPeriod };
 const localYmd = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const dmy = (value: string) => value.includes('-') ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : value;
 const inputDate = (value: string) => /^\d{2}\/\d{2}\/\d{4}$/.test(value) ? `${value.slice(6, 10)}-${value.slice(3, 5)}-${value.slice(0, 2)}` : value.slice(0, 10);
-const phoneDigits = (value: string) => {
-  const digits = value.replace(/\D/g, '');
-  return digits.length === 9 ? `0${digits}` : digits;
-};
-
 function rentalMonthOptions(value: string) {
   const selectedYear = Number(value.slice(0, 4)) || new Date().getFullYear();
   return [selectedYear - 1, selectedYear, selectedYear + 1].flatMap(year =>
@@ -220,7 +216,7 @@ function RentalReceiptModal({ payment, row, centerName, onClose }: {
             <div className="ltn-receipt-grid">
               <div className="ltn-receipt-info">
                 <div className="ltn-receipt-cell"><span>Người nộp</span><strong>{row.renterName || '—'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Liên hệ</span><strong>{phoneDigits(row.renterPhone) || '—'}</strong></div>
+                <div className="ltn-receipt-cell"><span>Liên hệ</span><strong>{normalizePhoneWithLeadingZero(row.renterPhone) || '—'}</strong></div>
                 <div className="ltn-receipt-cell"><span>Suất thuê</span><strong>{row.name}</strong></div>
                 <div className="ltn-receipt-cell"><span>Phòng</span><strong>{row.roomName || 'Phòng học'}</strong></div>
                 <div className="ltn-receipt-cell"><span>Kỳ thu</span><strong>{row.period.startDate}–{row.period.endDate}</strong></div>
@@ -324,7 +320,7 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
 
   const submit = async () => {
     const selected = schedules.slice(0, Number(count));
-    const normalizedPhone = phoneDigits(phone);
+    const normalizedPhone = normalizePhoneWithLeadingZero(phone);
     if (!name.trim() || !renterName.trim() || normalizedPhone.length < 9 || !selectedPlan) {
       setError('Cần nhập đủ tên suất, giáo viên, số điện thoại và bảng giá.');
       return;
@@ -417,7 +413,7 @@ export default function RoomRentalTab(props: Props) {
 
   const paymentsForSelected = selected ? props.payments.filter(payment => payment.monthlyPeriodId === selected.period.id) : [];
   const selectedPricePlan = selected ? props.pricePlans.find(plan => plan.amount === selected.unitPrice) : null;
-  const openZalo = (phone: string) => window.open(`https://zalo.me/${phoneDigits(phone)}`, '_blank', 'noopener,noreferrer');
+  const openZalo = (phone: string) => window.open(`https://zalo.me/${normalizePhoneWithLeadingZero(phone)}`, '_blank', 'noopener,noreferrer');
   const openCollect = (period: RentalMonthlyPeriod) => { if (!props.readOnly && period.balance > 0) setCollecting(period); };
   const openAdd = () => { if (!props.readOnly) { setEditingSlot(null); setSlotFormOpen(true); } };
   const openEdit = (slot: RentalSlot) => { if (!props.readOnly) { setSelected(null); setEditingSlot(slot); setSlotFormOpen(true); } };
@@ -542,7 +538,7 @@ export default function RoomRentalTab(props: Props) {
         open
         onClose={() => setSelected(null)}
         title={selected.name}
-        subtitle={`${selected.renterName} · ${phoneDigits(selected.renterPhone)}`}
+        subtitle={`${selected.renterName} · ${normalizePhoneWithLeadingZero(selected.renterPhone)}`}
         status={statusBadge(selected.period.status)}
         primaryAction={<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {!props.readOnly && selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
@@ -614,7 +610,7 @@ export default function RoomRentalTab(props: Props) {
                 </div>
                 <div className="rental-receipt-grid">
                   <div className="rental-receipt-field"><span>Người thuê</span><b>{selected.renterName}</b></div>
-                  <div className="rental-receipt-field"><span>Liên hệ</span><b>{phoneDigits(selected.renterPhone) || 'Chưa cập nhật'}</b></div>
+                  <div className="rental-receipt-field"><span>Liên hệ</span><b>{normalizePhoneWithLeadingZero(selected.renterPhone) || 'Chưa cập nhật'}</b></div>
                   <div className="rental-receipt-field"><span>Phòng / suất</span><b>{selected.roomName} · {selected.name}</b></div>
                   <div className="rental-receipt-field"><span>Kỳ thu</span><b>{selected.period.startDate}–{selected.period.endDate}</b></div>
                   <div className="rental-receipt-field"><span>Ngày thu</span><b>{payment.date}</b></div>

@@ -1,7 +1,7 @@
-﻿import React, { useState, useMemo, useEffect, useRef, memo } from 'react';
+﻿import React, { useState, useEffect, useRef, memo } from 'react';
 import type {
   ButtonProps, IconButtonProps, InputProps, SelectProps, RadioGroupProps, SearchBarProps,
-  StatCardProps, DataTableProps, TableActionsProps, AttendancePickerProps, AttendanceStatus,
+  StatCardProps, TableActionsProps, AttendancePickerProps, AttendanceStatus,
   BadgeProps, BadgeColor, ConnectionStatusProps, QuickActionGroupProps, QuickAction, PagerProps,
   NavBarProps, FilterTabsProps, FilterChipProps,
 } from './ds';
@@ -145,55 +145,6 @@ export function StatCard({label,value,sub,gradient,icon:Icon,trend,trendLabel,on
       <div style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.9)',marginTop:4,position:'relative'}}>{label}</div>
       {sub&&<div style={{fontSize:12,color:'rgba(255,255,255,0.65)',marginTop:2,position:'relative'}}>{sub}</div>}
       {trendLabel&&hasDelta&&<div style={{fontSize:11,color:'rgba(255,255,255,0.55)',marginTop:4,position:'relative'}}>{trendLabel}</div>}
-    </div>
-  );
-}
-
-/* â”€â”€â”€ DATA DISPLAY: DataTable â”€â”€â”€ */
-const DS_TABLE_CSS = `
-@keyframes dsLoad{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
-.ds-data-table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.ds-data-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
-.ds-data-table thead th:first-child{padding-left:16px}
-.ds-data-table tbody td:first-child{padding-left:16px}
-.ds-data-table thead th:last-child{padding-right:16px}
-.ds-data-table tbody td:last-child{padding-right:16px}
-.ds-data-table-row{transition:background .14s ease}
-.ds-data-table-row:last-child .ds-data-table-cell{border-bottom:none!important}
-.ds-data-table-cell{line-height:1.35;overflow:hidden}
-.ds-data-table-cell button,.ds-data-table-cell a{white-space:nowrap}
-@media(max-width:720px){
-  .ds-data-table-scroll{overflow-x:visible!important}
-  .ds-data-table{display:block}
-  .ds-data-table thead{display:none}
-  .ds-data-table tbody{display:grid;gap:10px;padding:10px;background:${colors.neutral[50]}}
-  .ds-data-table-row{display:block;border:1px solid ${colors.neutral[200]};border-radius:14px;background:white!important;overflow:hidden;box-shadow:0 1px 8px rgba(15,23,42,.04)}
-  .ds-data-table-cell{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:10px 12px!important;border-bottom:1px solid ${colors.neutral[100]}!important;text-align:right!important}
-  .ds-data-table-cell:last-child{border-bottom:none!important}
-  .ds-data-table-cell::before{content:attr(data-label);font-size:10px;font-weight:800;color:${colors.neutral[400]};text-transform:uppercase;letter-spacing:.06em;text-align:left;flex:0 0 38%;max-width:38%}
-  .ds-data-table-cell > *{max-width:62%;justify-content:flex-end}
-}
-`;
-export function DataTable<T extends Record<string,any>>({columns,data,rowKey,loading=false,emptyIcon='📋',emptyText='Không có dữ liệu',emptyAction,striped=false,hoverable=true,page,perPage=10,total,onPageChange,scrollX=true,style}:DataTableProps<T>){
-  const [sortKey,setSortKey]=useState<string|null>(null),[sortDir,setSortDir]=useState<'asc'|'desc'>('asc'),[hovRow,setHovRow]=useState<any>(null);
-  const sorted=useMemo(()=>{if(!sortKey) return data;return[...data].sort((a,b)=>{const cmp=String(a[sortKey]).localeCompare(String(b[sortKey]),'vi');return sortDir==='asc'?cmp:-cmp;});},[data,sortKey,sortDir]);
-  const handleSort=(key:string)=>{if(sortKey===key)setSortDir(d=>d==='asc'?'desc':'asc');else{setSortKey(key);setSortDir('asc');}};
-  const TH:React.CSSProperties={padding:'10px 14px',fontSize:11,fontWeight:900,color:colors.neutral[400],textTransform:'uppercase',letterSpacing:'0.08em',background:colors.neutral[50],whiteSpace:'nowrap',userSelect:'none',borderBottom:`1px solid ${colors.neutral[200]}`,lineHeight:1.25};
-  const TD_B:React.CSSProperties={padding:'10px 14px',fontSize:13,color:colors.neutral[800],fontWeight:700,borderBottom:`1px solid ${colors.neutral[100]}`,fontFamily:typography.fontFamily,lineHeight:1.35};
-  return(
-    <div style={{background:'white',borderRadius:16,border:`1px solid ${colors.neutral[200]}`,boxShadow:'0 10px 30px rgba(15,23,42,0.055)',overflow:'hidden',...style}}>
-      {loading&&<div style={{height:4,background:colors.neutral[100],overflow:'hidden',position:'relative'}}><div style={{height:'100%',width:'40%',background:colors.primary[500],animation:'dsLoad 1.2s ease-in-out infinite',borderRadius:4}}/></div>}
-      <style>{DS_TABLE_CSS}</style>
-      <div className="ds-data-table-scroll" style={{overflowX:scrollX?'auto':undefined}}>
-        <table className="ds-data-table">
-          <thead><tr>{columns.map(col=><th key={String(col.key)} onClick={col.sortable?()=>handleSort(String(col.key)):undefined} style={{...TH,textAlign:col.align||'left',cursor:col.sortable?'pointer':'default',width:col.width,...col.headerStyle}}><span style={{display:'inline-flex',alignItems:'center',gap:4}}>{col.label}{col.sortable&&<span style={{opacity:sortKey===String(col.key)?1:0.4}}>{sortKey===String(col.key)&&sortDir==='asc'?'↑':'↓'}</span>}</span></th>)}</tr></thead>
-          <tbody>
-            {sorted.length===0?(<tr><td colSpan={columns.length} style={{padding:'24px 12px',textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,minHeight:86}}><span style={{width:38,height:38,borderRadius:14,display:'flex',alignItems:'center',justifyContent:'center',background:colors.neutral[50],border:`1px solid ${colors.neutral[200]}`,fontSize:19}}>{emptyIcon}</span><p style={{color:colors.neutral[600],fontSize:13,fontWeight:800,margin:0,lineHeight:1.45}}>{emptyText}</p>{emptyAction&&<button onClick={emptyAction.onClick} style={{minHeight:40,padding:'8px 20px',background:colors.primary[500],color:'white',border:'none',borderRadius:radius.md,fontWeight:700,fontSize:13,cursor:'pointer'}}>{emptyAction.label}</button>}</div></td></tr>):
-            sorted.map((row,idx)=>{const key=row[rowKey];const isHov=hoverable&&hovRow===key;return(<tr key={String(key)} className="ds-data-table-row" onMouseEnter={()=>hoverable&&setHovRow(key)} onMouseLeave={()=>hoverable&&setHovRow(null)} style={{background:isHov?'#f8fafc':'white',transition:transition.fast}}>{columns.map(col=>{const val=String(col.key) in row?row[col.key as keyof T]:undefined;return<td key={String(col.key)} className="ds-data-table-cell" data-label={col.label} style={{...TD_B,textAlign:col.align||'left',...col.cellStyle}}>{col.render?col.render(val,row,idx):String(val??'—')}</td>;})}</tr>);})}
-          </tbody>
-        </table>
-      </div>
-      {total!==undefined&&onPageChange&&page!==undefined&&(<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 14px',borderTop:`1px solid ${colors.neutral[100]}`,background:colors.neutral[50]}}><span style={{fontSize:12,fontWeight:600,color:colors.neutral[400]}}>{(page-1)*perPage+1}–{Math.min(page*perPage,total)} / {total}</span><div style={{display:'flex',gap:4}}>{[...Array(Math.ceil(total/perPage))].map((_,i)=>{const p=i+1,active=p===page;return<button key={p} onClick={()=>onPageChange(p)} style={{width:32,height:32,borderRadius:radius.md,border:`1px solid ${active?colors.primary[500]:colors.neutral[200]}`,background:active?colors.primary[500]:'white',color:active?'white':colors.neutral[600],fontWeight:700,fontSize:12,cursor:'pointer',transition:transition.fast}}>{p}</button>;})}</div></div>)}
     </div>
   );
 }

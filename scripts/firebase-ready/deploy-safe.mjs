@@ -1,8 +1,285 @@
 import { spawnSync } from 'node:child_process';
-const [environment,...rest]=process.argv.slice(2),projects={dev:'ltnk-dev-20260715',staging:'ltnk-staging-20260715'};
-if(!projects[environment])throw new Error('Chỉ được deploy Firebase dev hoặc staging.');
-if(rest.some(x=>/vercel|prod(uction)?/i.test(x)))throw new Error('Từ chối target Vercel/production.');
-const only=rest[0]||'functions';
-if(!/^(functions|hosting:staging-admin|functions,hosting:staging-admin)$/.test(only))throw new Error(`Target deploy không được phép: ${only}`);
-const guard=spawnSync(process.execPath,['scripts/firebase-ready/validate-environments.mjs'],{stdio:'inherit',shell:false});if(guard.status!==0)process.exit(guard.status||2);
-const cli=process.platform==='win32'?'npx.cmd':'npx',result=spawnSync(cli,['firebase','deploy','--project',environment,'--only',only,'--non-interactive'],{stdio:'inherit',shell:false});process.exit(result.status??1);
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const PROJECTS = Object.freeze({
+  dev: 'ltnk-dev-20260715',
+  staging: 'ltnk-staging-20260715',
+  production: 'ltnk-prod-20260728',
+});
+
+const HOSTING_RELEASES = Object.freeze({
+  'hosting:staging-admin': {
+    environment: 'staging',
+    artifactDir: 'dist/firebase-staging-admin',
+    htmlFile: 'firebase-admin-app.html',
+    url: 'https://ltnk-staging-20260715.web.app/app',
+  },
+  'hosting:production-admin': {
+    environment: 'production',
+    artifactDir: 'dist/firebase-production-admin',
+    htmlFile: 'firebase-admin-app.html',
+    url: 'https://ltnk-prod-20260728.web.app/app',
+  },
+});
+
+const ALLOWED_TARGETS = new Set([
+  'functions',
+  'hosting:staging-admin',
+  'functions,hosting:staging-admin',
+  'hosting:production-admin',
+]);
+const PRODUCTION_APPROVAL = 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728';
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+
+function fail(message) {
+  throw new Error(`${message}\nKhông được fallback sang lệnh Firebase CLI thủ công.`);
+}
+
+function runNodeScript(script, args = []) {
+  const result = spawnSync(process.execPath, [script, ...args], {
+    stdio: 'inherit',
+    shell: false,
+  });
+  if (result.error) fail(`Không chạy được ${script}: ${result.error.message}`);
+  if (result.status !== 0) fail(`${script} thất bại với exit code ${result.status ?? 'unknown'}.`);
+}
+
+function readCommand(command, args) {
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (result.error || result.status !== 0) {
+    fail(`Không kiểm tra được source release bằng ${command}.`);
+  }
+  return String(result.stdout || '').trim();
+}
+
+function inspectReleaseSource(environment) {
+  const commitSha = readCommand('git', ['rev-parse', 'HEAD']);
+  const status = readCommand('git', ['status', '--porcelain']);
+  return {
+    commitSha,
+    worktreeClean: !status,
+    productionSourceGatePassed: environment !== 'production' || !status,
+  };
+}
+
+function extractAdminBundle(html, source) {
+  const match = html.match(/<script[^>]+src=["']([^"']*\/assets\/app-[^"']+\.js)["']/i);
+  if (!match) fail(`Không tìm thấy admin app bundle trong ${source}.`);
+  return match[1];
+}
+
+function assertProjectId(bundle, projectId, source) {
+  const exactProjectConfig = `VITE_FIREBASE_PROJECT_ID:"${projectId}"`;
+  if (!bundle.includes(exactProjectConfig)) {
+    fail(`${source} không chứa project ID bắt buộc ${projectId}.`);
+  }
+  const forbidden = Object.values(PROJECTS)
+    .filter(value => value !== projectId)
+    .find(value => bundle.includes(`VITE_FIREBASE_PROJECT_ID:"${value}"`));
+  if (forbidden) fail(`${source} chứa project ID sai ${forbidden}.`);
+}
+
+function findProjectConfigBundles(artifactDir, projectId) {
+  const assetsDir = resolve(artifactDir, 'assets');
+  if (!existsSync(assetsDir)) fail(`Thiếu thư mục assets ${assetsDir}.`);
+  const configBundles = [];
+  for (const name of readdirSync(assetsDir).filter(value => value.endsWith('.js'))) {
+    const path = resolve(assetsDir, name);
+    const bytes = readFileSync(path);
+    const source = bytes.toString('utf8');
+    if (!source.includes('VITE_FIREBASE_PROJECT_ID:')) continue;
+    assertProjectId(source, projectId, path);
+    configBundles.push({
+      bundleUrl: `/assets/${name}`,
+      bundlePath: path,
+      bundleSha256: sha256(bytes),
+    });
+  }
+  if (configBundles.length === 0) {
+    fail(`Không tìm thấy Firebase project config trong JS artifact ${artifactDir}.`);
+  }
+  return configBundles;
+}
+
+function inspectHostingArtifact(target, projectId) {
+  const release = HOSTING_RELEASES[target];
+  if (!release) fail(`Không có hosting release contract cho target ${target}.`);
+  if (projectId !== PROJECTS[release.environment]) {
+    fail(`Hosting target ${target} không khớp project bất biến của ${release.environment}.`);
+  }
+
+  const htmlPath = resolve(release.artifactDir, release.htmlFile);
+  if (!existsSync(htmlPath)) fail(`Thiếu artifact ${htmlPath}. Hãy build ${release.environment} trước.`);
+  const html = readFileSync(htmlPath, 'utf8');
+  const bundleUrl = extractAdminBundle(html, htmlPath);
+  const bundlePath = resolve(release.artifactDir, bundleUrl.replace(/^\/+/, ''));
+  if (!existsSync(bundlePath)) fail(`Thiếu bundle ${bundlePath}.`);
+  const bundle = readFileSync(bundlePath);
+  const configBundles = findProjectConfigBundles(release.artifactDir, projectId);
+
+  return {
+    ...release,
+    htmlPath,
+    bundleUrl,
+    bundlePath,
+    bundleSha256: sha256(bundle),
+    configBundles,
+  };
+}
+
+async function fetchBytes(url) {
+  const response = await fetch(url, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) fail(`HTTP ${response.status} khi xác minh ${url}.`);
+  return {
+    bytes: Buffer.from(await response.arrayBuffer()),
+    cacheControl: response.headers.get('cache-control') || '',
+  };
+}
+
+async function verifyHostingRelease(artifact, projectId) {
+  let lastError;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      const separator = artifact.url.includes('?') ? '&' : '?';
+      const htmlResponse = await fetchBytes(`${artifact.url}${separator}verify=${Date.now()}`);
+      const deployedHtml = htmlResponse.bytes.toString('utf8');
+      const deployedBundleUrl = extractAdminBundle(deployedHtml, artifact.url);
+      if (deployedBundleUrl !== artifact.bundleUrl) {
+        fail(`Bundle URL sau deploy không khớp: local=${artifact.bundleUrl}, remote=${deployedBundleUrl}.`);
+      }
+      const deployedBundle = await fetchBytes(new URL(deployedBundleUrl, artifact.url).toString());
+      const deployedHash = sha256(deployedBundle.bytes);
+      if (deployedHash !== artifact.bundleSha256) {
+        fail(`SHA-256 bundle sau deploy không khớp: local=${artifact.bundleSha256}, remote=${deployedHash}.`);
+      }
+      const verifiedConfigBundles = [];
+      for (const configBundle of artifact.configBundles) {
+        const remoteConfig = await fetchBytes(new URL(configBundle.bundleUrl, artifact.url).toString());
+        const remoteConfigHash = sha256(remoteConfig.bytes);
+        if (remoteConfigHash !== configBundle.bundleSha256) {
+          fail(`SHA-256 config bundle không khớp: local=${configBundle.bundleSha256}, remote=${remoteConfigHash}.`);
+        }
+        assertProjectId(remoteConfig.bytes.toString('utf8'), projectId, configBundle.bundleUrl);
+        verifiedConfigBundles.push({
+          bundleUrl: configBundle.bundleUrl,
+          bundleSha256: remoteConfigHash,
+        });
+      }
+      if (!/no-store/i.test(htmlResponse.cacheControl)) {
+        fail(`HTML ${artifact.environment} thiếu Cache-Control no-store: ${htmlResponse.cacheControl || '(trống)'}.`);
+      }
+      return {
+        url: artifact.url,
+        bundleUrl: deployedBundleUrl,
+        bundleSha256: deployedHash,
+        configBundles: verifiedConfigBundles,
+        projectId,
+        cacheControl: htmlResponse.cacheControl,
+        verifiedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      lastError = error;
+      if (attempt < 5) await new Promise(resolveDelay => setTimeout(resolveDelay, 1_000));
+    }
+  }
+  throw lastError;
+}
+
+function parseFlags(flags) {
+  const verifyOnly = flags.includes('--verify-only');
+  const preflightOnly = flags.includes('--preflight-only');
+  if (verifyOnly && preflightOnly) fail('Chỉ được chọn một mode --preflight-only hoặc --verify-only.');
+  const approvalIndex = flags.indexOf('--approval');
+  const approval = approvalIndex >= 0 ? flags[approvalIndex + 1] : null;
+  const consumed = new Set([
+    ...(verifyOnly ? ['--verify-only'] : []),
+    ...(preflightOnly ? ['--preflight-only'] : []),
+    ...(approvalIndex >= 0 ? ['--approval', approval] : []),
+  ]);
+  const unknown = flags.filter(flag => !consumed.has(flag));
+  if (approvalIndex >= 0 && !approval) fail('--approval thiếu giá trị.');
+  if (unknown.length) fail(`Tham số không được phép: ${unknown.join(' ')}`);
+  return { verifyOnly, preflightOnly, approval };
+}
+
+async function main() {
+  const [environment, target = 'functions', ...rawFlags] = process.argv.slice(2);
+  const { verifyOnly, preflightOnly, approval } = parseFlags(rawFlags);
+  const projectId = PROJECTS[environment];
+  if (!projectId) fail('Chỉ được dùng environment dev, staging hoặc production.');
+  if (!ALLOWED_TARGETS.has(target)) fail(`Target deploy không được phép: ${target}`);
+
+  const hostingTarget = Object.keys(HOSTING_RELEASES).find(name => target.includes(name)) || null;
+  if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
+    fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
+  }
+  if (environment === 'production' && target !== 'hosting:production-admin') {
+    fail('Production wrapper hiện chỉ cho phép promotion Hosting admin; Functions vẫn bị khóa.');
+  }
+  if (environment === 'production' && !verifyOnly && !preflightOnly && approval !== PRODUCTION_APPROVAL) {
+    fail(`Production deploy cần --approval ${PRODUCTION_APPROVAL}.`);
+  }
+  if (environment !== 'production' && approval) {
+    fail('--approval chỉ áp dụng cho production.');
+  }
+
+  runNodeScript('scripts/firebase-ready/validate-environments.mjs');
+  const releaseSource = inspectReleaseSource(environment);
+  const artifact = hostingTarget ? inspectHostingArtifact(hostingTarget, projectId) : null;
+  if ((verifyOnly || preflightOnly) && !artifact) {
+    fail(`${verifyOnly ? '--verify-only' : '--preflight-only'} chỉ áp dụng cho hosting target.`);
+  }
+
+  if (!verifyOnly && !preflightOnly) {
+    if (environment === 'production' && !releaseSource.productionSourceGatePassed) {
+      fail('Production chỉ được deploy từ worktree sạch và commit có thể truy vết.');
+    }
+    const firebaseCli = resolve('node_modules/firebase-tools/lib/bin/firebase.js');
+    if (!existsSync(firebaseCli)) fail(`Thiếu Firebase CLI Node entrypoint ${firebaseCli}.`);
+    runNodeScript(firebaseCli, [
+      'deploy',
+      '--project',
+      projectId,
+      '--only',
+      target,
+      '--non-interactive',
+    ]);
+  }
+
+  const verification = artifact && !preflightOnly
+    ? await verifyHostingRelease(artifact, projectId)
+    : null;
+  console.log(JSON.stringify({
+    contractVersion: 'firebase-deploy-safe-v3',
+    mode: preflightOnly ? 'preflight-only' : verifyOnly ? 'verify-only' : 'deploy',
+    environment,
+    projectId,
+    target,
+    releaseSource,
+    artifact: artifact ? {
+      bundleUrl: artifact.bundleUrl,
+      bundleSha256: artifact.bundleSha256,
+      configBundles: artifact.configBundles.map(item => ({
+        bundleUrl: item.bundleUrl,
+        bundleSha256: item.bundleSha256,
+      })),
+    } : null,
+    verification,
+    deploymentAllowed: releaseSource.productionSourceGatePassed,
+    manualFallbackAllowed: false,
+  }, null, 2));
+  if (preflightOnly && !releaseSource.productionSourceGatePassed) process.exitCode = 3;
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

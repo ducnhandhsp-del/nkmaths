@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, UserPlus } from 'lucide-react';
+import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, School, UserPlus } from 'lucide-react';
 
 import { loadSettings, saveSettings, parseDMY, SCRIPT_URL_DEFAULT, FEE_DEFAULT, CA_DAY_DEFAULT, TEACHER_LIST_DEFAULT, normalizeCaDayOptions, LESSON_OFF_NOTE_TAG } from './helpers';
 import { RULES } from './rules';
@@ -368,6 +368,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [showExpense,  setShowExpense]  = useState(false);
   const [showDiary,    setShowDiary]    = useState(false);
   const [showBulkXfer, setShowBulkXfer] = useState(false);
+  const [teacherAddTrigger, setTeacherAddTrigger] = useState(0);
   const [paymentDraft, setPaymentDraft] = useState<any>(null);
   const [preselectedDiaryClass, setPreselectedDiaryClass] = useState('');
   const [preselectedDiaryDate,  setPreselectedDiaryDate]  = useState('');
@@ -510,6 +511,27 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       },
     },
     {
+      key: 'class',
+      label: 'Thêm lớp',
+      icon: <School size={15} />,
+      tone: 'success' as const,
+      onClick: () => {
+        goTraining('classes');
+        d.setEditClass(null);
+        setShowClass(true);
+      },
+    },
+    {
+      key: 'teacher',
+      label: 'Thêm giáo viên',
+      icon: <UserPlus size={15} />,
+      tone: 'success' as const,
+      onClick: () => {
+        goTraining('teachers');
+        setTeacherAddTrigger(value => value + 1);
+      },
+    },
+    {
       key: 'payment',
       label: 'Phiếu thu',
       icon: <ReceiptText size={15} />,
@@ -534,7 +556,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         setShowExpense(true);
       },
     },
-  ], [d.setEditExpense, d.setEditPayment, d.setEditStudent, goFinance, goOperations, goTraining, handleAddDiary]);
+  ], [d.setEditClass, d.setEditExpense, d.setEditPayment, d.setEditStudent, goFinance, goOperations, goTraining, handleAddDiary]);
 
   if (loading) {
     return (
@@ -701,6 +723,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onSaveTeacher={d.handleSaveTeacher}
                   onDeleteTeacher={t => setDelTarget(t)}
                   isSaving={d.isSaving('teacher')}
+                  teacherAddTrigger={teacherAddTrigger}
+                  onTeacherAddTriggerConsumed={() => setTeacherAddTrigger(0)}
                   onAddDiary={handleAddDiary}
                   onViewClassScores={classId => { setScoreInitialClass(classId); setScoreInitialStudent(''); setScreen('scores'); }}
                 />

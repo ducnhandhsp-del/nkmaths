@@ -3,10 +3,10 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ReceiptText, UserPlus } from 'lucide-react';
-import { IPP, capitalizeName, compareClassCode, fixVietnameseText, isStudentActive } from './helpers';
+import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
-import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, StatusBadge } from './uiSystem';
+import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { Student, Payment, TeachingLog } from './types';
 import type { TuitionAccountState } from './measures';
 
@@ -36,8 +36,7 @@ interface Props {
   toolbarPrefix?: React.ReactNode;
 }
 
-const getClassCode = (c: any) =>
-  fixVietnameseText(c?.['Mã Lớp'] || c?.['Mã lớp'] || c?.['MÃ£ Lá»›p'] || c?.MaLop || c?.classId || '');
+const getClassCode = (c: any) => String(c?.MaLop || '');
 
 function classSummary(raw: string) {
   const classes = String(raw || '')
@@ -146,6 +145,8 @@ export default function StudentsTab({
 
   const paged = displayed.slice((pgS - 1) * IPP, pgS * IPP);
   const hasActiveFilter = !!qS || !!fCls || statusFilter !== 'active';
+  const emptyText = hasActiveFilter ? 'Không tìm thấy học sinh phù hợp' : 'Chưa có học sinh';
+  const emptySub = hasActiveFilter ? 'Thử đổi từ khóa tìm kiếm hoặc bộ lọc.' : 'Thêm học sinh đầu tiên để bắt đầu quản lý lớp.';
   const statusOptions = [
     { value: 'active', label: 'Đang học' },
     { value: 'all', label: 'Trạng thái' },
@@ -170,8 +171,8 @@ export default function StudentsTab({
   const emptyState = (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
       <EmptyState
-        text={hasActiveFilter ? 'Không tìm thấy học sinh phù hợp' : 'Chưa có học sinh'}
-        sub={hasActiveFilter ? 'Thử đổi từ khóa tìm kiếm hoặc bộ lọc.' : 'Thêm học sinh đầu tiên để bắt đầu quản lý lớp.'}
+        text={emptyText}
+        sub={emptySub}
         compact
       />
       {!embedded && <Button intent="success" size="sm" icon={<UserPlus size={14} />} onClick={onAddStudent}>Thêm học sinh đầu tiên</Button>}
@@ -248,7 +249,7 @@ export default function StudentsTab({
       cellStyle: { paddingLeft: 8, paddingRight: 8 },
       headerStyle: { paddingLeft: 8, paddingRight: 8 },
       render: (_: unknown, student: Student) => {
-        const zaloPhone = String(student.parentPhone || student.studentPhone || '').replace(/\D/g, '');
+        const zaloPhone = digitsOnlyPhone(student.parentPhone || student.studentPhone);
         return (
           <div onClick={e => e.stopPropagation()} className="student-action-strip">
             {zaloPhone.length >= 9 ? (
@@ -285,8 +286,6 @@ export default function StudentsTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
       <style>{`
-        .student-toolbar-title{display:flex;align-items:center;gap:12px}
-        .student-mobile-add{display:none}
         .student-toolbar-filters{width:250px;display:grid;grid-template-columns:76px 70px minmax(88px,1fr);align-items:center;gap:8px}
         .student-toolbar-search{width:100%;min-width:0;height:34px;border:1px solid #dbe3ef;border-radius:8px;background:#fff;padding:0 8px;font-size:12px;font-weight:800;color:#0f172a;outline:none}
         .student-toolbar-search::placeholder{color:#94a3b8;font-weight:800}
@@ -302,26 +301,17 @@ export default function StudentsTab({
         .student-action-icon--empty{background:#f8fafc;border:1px solid #e2e8f0;color:#cbd5e1;cursor:default}
         .student-action-icon--empty:hover{box-shadow:none;transform:none}
         .student-mobile-actions .student-action-icon{width:34px;height:34px;flex-basis:34px}
-        .student-desktop-table{display:block}.student-mobile-cards{display:none}
         @media(max-width:767px){
-          .student-toolbar-title{width:calc(100vw - 84px);justify-content:space-between}
-          .student-mobile-add{display:none!important}
           .student-toolbar-filters{width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
           .student-toolbar-filters > *{width:100%!important;min-width:0!important}
           .student-toolbar-filters select{width:100%!important;min-width:0!important}
           .student-toolbar-reset{grid-column:1/-1}
-          .student-desktop-table{display:none!important}.student-mobile-cards{display:block!important}
         }
       `}</style>
 
       <PageToolbar
         title={embedded ? 'Học sinh' : (
-          <div className="student-toolbar-title">
-            <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>Học sinh</h2>
-            <span className="student-mobile-add">
-              <Button intent="success" size="sm" icon={<UserPlus size={14} />} onClick={onAddStudent} style={{ minWidth: 82 }}>Thêm</Button>
-            </span>
-          </div>
+          <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>Học sinh</h2>
         )}
         embedded={embedded}
         hideActionsOnMobile
@@ -350,14 +340,15 @@ export default function StudentsTab({
         </div>
       </PageToolbar>
 
-      <div>
-        <div className="student-desktop-table">
+      <ResponsiveDataViews
+        desktop={(
+        <div>
           <DataTable
             columns={studentColumns}
             data={paged}
             rowKey="id"
-            emptyText={hasActiveFilter ? 'Không tìm thấy học sinh phù hợp' : 'Chưa có học sinh'}
-            emptySub={hasActiveFilter ? 'Thử đổi từ khóa tìm kiếm hoặc bộ lọc.' : 'Thêm học sinh đầu tiên để bắt đầu quản lý lớp.'}
+            emptyText={emptyText}
+            emptySub={emptySub}
             emptyAction={!embedded ? { label: 'Thêm học sinh đầu tiên', onClick: onAddStudent, intent: 'success' } : undefined}
             onRowClick={onViewStudent}
             scrollX={false}
@@ -365,13 +356,14 @@ export default function StudentsTab({
             footer={<Pager page={pgS} total={displayed.length} perPage={IPP} setPage={setPgS} showTotal />}
           />
         </div>
-
-        <div className="student-mobile-cards" style={{ padding: 6 }}>
+        )}
+        mobile={(
+        <div style={{ padding: 6 }}>
           {paged.length === 0 ? (
             <div style={{ padding: '36px 16px', textAlign: 'center' }}>{emptyState}</div>
           ) : <MobileRecordList>{paged.map((s) => {
             const inactive = !isStudentActive(s);
-            const zaloPhone = String(s.parentPhone || s.studentPhone || '').replace(/\D/g, '');
+            const zaloPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
             const tuitionState = tuitionStateByStudent.get(s.id);
             const summary = classSummary(s.classId);
             const primaryClass = summary?.primary || 'HS';
@@ -419,7 +411,8 @@ export default function StudentsTab({
           })}</MobileRecordList>}
           <Pager page={pgS} total={displayed.length} perPage={IPP} setPage={setPgS} showTotal />
         </div>
-      </div>
+        )}
+      />
     </div>
   );
 }

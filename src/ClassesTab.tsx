@@ -6,7 +6,7 @@ import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeScheduleCaText, resolveTeacher } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod } from './measures';
 import { Button } from './dsComponents';
-import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, StatusBadge } from './uiSystem';
+import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog } from './types';
 
 interface Props {
@@ -55,7 +55,7 @@ function readClassField(c: any, keys: string[]) {
 }
 
 function getClassCode(c: any) {
-  return readClassField(c, ['Mã Lớp', 'Mã lớp', 'MaLop', 'Ma Lop', 'classId', 'id']);
+  return String(c?.MaLop || '');
 }
 
 function getClassTeacher(c: any) {
@@ -423,27 +423,11 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
     </div>
   );
   const titleNode = embedded ? 'Lớp học' : (
-    <div className="class-toolbar-title">
-      <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>Lớp học</h2>
-      <span className="class-mobile-add">
-        <Button intent="success" size="sm" icon={<Plus size={13}/>} onClick={onAddClass} style={{ minWidth: 82 }}>Thêm</Button>
-      </span>
-    </div>
+    <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>Lớp học</h2>
   );
 
   return (
     <div style={{ display:'flex',flexDirection:'column',gap: embedded ? 8 : 12 }}>
-      <style>{`
-        .class-toolbar-title{display:flex;align-items:center;gap:12px}
-        .class-mobile-add{display:none}
-        .class-desktop-table{display:block}.class-mobile-cards{display:none}
-        @media(max-width:767px){
-          .class-toolbar-title{width:calc(100vw - 84px);justify-content:space-between}
-          .class-mobile-add{display:none!important}
-          .class-desktop-table{display:none!important}.class-mobile-cards{display:block!important}
-        }
-      `}</style>
-
       <PageToolbar
         title={titleNode}
         embedded={embedded}
@@ -455,8 +439,9 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         {toolbarPrefix}
       </PageToolbar>
 
-      <div>
-        <div className="class-desktop-table">
+      <ResponsiveDataViews
+        desktop={(
+        <div>
           <DataTable
             columns={classColumns}
             data={filtCls}
@@ -469,8 +454,9 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
             density="compact"
           />
         </div>
-
-        <div className="class-mobile-cards" style={{ padding: 6 }}>
+        )}
+        mobile={(
+        <div style={{ padding: 6 }}>
           {filtCls.length === 0 ? emptyState : <MobileRecordList>{filtCls.map((c, idx) => {
             const classId = getClassCode(c);
             const schedule = compactScheduleLabel(getSchedule(c));
@@ -505,7 +491,8 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
             );
           })}</MobileRecordList>}
         </div>
-      </div>
+        )}
+      />
       {detailCls && <ClassDetailModal
         cls={detailCls}
         curMo={curMo}

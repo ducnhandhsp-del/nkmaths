@@ -1,7 +1,7 @@
 import React, { useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, CalendarCheck, CheckCircle2, Loader2, Phone, Search, ShieldCheck, WalletCards } from 'lucide-react';
 
-import { fetchWithTimeout, fmtVND, parseDMY } from './helpers';
+import { digitsOnlyPhone, fetchWithTimeout, fmtVND, parseDMY } from './helpers';
 import { getPaymentTuitionPeriod, getTuitionAccountState, type Period } from './measures';
 import type { ClassRecord, Payment, Student, TeachingLog } from './types';
 
@@ -79,7 +79,7 @@ export default function ParentPortal({ scriptUrl, centerName, baseTuition, phone
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const cleanId = studentId.trim().toUpperCase();
-    const cleanPhone = parentPhone.replace(/\D/g, '');
+    const cleanPhone = digitsOnlyPhone(parentPhone);
     if (!cleanId || cleanPhone.length < 10) {
       setError('Vui lòng nhập mã học sinh và số điện thoại phụ huynh hợp lệ.');
       setResult(null);

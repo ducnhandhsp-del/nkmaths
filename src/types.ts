@@ -388,6 +388,7 @@ export interface Lead {
 }
 
 export interface ClassRecord {
+  MaLop:         string;
   'Mã Lớp':    string;
   'Tên Lớp'?:  string;
   'Giáo viên'?: string;

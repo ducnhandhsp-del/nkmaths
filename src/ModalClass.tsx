@@ -20,15 +20,11 @@ function readClassField(c: any, keys: string[]): string {
   return '';
 }
 
-function classIdOf(c: any): string {
-  return readClassField(c, ['Mã Lớp', 'Mã lớp', 'MaLop', 'Ma Lop', 'classId', 'id']);
-}
-
 function normalizeClassForm(c: ClassRecord | null): Partial<ClassRecord> {
   if (!c) return {};
   return {
     ...c,
-    'Mã Lớp': classIdOf(c),
+    'Mã Lớp': c.MaLop,
     'Tên Lớp': readClassField(c, ['Tên Lớp', 'Tên lớp', 'TenLop', 'Ten Lop']),
     Khối: readClassField(c, ['Khối', 'Khoi', 'grade']),
     'Giáo viên': readClassField(c, ['Giáo viên', 'GiaoVien', 'Giao Vien', 'teacherName', 'teacher']),
@@ -183,7 +179,7 @@ export function BulkTransferModal({
   const classOptions = [
     { value: '', label: '— Chọn lớp mới —' },
     ...uniqueClasses.map(c => {
-      const classId = classIdOf(c);
+      const classId = c.MaLop;
       return { value: classId, label: `Lớp ${classId}` };
     }).filter(o => o.value).sort((a, b) => compareClassCode(a.value, b.value)),
   ];

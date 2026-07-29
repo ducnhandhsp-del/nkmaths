@@ -67,7 +67,7 @@ export function StudentModal({
   const classOptions=[
     {value:'',label:'Chọn lớp'},
     ...uniqueClasses
-      .map(c=>({value:c['Mã Lớp'],label:c['Mã Lớp']}))
+      .map(c=>({value:c.MaLop,label:c.MaLop}))
       .filter(o=>o.value)
       .sort((a,b)=>compareClassCode(a.value,b.value))
   ];

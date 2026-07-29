@@ -25,6 +25,7 @@ import {
   DetailModal,
   EmptyState,
   PageToolbar,
+  ResponsiveDataViews,
   StatusBadge,
   ToolbarTabs,
   useConfirm,
@@ -102,7 +103,7 @@ const statusMeta = (status: Assessment['status']) => status === 'voided'
   : status === 'entering'
     ? { label: 'Đang nhập', tone: 'warning' as const }
     : { label: 'Nháp', tone: 'neutral' as const };
-const classCode = (row: any) => String(row?.['Mã Lớp'] || row?.MaLop || row?.classId || '');
+const classCode = (row: any) => String(row?.MaLop || '');
 const assessmentMonth = (assessment: Assessment) => toInputDate(assessment.date).slice(0, 7);
 const fmtScore = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 export const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored' && entry.score != null && assessment.maxScore > 0
@@ -424,7 +425,8 @@ function ScoreEditor({
         <div className="score-entry-filter-tabs"><ToolbarTabs tabs={[{ id: 'all', label: `Tất cả (${rows.length})` }, { id: 'missing', label: `Chưa nhập (${missing})` }, { id: 'scored', label: `Có điểm (${scoredCount})` }, { id: 'other', label: `Vắng/Miễn (${absentCount + exemptCount})` }]} active={focus} onChange={id => setFocus(id as typeof focus)} /></div>
       </div>
       <div className="score-entry-scroll">
-        <table className="score-entry-table score-entry-desktop" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 720 }}>
+        <ResponsiveDataViews desktop={(
+        <table className="score-entry-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 720 }}>
           <thead><tr>{['Học sinh', 'Điểm', 'Trạng thái', 'Nhận xét'].map(label => <th key={label} style={{ position: 'sticky', top: 0, zIndex: 1, padding: '9px 10px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>{label}</th>)}</tr></thead>
           <tbody>{filteredRows.map(row => <tr key={row.studentId}>
             <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7', fontSize: 13, fontWeight: 800 }}>{row.student?.name || `Học sinh ${row.studentId}`}<div style={{ fontSize: 10, color: '#94a3b8' }}>{row.studentId}</div></td>
@@ -433,7 +435,8 @@ function ScoreEditor({
             <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7' }}><input disabled={locked} value={row.comment} onChange={event => updateRow(row.studentId, { comment: event.target.value })} placeholder="Nhận xét ngắn" className="score-comment-input" /></td>
           </tr>)}</tbody>
         </table>
-        <div className="score-entry-mobile">{filteredRows.map(row => {
+        )} mobile={(
+        <div style={{ display: 'grid', gap: 7 }}>{filteredRows.map(row => {
           const commentOpen = openComments.includes(row.studentId);
           return <article key={row.studentId} className="score-entry-card">
             <div className="score-entry-card-head"><div style={{ minWidth: 0 }}><strong>{row.student?.name || `Học sinh ${row.studentId}`}</strong><span>{row.studentId}</span></div><button type="button" className={`score-comment-toggle ${commentOpen || row.comment ? 'active' : ''}`} onClick={() => setOpenComments(current => current.includes(row.studentId) ? current.filter(id => id !== row.studentId) : [...current, row.studentId])} aria-label={`Nhận xét cho ${row.student?.name || row.studentId}`}><MessageSquare size={14} /></button></div>
@@ -445,6 +448,7 @@ function ScoreEditor({
             {commentOpen && <input disabled={locked} value={row.comment} onChange={event => updateRow(row.studentId, { comment: event.target.value })} placeholder="Nhận xét ngắn" className="score-entry-card-comment" />}
           </article>;
         })}</div>
+        )} />
         {filteredRows.length === 0 && <EmptyState compact text={rows.length ? 'Không có học sinh phù hợp bộ lọc' : 'Không có học sinh trong roster của bài kiểm tra'} />}
       </div>
     </DetailModal>
@@ -499,14 +503,13 @@ function StudentScoreHistory({ student, assessments, scoreByKey, onClose }: {
       <div><span>Gần nhất</span><strong>{metric.last == null ? '-' : metric.last.toFixed(1)}</strong></div>
       <div><span>Số lần vắng</span><strong>{metric.absent}</strong></div>
     </div>
-    <div className="scores-desktop" style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Bài kiểm tra</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
+    <ResponsiveDataViews desktop={<div style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Bài kiểm tra</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
       const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
       return <tr key={assessment.id}><td>{formatDate(assessment.date)}</td><td><strong>{assessment.name}</strong><span>{typeLabel(assessment.type)}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></td><td>{assessment.classId}</td><td>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</td><td>{assessment.weight}</td><td>{entry?.comment || '-'}</td></tr>;
-    })}</tbody></table></div>
-    <div className="scores-mobile score-history-cards">{ordered.map(assessment => {
+    })}</tbody></table></div>} mobile={<div className="score-history-cards" style={{ display: 'grid' }}>{ordered.map(assessment => {
       const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
       return <article key={assessment.id}><div><strong>{assessment.name}</strong><span>{formatDate(assessment.date)} · Lớp {assessment.classId} · hệ số {assessment.weight}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></div><b>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</b>{entry?.comment && <p>{entry.comment}</p>}</article>;
-    })}</div>
+    })}</div>} />
     {!ordered.length && <EmptyState compact text="Chưa có lịch sử điểm trong phạm vi này" />}
   </DetailModal>;
 }
@@ -719,8 +722,6 @@ export default function ScoresTab({
 
   return <div className="scores-screen" style={{ display: 'grid', gap: 12 }}>
     <style>{`
-      .scores-desktop{display:block}.scores-mobile{display:none!important}
-      .score-entry-desktop{display:table}.score-entry-mobile{display:none!important}
       .scores-screen{width:100%;max-width:100%;min-width:0}.scores-screen>.ltn-page-toolbar{position:relative;width:100%;max-width:100%;min-width:0;box-sizing:border-box}.scores-top-filters{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0}.scores-filter-search{width:152px;flex:0 0 152px}.scores-filter-control{width:94px;flex:0 0 auto}.scores-filter-period{width:126px}
       .score-modal-subtitle{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}.score-modal-subtitle>span{white-space:nowrap}.score-compact-input,.score-comment-input,.score-status-select{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 9px}.score-compact-input{width:88px;font-weight:800}.score-status-select{width:132px;font-weight:700}.score-comment-input{width:100%;min-width:180px}
       .score-editor-modal{height:min(720px,calc(100dvh - 32px))}.score-editor-modal .ltn-detail-modal-body{display:flex;flex-direction:column}.score-editor-modal .score-entry-scroll{min-height:0;flex:1;overflow:auto}
@@ -729,7 +730,7 @@ export default function ScoresTab({
       .score-history-table{width:100%;border-collapse:collapse}.score-history-table th{padding:9px 10px;text-align:left;font-size:10px;text-transform:uppercase;color:#64748b;background:#f8fafc;border-bottom:1px solid #e2e8f0}.score-history-table td{padding:10px;border-bottom:1px solid #eef2f7;font-size:12px;color:#334155}.score-history-table td span{display:block;margin-top:2px;font-size:10px;color:#94a3b8}
       @media(max-width:767px){
         .score-modal-subtitle{display:grid;gap:2px}
-        .scores-desktop{display:none!important}.scores-mobile{display:grid!important}.score-form-grid{grid-template-columns:1fr!important}.score-form-grid>*{grid-column:auto!important}.score-entry-desktop{display:none!important}.score-entry-mobile{display:grid!important;gap:7px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-title{padding-right:156px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-actions{display:flex!important;position:absolute;top:8px;right:10px;margin:0!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-controls{overflow:visible;display:grid!important;grid-template-columns:1fr;gap:8px}.scores-top-filters{margin-left:0;display:grid;grid-template-columns:1fr 1fr;width:100%;gap:7px}.scores-filter-search{width:auto;grid-column:1/-1}.scores-filter-control,.scores-filter-period{width:auto;min-width:0}
+        .score-form-grid{grid-template-columns:1fr!important}.score-form-grid>*{grid-column:auto!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-title{padding-right:156px}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-actions{display:flex!important;position:absolute;top:8px;right:10px;margin:0!important}.scores-screen>.ltn-page-toolbar .ltn-page-toolbar-controls{overflow:visible;display:grid!important;grid-template-columns:1fr;gap:8px}.scores-top-filters{margin-left:0;display:grid;grid-template-columns:1fr 1fr;width:100%;gap:7px}.scores-filter-search{width:auto;grid-column:1/-1}.scores-filter-control,.scores-filter-period{width:auto;min-width:0}
         .score-entry-toolbar{display:grid!important;grid-template-columns:1fr}.score-entry-search>div{width:100%!important}.score-entry-filter-tabs{overflow:visible;padding-bottom:0}.score-entry-filter-tabs>div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;overflow:visible!important}.score-entry-filter-tabs button{width:100%;min-width:0;padding-left:7px!important;padding-right:7px!important}.score-entry-card{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;background:#fff}.score-entry-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.score-entry-card-head strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.score-entry-card-head span{display:block;margin-top:1px;font-size:9px;color:#94a3b8}.score-comment-toggle{width:30px;height:30px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#64748b;display:grid;place-items:center}.score-comment-toggle.active{background:#eef2ff;color:#4f46e5;border-color:#c7d2fe}.score-entry-card-controls{display:grid;grid-template-columns:minmax(82px,1fr) 64px 58px;gap:6px;margin-top:7px}.score-entry-card-controls input,.score-entry-card-controls button,.score-entry-card-comment{height:34px;border:1px solid #d8ddea;border-radius:8px;background:#fff;padding:0 8px;font-weight:800;min-width:0}.score-entry-card-controls button{font-size:11px;color:#475569}.score-entry-card-controls button.active.absent{background:#fff1f2;border-color:#fda4af;color:#be123c}.score-entry-card-controls button.active.exempt{background:#f1f5f9;border-color:#cbd5e1;color:#334155}.score-entry-card-comment{width:100%;margin-top:7px;font-weight:500}.score-editor-summary{white-space:normal;overflow:visible;flex-wrap:wrap!important}.score-history-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.score-history-summary>div{padding:8px}.score-history-summary strong{font-size:15px}.score-history-cards{gap:7px;margin-top:10px}.score-history-cards article{border:1px solid #e2e8f0;border-radius:11px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.score-history-cards strong,.score-history-cards span{display:block}.score-history-cards strong{font-size:12px}.score-history-cards span{margin-top:2px;font-size:10px;color:#64748b}.score-history-cards b{font-size:12px;color:#0f172a}.score-history-cards p{grid-column:1/-1;margin:0;font-size:11px;color:#475569}
       }
     `}</style>
@@ -746,14 +747,13 @@ export default function ScoresTab({
         <div style={{ flex: 1, minWidth: 190 }}><strong style={{ display: 'block', color: '#92400e', fontSize: 13 }}>{pendingAssessments.length} bài đang chờ xử lý</strong><span style={{ display: 'block', marginTop: 2, color: '#78716c', fontSize: 11 }}>Cũ nhất: {next.name} · Lớp {next.classId} · {progress.entered}/{progress.total}</span></div>
         <Button size="xs" intent="warning" disabled={!contractReady} onClick={() => openScores(next)}>Ghi điểm</Button>
       </section>; })()}
-      <div className="scores-desktop"><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có bài kiểm tra phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>
-      <div className="scores-mobile" style={{ gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có bài kiểm tra phù hợp" /> : filteredAssessments.map(item => {
+      <ResponsiveDataViews desktop={<div><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có bài kiểm tra phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có bài kiểm tra phù hợp" /> : filteredAssessments.map(item => {
         const progress = progressOf(item);
         return <article key={item.id} onClick={() => setDetailAssessment(item)} style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
           <div style={{ marginTop: 9, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: '#64748b' }}>Thang {item.maxScore} · đã xử lý {progress.entered}/{progress.total}</span><Button size="xs" variant="outline" disabled={!contractReady || item.status === 'voided'} onClick={() => openScores(item)}>{item.status === 'finalized' ? 'Xem' : progress.entered ? 'Tiếp tục' : 'Ghi điểm'}</Button></div>
         </article>;
-      })}</div>
+      })}</div>} />
     </>}
 
     {sub === 'gradebook' && <>
@@ -764,13 +764,12 @@ export default function ScoresTab({
           <ActionableKpi icon={TrendingDown} value={insights.filter(row => row.declining).length} label="Đang giảm" tone="warning" />
           <ActionableKpi icon={Users} value={insights.filter(row => row.absent >= 1 || row.missing >= 1).length} label="Thiếu / vắng" tone="info" />
         </ActionableKpiGrid>
-        <div className="scores-desktop"><DataTable columns={gradebookColumns} data={gradebookStudents.map(student => ({ id: student.id, student }))} rowKey="id" emptyText="Chưa có học sinh trong sổ điểm" onRowClick={row => openHistory(row.student, finalizedForGradebook)} /></div>
-        <div className="scores-mobile" style={{ gap: 8 }}>{gradebookStudents.map(student => {
+        <ResponsiveDataViews desktop={<div><DataTable columns={gradebookColumns} data={gradebookStudents.map(student => ({ id: student.id, student }))} rowKey="id" emptyText="Chưa có học sinh trong sổ điểm" onRowClick={row => openHistory(row.student, finalizedForGradebook)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{gradebookStudents.map(student => {
           const metric = metricFor(student.id, finalizedForGradebook, scoreByKey);
           const recent = finalizedForGradebook.slice(-3).map(assessment => ({ assessment, entry: scoreByKey.get(`${assessment.id}:${student.id}`) }));
           return <button key={student.id} type="button" onClick={() => openHistory(student, finalizedForGradebook)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{student.name}</strong><strong style={{ color: metric.average != null && metric.average < 5 ? '#dc2626' : '#047857' }}>{metric.average == null ? '-' : `${metric.average.toFixed(1)}/10`}</strong></div><div style={{ marginTop: 7, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{recent.map(({ assessment, entry }) => <span key={assessment.id} style={{ padding: '3px 6px', borderRadius: 7, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 700 }}>{formatDate(assessment.date)}: {scoreStatusLabel(entry)}</span>)}</div>{metric.missing > 0 && <div style={{ marginTop: 6, color: '#b45309', fontSize: 10, fontWeight: 800 }}>Thiếu {metric.missing} kết quả khảo sát</div>}</button>;
-        })}</div>
-        {insights.length > 0 && <><h3 style={{ margin: '4px 0 0', fontSize: 13 }}>Học sinh cần chú ý</h3><div className="scores-desktop"><DataTable columns={insightColumns} data={insights.map(row => ({ ...row, id: row.student.id }))} rowKey="id" onRowClick={row => openHistory(row.student, insightAssessments)} /></div><div className="scores-mobile" style={{ gap: 8 }}>{insights.map(row => <button key={row.student.id} type="button" onClick={() => openHistory(row.student, insightAssessments)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #fecaca', borderRadius: 12, padding: 10 }}><strong>{row.student.name}</strong><div style={{ marginTop: 5, fontSize: 11, color: '#475569' }}>TB {row.average == null ? '-' : row.average.toFixed(1)}{row.declining ? ` · giảm ${row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ')}` : ''}{row.absent ? ` · vắng ${row.absent} khảo sát` : ''}</div></button>)}</div></>}
+        })}</div>} />
+        {insights.length > 0 && <><h3 style={{ margin: '4px 0 0', fontSize: 13 }}>Học sinh cần chú ý</h3><ResponsiveDataViews desktop={<div><DataTable columns={insightColumns} data={insights.map(row => ({ ...row, id: row.student.id }))} rowKey="id" onRowClick={row => openHistory(row.student, insightAssessments)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{insights.map(row => <button key={row.student.id} type="button" onClick={() => openHistory(row.student, insightAssessments)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #fecaca', borderRadius: 12, padding: 10 }}><strong>{row.student.name}</strong><div style={{ marginTop: 5, fontSize: 11, color: '#475569' }}>TB {row.average == null ? '-' : row.average.toFixed(1)}{row.declining ? ` · giảm ${row.values.slice(-3).map(item => item.value.toFixed(1)).join(' → ')}` : ''}{row.absent ? ` · vắng ${row.absent} khảo sát` : ''}</div></button>)}</div>} /></>}
       </> : <EmptyState compact text={classFilter ? 'Chưa có khảo sát đã chốt' : 'Chọn lớp để xem sổ điểm'} sub={classFilter ? 'Chốt ít nhất một khảo sát để tạo sổ điểm.' : 'Cảnh báo và kết quả được hiển thị chung theo lớp và thời gian.'} />}
     </>}
 

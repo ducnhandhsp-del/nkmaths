@@ -89,7 +89,7 @@ function parseDateValue(raw: unknown) {
 }
 
 function getClassId(c: Record<string, any>) {
-  return fixVietnameseText(c['Mã Lớp'] || c['Mã lớp'] || c['MÃ£ Lá»›p'] || c['MÃƒÂ£ LÃ¡Â»â€ºp'] || c.MaLop || c['Ma Lop'] || c.classId || '');
+  return String(c.MaLop || '');
 }
 
 function getClassName(c: Record<string, any>) {

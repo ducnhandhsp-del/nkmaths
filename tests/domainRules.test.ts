@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+import { digitsOnlyPhone, fmtCompactVNDVi, fmtVND, isStudentActive, normalizeClassCode, normalizePhoneWithLeadingZero } from '../src/helpers';
+import { txClasses } from '../src/useAppData';
 import {
   buildDataHealthReport,
   buildChartData,
@@ -46,6 +48,69 @@ const baseStudent: Student = {
   endDate: '',
   status: 'active',
 };
+
+assert.equal(fmtVND(undefined), '0đ', 'undefined money falls back to zero');
+assert.equal(fmtVND(null), '0đ', 'null money falls back to zero');
+assert.equal(fmtVND(Number.NaN), '0đ', 'NaN money falls back to zero');
+assert.equal(fmtVND(Number.POSITIVE_INFINITY), '0đ', 'infinite money falls back to zero');
+assert.equal(fmtVND(0), '0đ', 'zero money is formatted without a separator');
+assert.equal(fmtVND(-1234), '-1\u00a0234đ', 'negative money keeps its sign and non-breaking separator');
+assert.equal(fmtCompactVNDVi(undefined), '0đ', 'undefined compact money falls back to zero');
+assert.equal(fmtCompactVNDVi(Number.NaN), '0đ', 'NaN compact money falls back to zero');
+assert.equal(fmtCompactVNDVi(36_700_000), '36,7 triệu', 'compact millions use Vietnamese decimal separator');
+assert.equal(fmtCompactVNDVi(700_000), '700 nghìn', 'compact thousands use a Vietnamese unit');
+assert.equal(fmtCompactVNDVi(1_250_000_000), '1,3 tỷ', 'compact billions round to one decimal place');
+assert.equal(fmtCompactVNDVi(-2_100_000), '-2,1 triệu', 'negative compact money keeps its sign');
+
+assert.equal(isStudentActive(baseStudent), true, 'active student without an end date is active');
+assert.equal(isStudentActive({ ...baseStudent, endDate: '' }), true, 'empty end date keeps an active student active');
+assert.equal(isStudentActive({ ...baseStudent, endDate: '---' }), true, 'legacy empty end date keeps an active student active');
+assert.equal(isStudentActive({ ...baseStudent, status: 'inactive', endDate: '' }), false, 'inactive status is inactive without an end date');
+assert.equal(
+  isStudentActive({ ...baseStudent, endDate: '31/12/2099' }),
+  false,
+  'an explicit end date is inactive under the current non-date-aware helper contract',
+);
+
+assert.equal(digitsOnlyPhone('090 123 4567'), '0901234567', 'phone digits remove spaces');
+assert.equal(digitsOnlyPhone('090-123-4567'), '0901234567', 'phone digits remove punctuation');
+assert.equal(digitsOnlyPhone('+84 912 345 678'), '84912345678', 'phone digits preserve international prefix digits');
+assert.equal(digitsOnlyPhone('abc09x01y23z'), '090123', 'phone digits remove letters');
+assert.equal(digitsOnlyPhone(''), '', 'empty phone remains empty');
+assert.equal(digitsOnlyPhone(undefined), '', 'undefined phone becomes empty');
+assert.equal(digitsOnlyPhone(null), '', 'null phone becomes empty');
+
+assert.equal(normalizePhoneWithLeadingZero('912345678'), '0912345678', 'nine local digits receive a leading zero');
+assert.equal(normalizePhoneWithLeadingZero('912 345 678'), '0912345678', 'formatted nine local digits receive a leading zero');
+assert.equal(normalizePhoneWithLeadingZero('0912345678'), '0912345678', 'ten digits with a leading zero remain unchanged');
+assert.equal(normalizePhoneWithLeadingZero('12345678'), '12345678', 'eight digits remain unchanged');
+assert.equal(normalizePhoneWithLeadingZero('+84 912 345 678'), '84912345678', 'eleven international digits remain unchanged');
+assert.equal(normalizePhoneWithLeadingZero(undefined), '', 'undefined rental phone becomes empty');
+assert.equal(normalizePhoneWithLeadingZero(null), '', 'null rental phone becomes empty');
+
+assert.equal(normalizeClassCode({ MaLop: ' 10a ' }), '10A', 'canonical MaLop is trimmed and uppercased');
+assert.equal(normalizeClassCode({ classId: ' 11b ' }), '11B', 'legacy classId is accepted at the adapter boundary');
+assert.equal(normalizeClassCode({ id: ' 12c ' }), '12C', 'legacy id is accepted at the adapter boundary');
+assert.equal(normalizeClassCode({ 'MÃ£ Lá»›p': ' 9a ' }), '9A', 'real mojibake class key is accepted');
+assert.equal(normalizeClassCode({ MaLop: '', classId: '8a' }), '8A', 'empty canonical value falls through to a supported legacy value');
+assert.equal(normalizeClassCode(' 7a '), '7A', 'a scalar class code is normalized safely');
+assert.equal(normalizeClassCode(''), '', 'empty class code remains intentionally empty');
+assert.equal(normalizeClassCode(undefined), '', 'undefined class code remains intentionally empty');
+assert.equal(normalizeClassCode(null), '', 'null class code remains intentionally empty');
+
+const normalizedClasses = txClasses([
+  { MaLop: '10a', TenLop: 'Lớp 10A' },
+  { classId: '11b' },
+  { id: '12c' },
+  { 'MÃ£ Lá»›p': '9a' },
+  { MaLop: '' },
+  null,
+] as any[], []);
+assert.deepEqual(
+  normalizedClasses.map(item => item.MaLop),
+  ['10A', '11B', '12C', '9A'],
+  'class adapter emits one canonical MaLop for every parseable record and skips invalid records without throwing',
+);
 
 assert.equal(isStudentBillableInMonth(baseStudent, { m: 5, y: 2026 }), false, 'before start month is not billable');
 assert.equal(
@@ -169,8 +234,8 @@ assert.equal(
   'absence streak is scoped to the selected month',
 );
 
-const twoSlotClass = { 'Mã Lớp': '10A', 'Buổi 1': 'T2 15h30', 'Buổi 2': 'T5 15h30' };
-const threeSlotClass = { 'Mã Lớp': '10B', 'Buổi 1': 'T2 15h30', 'Buổi 2': 'T4 15h30', 'Buổi 3': 'T6 15h30' };
+const twoSlotClass = { MaLop: '10A', 'Mã Lớp': '10A', 'Buổi 1': 'T2 15h30', 'Buổi 2': 'T5 15h30' };
+const threeSlotClass = { MaLop: '10B', 'Mã Lớp': '10B', 'Buổi 1': 'T2 15h30', 'Buổi 2': 'T4 15h30', 'Buổi 3': 'T6 15h30' };
 assert.equal(getClassSessionTarget(twoSlotClass), 8, '2 sessions/week target is 8');
 assert.equal(getClassSessionTarget(threeSlotClass), 12, '3 sessions/week target is 12');
 

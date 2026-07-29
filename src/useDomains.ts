@@ -182,8 +182,7 @@ export function useDomains(cfg: DomainConfig) {
     reloadAfterSaveRef.current = true;
   }, [setSilent]);
 
-  const classCodeOf = (c: any): string =>
-    String(c?.['Mã Lớp'] || c?.['Mã lớp'] || c?.MaLop || c?.['Ma Lop'] || c?.classId || c?.id || '').trim().toUpperCase();
+  const classCodeOf = (c: any): string => String(c?.MaLop || '').trim();
 
   const mkTs = (d: string) => {
     const n = new Date();
@@ -583,7 +582,7 @@ export function useDomains(cfg: DomainConfig) {
       return;
     }
     if (delTarget.type === 'class') {
-      setUClasses(prev => prev.map(c => String(c['Mã Lớp'] || c.MaLop || c.classId || '') === delTarget.id ? { ...c, status: 'inactive' } : c));
+      setUClasses(prev => prev.map(c => String(c.MaLop || '') === delTarget.id ? { ...c, status: 'inactive' } : c));
       await withSave('delete', async () => {
         await api({ action: 'deleteClass', id: delTarget.id });
         requestReloadAfterSave();

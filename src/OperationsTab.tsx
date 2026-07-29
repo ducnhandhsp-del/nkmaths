@@ -5,10 +5,10 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Phone, Plus } from 'lucide-react';
-import { getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
+import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
 import { Button, Pager, Select } from './dsComponents';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import type { Student, TeachingLog, LeaveRequest, OperationsSub } from './types';
 
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -102,7 +102,7 @@ function readFirst(row: Record<string, any>, keys: string[]) {
 }
 
 function getClassId(c: Record<string, any>) {
-  return readFirst(c, ['Mã Lớp', 'MaLop', 'Ma Lop', 'classId', 'id']);
+  return String(c.MaLop || '');
 }
 
 function getClassName(c: Record<string, any>) {
@@ -790,7 +790,7 @@ export default function OperationsTab({
       align: 'center' as const,
       width: '10%',
       render: (_: unknown, row: AttendanceRow) => {
-        const phone = String(row.parentPhone || '').replace(/\D/g, '');
+        const phone = digitsOnlyPhone(row.parentPhone);
         return phone.length >= 9 ? (
           <a href={`https://zalo.me/${phone}`} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} style={{ color: '#0068FF', fontSize: 12, fontWeight: 900, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Phone size={13} /> Zalo
@@ -905,7 +905,7 @@ export default function OperationsTab({
       align: 'center' as const,
       width: '20%',
       render: (_: unknown, row: AttendanceRow & { warning: ReturnType<typeof attendanceWarning> }) => {
-        const phone = String(row.parentPhone || '').replace(/\D/g, '');
+        const phone = digitsOnlyPhone(row.parentPhone);
         return phone.length >= 9 ? (
           <a href={`https://zalo.me/${phone}`} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} style={{ color: '#0068FF', fontSize: 12, fontWeight: 900, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <Phone size={13} /> Zalo PH
@@ -959,17 +959,10 @@ export default function OperationsTab({
             <span className="ops-period-label">{scheduleMonthLabel}</span>
             <button type="button" className="ops-period-button" onClick={() => setScheduleMonth(value => addMonthsToKey(value, 1))}>›</button>
           </div>
-          {scheduleMonth !== currentMonth && (
-            <div className="ops-desktop-only">
-              <Button size="sm" intent="neutral" variant="outline" onClick={() => setScheduleMonth(currentMonth)}>Tháng này</Button>
-            </div>
-          )}
-          <div className="ops-desktop-only">
-            <Select value={scheduleClass} onChange={setScheduleClass} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
-          </div>
-          <div className="ops-mobile-only">
-            <Select value={scheduleClass} onChange={setScheduleClass} options={classOptions} size="md" />
-          </div>
+          <ResponsiveDataViews
+            desktop={<>{scheduleMonth !== currentMonth && <Button size="sm" intent="neutral" variant="outline" onClick={() => setScheduleMonth(currentMonth)}>Tháng này</Button>}<Select value={scheduleClass} onChange={setScheduleClass} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} /></>}
+            mobile={<Select value={scheduleClass} onChange={setScheduleClass} options={classOptions} size="md" />}
+          />
         </>
       )}
       {sub === 'lessons' && (
@@ -981,65 +974,37 @@ export default function OperationsTab({
             size="md"
             style={{ width: 108, minWidth: 96 }}
           />
-          <div className="ops-desktop-only">
-            <Select
-              value={dCls}
-              onChange={value => { setDCls(value); setPgD(1); }}
-              options={classOptions}
-              size="md"
-              style={{ width: 108, minWidth: 96 }}
-            />
-          </div>
-          {false && <div className="ops-desktop-only">
-            <Select
-              value={lessonFocus}
-              onChange={value => { setLessonFocus(value as typeof lessonFocus); setPgD(1); }}
-              options={[
-                { value: 'all', label: 'Tất cả' },
-                { value: 'noAttendance', label: 'Chưa điểm danh' },
-              ]}
-              size="md"
-              style={{ width: 124, minWidth: 116 }}
-            />
-          </div>}
-          <div className="ops-mobile-only">
-            <Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" />
-          </div>
+          <ResponsiveDataViews
+            desktop={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />}
+            mobile={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" />}
+          />
         </>
       )}
     </div>
   );
+  const scheduleEmptyText = 'Không có lịch dạy trong tháng này';
+  const scheduleEmptySub = 'Thử đổi tháng/năm hoặc lớp.';
+  const warningEmptyText = 'Không có cảnh báo chuyên cần';
+  const warningEmptySub = 'Học sinh trong bộ lọc hiện tại đang ổn.';
+  const lessonsEmptyText = 'Chưa có buổi học phù hợp';
+  const lessonsEmptySub = 'Thử đổi tháng hoặc lớp.';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <style>{`
-        .ops-toolbar-title{display:flex;align-items:center;gap:12px}
-        .ops-mobile-add{display:none}
         .ops-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-        .ops-mobile-only{display:none}
         .ops-period-control{display:flex;align-items:center;gap:4px;border:1px solid #e2e8f0;padding:3px 7px;border-radius:8px;background:white}
         .ops-period-button{width:28px;height:28px;border:0;background:transparent;cursor:pointer;border-radius:6px;color:#64748b;font-size:18px;line-height:1}
         .ops-period-button:hover{background:#f1f5f9;color:#0f172a}
         .ops-period-label{font-size:12px;font-weight:900;color:#0f172a;min-width:76px;text-align:center;white-space:nowrap}
         @media(max-width:767px){
-          .ops-toolbar-title{width:calc(100vw - 84px);justify-content:space-between}
-          .ops-mobile-add{display:none!important}
           .ops-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
           .ops-period-control{justify-content:space-between}
           .ops-toolbar-filters > *{width:100%!important;min-width:0!important}
-          .ops-desktop-only{display:none!important}
-          .ops-mobile-only{display:block!important}
         }
       `}</style>
       <PageToolbar
-        title={(
-          <div className="ops-toolbar-title">
-            <h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{title}</h2>
-            <span className="ops-mobile-add">
-              <Button intent="success" size="sm" icon={<Plus size={13} />} onClick={() => onAddDiary()} style={{ minWidth: 82 }}>Thêm</Button>
-            </span>
-          </div>
-        )}
+        title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{title}</h2>}
         hideActionsOnMobile
         actions={(
           <Button intent="success" size="sm" icon={<Plus size={13} />} onClick={() => onAddDiary()}>
@@ -1069,26 +1034,21 @@ export default function OperationsTab({
 
       {sub === 'schedule' && (
         <div ref={scheduleListRef}>
-          <style>{`
-            .ops-schedule-desktop{display:block}.ops-schedule-mobile{display:none}
-            @media(max-width:767px){.ops-schedule-desktop{display:none!important}.ops-schedule-mobile{display:grid!important}}
-          `}</style>
-          <div className="ops-schedule-desktop">
+          <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={scheduleColumns}
               data={pagedScheduleRows}
               rowKey="id"
-              emptyText="Không có lịch dạy trong tháng này"
-              emptySub="Thử đổi tháng/năm hoặc lớp."
+              emptyText={scheduleEmptyText}
+              emptySub={scheduleEmptySub}
               onRowClick={openScheduleRow}
               scrollX={false}
               density="compact"
               footer={<Pager page={schedulePage} total={displayScheduleRows.length} perPage={IPP} setPage={setSchedulePage} showTotal />}
             />
-          </div>
-          <div className="ops-schedule-mobile" style={{ gap: 6, padding: 6 }}>
+          </div>} mobile={<div style={{ display: 'grid', gap: 6, padding: 6 }}>
             {displayScheduleRows.length === 0 ? (
-              <EmptyState text="Không có lịch dạy trong tháng này" sub="Thử đổi tháng/năm hoặc lớp." compact />
+              <EmptyState text={scheduleEmptyText} sub={scheduleEmptySub} compact />
             ) : <MobileRecordList>{pagedScheduleRows.map(row => {
               const dayCode = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][row.slot.date.getDay()];
               const locked = row.status === 'future' || row.status === 'cancelled';
@@ -1130,7 +1090,7 @@ export default function OperationsTab({
             {displayScheduleRows.length > IPP && (
               <Pager page={schedulePage} total={displayScheduleRows.length} perPage={IPP} setPage={setSchedulePage} showTotal />
             )}
-          </div>
+          </div>} />
         </div>
       )}
 
@@ -1143,26 +1103,21 @@ export default function OperationsTab({
             </div>
             <StatusBadge domain="attendance" status="warning-count" label={`${warningAttendanceRows.length} cần theo dõi`} tone={warningAttendanceRows.length ? 'danger' : 'success'} />
           </div>
-          <style>{`
-            .ops-warning-desktop{display:block}.ops-warning-mobile{display:none}
-            @media(max-width:767px){.ops-warning-desktop{display:none!important}.ops-warning-mobile{display:grid!important}}
-          `}</style>
-          <div className="ops-warning-desktop">
+          <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={warningColumns}
               data={warningAttendanceRows}
               rowKey="id"
-              emptyText="Không có cảnh báo chuyên cần"
-              emptySub="Học sinh trong bộ lọc hiện tại đang ổn."
+              emptyText={warningEmptyText}
+              emptySub={warningEmptySub}
               scrollX={false}
               density="compact"
             />
-          </div>
-          <div className="ops-warning-mobile" style={{ gap:6 }}>
+          </div>} mobile={<div style={{ display: 'grid', gap:6 }}>
             {warningAttendanceRows.length === 0 ? (
-              <EmptyState text="Không có cảnh báo chuyên cần" sub="Học sinh trong bộ lọc hiện tại đang ổn." compact />
+              <EmptyState text={warningEmptyText} sub={warningEmptySub} compact />
             ) : <MobileRecordList>{warningAttendanceRows.map(row => {
-              const phone = String(row.parentPhone || '').replace(/\D/g, '');
+              const phone = digitsOnlyPhone(row.parentPhone);
               return <MobileRecordRow
                 key={`${row.id}-warning`}
                 marker={<MobileRecordMarker tone={row.warning.tone}>{row.classId || 'HS'}</MobileRecordMarker>}
@@ -1174,38 +1129,33 @@ export default function OperationsTab({
                 actions={phone.length >= 9 ? <MobileRecordAction href={`https://zalo.me/${phone}`} title={`Zalo PH ${row.name}`} tone="zalo"><ZaloMark size={16} /></MobileRecordAction> : undefined}
               />;
             })}</MobileRecordList>}
-          </div>
+          </div>} />
         </section>
       )}
 
       {sub === 'lessons' && (
         <div ref={lessonListRef}>
-          <style>{`
-            .ops-lessons-desktop{display:block}.ops-lessons-mobile{display:none}
-            @media(max-width:767px){.ops-lessons-desktop{display:none!important}.ops-lessons-mobile{display:grid!important}}
-          `}</style>
           {lessonFocus === 'noAttendance' && (
             <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #fde68a', background: '#fffbeb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <span style={{ fontSize: 12, fontWeight: 900, color: '#92400e' }}>Đang lọc buổi đã ghi nhưng chưa điểm danh</span>
               <Button intent="warning" variant="outline" size="sm" onClick={() => setLessonFocus('all')}>Bỏ lọc</Button>
             </div>
           )}
-          <div className="ops-lessons-desktop">
+          <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={lessonColumns}
               data={pagedLessons}
               rowKey={(log) => `${log.classId}-${log.rawDate || log.date}-${log.caDay}`}
-              emptyText="Chưa có buổi học phù hợp"
-              emptySub="Thử đổi tháng hoặc lớp."
+              emptyText={lessonsEmptyText}
+              emptySub={lessonsEmptySub}
               onRowClick={onViewDiary}
               scrollX={false}
               density="compact"
               footer={<Pager page={pgD} total={filteredLessons.length} perPage={IPP} setPage={setPgD} showTotal />}
             />
-          </div>
-          <div className="ops-lessons-mobile" style={{ gap: 6, padding: 6 }}>
+          </div>} mobile={<div style={{ display: 'grid', gap: 6, padding: 6 }}>
             {pagedLessons.length === 0 ? (
-              <EmptyState text="Chưa có buổi học phù hợp" sub="Thử đổi tháng hoặc lớp." compact />
+              <EmptyState text={lessonsEmptyText} sub={lessonsEmptySub} compact />
             ) : <MobileRecordList>{pagedLessons.map(log => {
               const st = lessonStatus(log);
               const homework = String(log.homework || '').trim();
@@ -1231,7 +1181,7 @@ export default function OperationsTab({
               );
             })}</MobileRecordList>}
             <Pager page={pgD} total={filteredLessons.length} perPage={IPP} setPage={setPgD} showTotal />
-          </div>
+          </div>} />
         </div>
       )}
 

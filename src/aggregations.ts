@@ -10,8 +10,7 @@
  */
 
 import type { Student, Payment, Expense, TeachingLog } from './types';
-import { isStudentActive } from './measures';
-import { parseDMY } from './helpers';
+import { isStudentActive, parseDMY } from './helpers';
 
 /* ─────────────────────────────────────────────
    TYPES

@@ -97,7 +97,7 @@ export function useCommands({
 
     /* ── Điểm danh theo lớp ── */
     uClasses.forEach(c => {
-      const id   = c['Mã Lớp'] || '';
+      const id   = c.MaLop || '';
       cmds.push({
         id:       `diary-${id}`,
         group:    'Điểm danh',
