@@ -4,7 +4,7 @@ import { Save, DollarSign, Printer, TrendingDown, MessageCircle } from 'lucide-r
 import { fmtVND, formatDate, makeVietQR, BANK_DEFAULT, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, parseDMY } from './helpers';
 import { getPaymentTuitionPeriod, getTuitionAccountState } from './measures';
 import { Button, FilterTabs } from './dsComponents';
-import { DetailModal } from './uiSystem';
+import { DetailModal, FormModalBoundary } from './uiSystem';
 import type { Student, Payment, Expense, ClassRecord, TeachingLog } from './types';
 
 /* ─── Layout constants (same pattern as DiaryModal) ──────────────── */
@@ -44,6 +44,7 @@ function FinanceFormShell({
   children,
   footer,
   width = 680,
+  busy = false,
 }: {
   title: string;
   subtitle?: string;
@@ -53,9 +54,10 @@ function FinanceFormShell({
   children: React.ReactNode;
   footer: React.ReactNode;
   width?: number;
+  busy?: boolean;
 }) {
   return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+    <FormModalBoundary label={title} onClose={onClose} busy={busy} style={FS_WRAP}>
       <div className={`ltn-quick-modal ltn-finance-modal ltn-voucher-modal ${tone}`} style={{ width: `min(${width}px, calc(100vw - 40px))` }}>
         <header className="ltn-quick-head ltn-voucher-head">
           <div className="ltn-quick-title-row">
@@ -72,7 +74,7 @@ function FinanceFormShell({
         <div className="ltn-quick-body">{children}</div>
         <div className="ltn-quick-foot ltn-finance-foot">{footer}</div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -263,6 +265,7 @@ export function PaymentFormModal({
       icon={<DollarSign size={18} />}
       tone="income"
       onClose={onClose}
+      busy={isSaving}
       width={700}
       footer={(
         <>
@@ -403,6 +406,7 @@ export function ExpenseFormModal({
       icon={<TrendingDown size={18} />}
       tone="expense"
       onClose={onClose}
+      busy={isSaving}
       width={640}
       footer={(
         <>
@@ -537,7 +541,7 @@ export function FABModal({
   })();
 
   return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+    <FormModalBoundary label={isEditing ? 'Cập nhật thu chi' : 'Thêm thu chi'} onClose={onClose} busy={isSaving} style={FS_WRAP}>
       {showReceipt && (
         <div className="ltn-receipt-modal">
           <article className="ltn-receipt-paper" id="inv">
@@ -741,7 +745,7 @@ export function FABModal({
         </div>
       </div>
       )}
-    </div>
+    </FormModalBoundary>
   );
 }
 

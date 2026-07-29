@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Save, UserCheck, Activity, UserX, ExternalLink } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
-import { DetailMetric, DetailModal } from './uiSystem';
+import { DetailMetric, DetailModal, FormModalBoundary } from './uiSystem';
 import { calcStudentAttendance } from './measures';
 import type { Student, Payment } from './types';
 
@@ -90,7 +90,7 @@ export function StudentModal({
   };
 
   return (
-    <div className="ltn-form-modal-overlay" style={MODAL_STYLE}>
+    <FormModalBoundary label={editing ? 'Sửa học sinh' : 'Thêm học sinh'} onClose={onClose} busy={isSaving} style={MODAL_STYLE}>
       <div className="ltn-quick-modal">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -149,7 +149,7 @@ export function StudentModal({
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -306,7 +306,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
             <div style={{ marginTop: 10, border:'1px solid #e2e8f0', borderRadius:10, overflow:'hidden', background:'#fff' }}>
               <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'9px 12px', background:'#f8fafc', borderBottom:'1px solid #e2e8f0' }}>
                 <div>
-                  <p style={{ margin:0,fontSize:11,fontWeight:900,color:'#64748b',textTransform:'uppercase',letterSpacing:'.07em' }}>Facebook</p>
+                  <p style={{ margin:0,fontSize:11,fontWeight:900,color:'#64748b',textTransform:'uppercase',letterSpacing:'.07em' }}>Cập nhật nhanh · Facebook</p>
                   <p style={{ margin:'2px 0 0',fontSize:11,fontWeight:700,color:'#94a3b8' }}>Link hồ sơ hoặc nguồn tuyển sinh</p>
                 </div>
                 {facebookSaved && <span style={{ fontSize:11,fontWeight:900,color:'#059669',background:'#ecfdf5',border:'1px solid #a7f3d0',borderRadius:999,padding:'3px 8px',whiteSpace:'nowrap' }}>Đã lưu</span>}
@@ -349,7 +349,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
               <div className="ltn-info-cell wide" style={{ padding: 0, overflow: 'hidden', background: '#fff' }}>
                 <div style={{ display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,padding:'10px 12px',background:'#f8fafc',borderBottom:'1px solid #e2e8f0' }}>
                   <div>
-                    <p style={{ margin:0,fontSize:11,fontWeight:900,color:'#64748b',textTransform:'uppercase',letterSpacing:'.07em' }}>Nhận xét</p>
+                    <p style={{ margin:0,fontSize:11,fontWeight:900,color:'#64748b',textTransform:'uppercase',letterSpacing:'.07em' }}>Cập nhật nhanh · Nhận xét</p>
                     <p style={{ margin:'2px 0 0',fontSize:11,fontWeight:700,color:'#94a3b8' }}>Học lực, thái độ, nguồn tuyển sinh hoặc lưu ý phối hợp</p>
                   </div>
                   {noteSaved && <span style={{ fontSize:11,fontWeight:900,color:'#059669',background:'#ecfdf5',border:'1px solid #a7f3d0',borderRadius:999,padding:'3px 8px',whiteSpace:'nowrap' }}>Đã lưu</span>}

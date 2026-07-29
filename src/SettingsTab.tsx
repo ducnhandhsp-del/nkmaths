@@ -12,21 +12,12 @@
  */
 import React, { useState, useEffect } from 'react';
 
-/* ─── useIsMobile ────────────────────────────────────────────────── */
-function useIsMobile(bp = 640) {
-  const [is, setIs] = useState(() => typeof window !== 'undefined' && window.innerWidth < bp);
-  useEffect(() => {
-    const fn = () => setIs(window.innerWidth < bp);
-    window.addEventListener('resize', fn);
-    return () => window.removeEventListener('resize', fn);
-  }, [bp]);
-  return is;
-}
 import toast from 'react-hot-toast';
-import { RefreshCw, Save, Plus, X, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap } from 'lucide-react';
+import { RefreshCw, Save, Plus, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap } from 'lucide-react';
 import { loadSettings, saveSettings, makeVietQR, getCacheSize, fmtVND, formatDate } from './helpers';
-import { ModalWrap, useConfirm } from './UIComponents';
-import { Button, IconButton, Input } from './dsComponents';
+import { useConfirm } from './UIComponents';
+import { Button, Input } from './dsComponents';
+import { DetailModal, ModalForm, useIsMobileViewport } from './uiSystem';
 import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, Student, TeachingLog } from './types';
 import { buildDataHealthReport } from './measures';
 
@@ -186,21 +177,15 @@ function InfoPill({ children, tone = 'slate' }: { children: React.ReactNode; ton
 function QRModal({ open, onClose, bankId, accountNo, accountName }: {
   open: boolean; onClose: () => void; bankId: string; accountNo: string; accountName: string;
 }) {
-  if (!open) return null;
   const url = makeVietQR(bankId, accountNo, 1_000_000, 'Hoc phi mau', accountName);
   return (
-    <ModalWrap onClose={onClose}>
-      <div style={{ padding: 24, textAlign: 'center', maxWidth: 320 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: 12, marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', margin: 0 }}>Thử QR VietQR</h3>
-          <IconButton icon={<X size={16} />} label="Đóng" onClick={onClose} />
-        </div>
+    <DetailModal open={open} onClose={onClose} title="Thử QR VietQR" width={400}>
+      <div style={{ textAlign: 'center', maxWidth: 320, margin: '0 auto' }}>
         <img src={url} alt="VietQR Preview" style={{ width: 180, height: 180, border: '1px solid #e2e8f0', borderRadius: 10, margin: '0 auto 12px', display: 'block' }} />
         <p style={{ fontSize: 12, color: '#64748b' }}>{bankId} · {accountNo}</p>
         <p style={{ fontSize: 13, fontWeight: 700, color: '#0f172a', margin: '2px 0 12px' }}>{accountName}</p>
-        <Button variant="outline" intent="neutral" fullWidth onClick={onClose}>Đóng</Button>
       </div>
-    </ModalWrap>
+    </DetailModal>
   );
 }
 
@@ -210,16 +195,32 @@ function TemplateModal({ open, onClose, initial, onSave }: {
 }) {
   const [name, setName] = useState('');
   const [content, setContent] = useState('');
+  const { confirm, ConfirmDialog } = useConfirm();
   useEffect(() => { if (open) { setName(initial?.name || ''); setContent(initial?.content || ''); } }, [open, initial]);
-  if (!open) return null;
+  const initialSignature = JSON.stringify({ name: initial?.name || '', content: initial?.content || '' });
+  const currentSignature = JSON.stringify({ name, content });
+  const requestClose = async () => {
+    if (currentSignature !== initialSignature) {
+      const accepted = await confirm('Bỏ thay đổi mẫu Zalo?', 'Tên hoặc nội dung mẫu chưa được cập nhật vào bản nháp.', 'warning');
+      if (!accepted) return;
+    }
+    onClose();
+  };
   const insertVar = (v: string) => setContent(c => c + v);
-  return (
-    <ModalWrap onClose={onClose}>
-      <div style={{ padding: 20, width: '100%', maxWidth: 480, boxSizing: 'border-box' as const }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: 12, marginBottom: 16 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 800, color: '#0f172a', margin: 0 }}>{initial ? 'Sửa mẫu' : 'Thêm mẫu'}</h3>
-          <IconButton icon={<X size={16} />} label="Đóng" onClick={onClose} />
-        </div>
+  const submit = () => {
+    if (!name.trim()) { toast.error('Nhập tên mẫu Zalo'); return; }
+    onSave({ id: initial?.id || Date.now().toString(), name: name.trim(), content: content.trim() });
+  };
+  return <>
+    <ModalForm
+      open={open}
+      onClose={() => void requestClose()}
+      onSubmit={submit}
+      title={initial ? 'Sửa mẫu Zalo' : 'Thêm mẫu Zalo'}
+      subtitle="Thay đổi được đưa vào bản nháp; nhấn Lưu cài đặt để lưu bền vững."
+      submitLabel={initial ? 'Cập nhật bản nháp' : 'Thêm vào bản nháp'}
+      width={520}
+    >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Input label="Tên mẫu" value={name} onChange={setName} placeholder="Thông báo học phí..." />
           <LField label="Nội dung">
@@ -228,22 +229,13 @@ function TemplateModal({ open, onClose, initial, onSave }: {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8' }}>Chèn biến:</span>
             {VARS.map(v => (
-              <button key={v} onClick={() => insertVar(v)} style={{ fontSize: 12, fontWeight: 700, fontFamily: 'monospace', padding: '6px 12px', border: '1px solid #c7d2fe', cursor: 'pointer', background: '#f8fafc', color: '#4338ca', borderRadius: 5 }}>{v}</button>
+              <button key={v} type="button" onClick={() => insertVar(v)} style={{ fontSize: 12, fontWeight: 700, fontFamily: 'monospace', padding: '6px 12px', border: '1px solid #c7d2fe', cursor: 'pointer', background: '#f8fafc', color: '#4338ca', borderRadius: 5 }}>{v}</button>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 10, paddingTop: 8, borderTop: '1px solid #f1f5f9' }}>
-            <Button variant="outline" intent="neutral" fullWidth onClick={onClose}>Hủy</Button>
-            <Button intent="primary" fullWidth onClick={() => {
-              if (!name.trim()) { toast.error('Nhập tên mẫu Zalo'); return; }
-              onSave({ id: initial?.id || Date.now().toString(), name: name.trim(), content: content.trim() });
-            }}>
-              {initial ? 'Cập nhật' : 'Thêm mẫu'}
-            </Button>
-          </div>
         </div>
-      </div>
-    </ModalWrap>
-  );
+    </ModalForm>
+    <ConfirmDialog />
+  </>;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -263,9 +255,8 @@ export default function SettingsTab({
   const [editingTpl, setEditingTpl]       = useState<ZaloTemplate | null>(null);
   const [tplContent, setTplContent]       = useState<string>(templates[0]?.content || DEFAULT_TEMPLATE.content);
   const [copiedVar, setCopiedVar]         = useState('');
-  const [showDeleteTpl, setShowDeleteTpl] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobileViewport();
   const isFirebase = dataSource === 'firebase';
 
   useEffect(() => { setCacheSize(getCacheSize()); }, []);
@@ -363,12 +354,13 @@ export default function SettingsTab({
   const handleSaveTpl = (t: ZaloTemplate) => {
     const exists = templates.find(x => x.id === t.id);
     const next = exists ? templates.map(x => x.id === t.id ? t : x) : [...templates, t];
-    setTemplates(next); setActiveTplId(t.id); setTplContent(t.content); setShowTplModal(false); setEditingTpl(null); toast.success('Đã lưu mẫu Zalo');
+    setTemplates(next); setActiveTplId(t.id); setTplContent(t.content); setShowTplModal(false); setEditingTpl(null); toast.success('Đã cập nhật bản nháp — nhấn Lưu cài đặt để hoàn tất');
   };
-  const handleDeleteTpl = () => {
+  const handleDeleteTpl = async () => {
     if (templates.length <= 1) { toast.error('Cần ít nhất 1 mẫu Zalo'); return; }
+    if (!(await confirm('Xóa mẫu Zalo?', `Mẫu "${activeTpl?.name || ''}" sẽ bị xóa khỏi bản nháp cài đặt.`, 'danger'))) return;
     const next = templates.filter(t => t.id !== activeTplId);
-    setTemplates(next); setActiveTplId(next[0].id); setTplContent(next[0].content); setShowDeleteTpl(false); toast.success('Đã xóa mẫu Zalo');
+    setTemplates(next); setActiveTplId(next[0].id); setTplContent(next[0].content); toast.success('Đã cập nhật bản nháp — nhấn Lưu cài đặt để hoàn tất');
   };
 
   /**
@@ -464,7 +456,7 @@ export default function SettingsTab({
               <Button size="sm" intent="primary" icon={<Plus size={13} />} onClick={() => { setEditingTpl(null); setShowTplModal(true); }}>Thêm</Button>
               <Button size="sm" intent="warning" variant="outline" icon={<Edit3 size={13} />} onClick={() => { setEditingTpl(activeTpl || null); setShowTplModal(true); }}>Sửa</Button>
             </div>
-            {templates.length > 1 && <Button size="sm" intent="danger" variant="outline" icon={<Trash2 size={13} />} onClick={() => setShowDeleteTpl(true)}>Xóa mẫu</Button>}
+            {templates.length > 1 && <Button size="sm" intent="danger" variant="outline" icon={<Trash2 size={13} />} onClick={() => void handleDeleteTpl()}>Xóa mẫu</Button>}
           </section>
           <section style={{ display: 'grid', gap: 10, minWidth: 0 }}>
             <LField label="Nội dung mẫu"><textarea value={tplContent} onChange={e => { setTplContent(e.target.value); setTemplates(ts => ts.map(t => t.id === activeTplId ? { ...t, content: e.target.value } : t)); }} rows={9} style={{ ...INP, resize: 'vertical', minHeight: 224, lineHeight: 1.55 }} placeholder="Nội dung tin nhắn..." /></LField>
@@ -478,7 +470,6 @@ export default function SettingsTab({
             </div>
           </section>
           {showPreview && <section style={{ gridColumn: '1 / -1', padding: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10 }}><p style={{ fontSize: 11, fontWeight: 900, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Xem trước tin nhắn</p><p style={{ fontSize: 13, lineHeight: 1.65, color: '#334155', margin: 0, whiteSpace: 'pre-wrap' }}>{renderZaloPreview(tplContent)}</p></section>}
-          {showDeleteTpl && <div style={{ gridColumn: '1 / -1', padding: 14, background: '#fff1f2', border: '1px solid #fecaca', borderRadius: 8 }}><p style={{ fontSize: 13, fontWeight: 600, color: '#be123c', margin: '0 0 10px' }}>Xóa mẫu "<b>{activeTpl?.name}</b>"?</p><div style={{ display: 'flex', gap: 8 }}><Button variant="outline" intent="neutral" fullWidth onClick={() => setShowDeleteTpl(false)}>Hủy</Button><Button intent="danger" fullWidth onClick={handleDeleteTpl}>Xóa mẫu</Button></div></div>}
           <TemplateModal open={showTplModal} onClose={() => { setShowTplModal(false); setEditingTpl(null); }} initial={editingTpl} onSave={handleSaveTpl} />
         </div>
       </SCard>

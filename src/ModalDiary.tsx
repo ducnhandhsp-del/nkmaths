@@ -7,7 +7,7 @@ import { Button, AttendancePicker } from './dsComponents';
 import type { AttendanceStudent } from './dsComponents';
 import type { LeaveRequest, Student } from './types';
 import { isStudentActiveOnDate } from './measures';
-import { DetailMetric, DetailModal } from './uiSystem';
+import { DetailMetric, DetailModal, FormModalBoundary } from './uiSystem';
 
 const FS_WRAP: React.CSSProperties = { position:'fixed',inset:0,zIndex:200,display:'flex',alignItems:'flex-end',justifyContent:'center',background:'rgba(15,23,42,0.65)',backdropFilter:'blur(5px)' };
 const FS_DLG: React.CSSProperties  = { background:'white',width:'100%',maxWidth:900,maxHeight:'95dvh',borderRadius:'12px 12px 0 0',overflow:'hidden',display:'flex',flexDirection:'column',boxShadow:'0 -8px 40px rgba(0,0,0,0.28)' };
@@ -301,7 +301,7 @@ export function DiaryModal({
   };
 
   return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+    <FormModalBoundary label={editingLog ? 'Cập nhật buổi học' : 'Ghi buổi học'} onClose={onClose} busy={isSaving} style={FS_WRAP}>
       <div className="ltn-quick-modal ltn-diary-modal">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -428,7 +428,7 @@ export function DiaryModal({
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -443,7 +443,6 @@ export function DiaryDetailModal({ log, onClose, onEdit }: { log:any; onClose:()
   const [attendanceFilter,setAttendanceFilter]=useState<'all'|'present'|'absent'|'excused'>('all');
   const [attendanceQuery,setAttendanceQuery]=useState('');
   const detailAttendance = l.attendanceList || [];
-  const detailLessonId = String(l.maBuoi || l.id || '').trim();
   const detailLessonType = lessonTypeLabel(l.lessonType || l.LoaiBuoiHoc);
   const detailTitle = l.classId ? `Buổi học ${l.classId}` : detailLessonType;
   const detailPresent = detailAttendance.length
@@ -482,7 +481,7 @@ export function DiaryDetailModal({ log, onClose, onEdit }: { log:any; onClose:()
     <DetailModal
       onClose={onClose}
       title={detailTitle}
-      subtitle={`${formatDate(l.date)}${l.caDay ? ` · ${l.caDay}` : ''} · ${detailLessonType}${detailLessonId ? ` · ${detailLessonId}` : ''}`}
+      subtitle={`${formatDate(l.rawDate || l.date)}${l.caDay ? ` · ${normalizeCaDayLabel(l.caDay)}` : ''} · ${detailLessonType}`}
       primaryAction={onEdit ? <Button intent="primary" variant="outline" size="sm" icon={<Edit3 size={14} />} onClick={() => onEdit(l)}>Sửa</Button> : undefined}
       width={840}
       summary={(

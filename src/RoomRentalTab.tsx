@@ -5,7 +5,7 @@ import { Button, Input, Select } from './dsComponents';
 import { normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, MobileCard, ModalForm, MoneyText, PageToolbar, StatusBadge, ToolbarTabs } from './uiSystem';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs } from './uiSystem';
 
 type Props = {
   centerName: string;
@@ -113,8 +113,8 @@ function PaymentModal({ period, saving, onClose, onSave }: {
   };
 
   return (
-    <div className="ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose}/>
+    <FormModalBoundary label="Lập phiếu thu tiền thuê" onClose={onClose} busy={saving} style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div style={{ position: 'absolute', inset: 0 }} onClick={saving ? undefined : onClose}/>
       <div className="ltn-quick-modal narrow ltn-finance-modal rental-payment-modal" style={{ position: 'relative' }}>
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -177,7 +177,7 @@ function PaymentModal({ period, saving, onClose, onSave }: {
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -503,11 +503,9 @@ export default function RoomRentalTab(props: Props) {
         <ActionableKpi icon={Wallet} value={<MoneyText value={totalBalance} compact tone={totalBalance ? 'warning' : 'success'}/>} label="Còn thu" tone={totalBalance ? 'warning' : 'success'}/>
       </ActionableKpiGrid>
 
-      <div className="rental-desktop-table">
+      <ResponsiveDataViews desktop={<div className="rental-desktop-table">
         <DataTable<RentalRow> columns={columns} data={rows} rowKey="id" loading={props.loading} emptyText={props.loading ? 'Đang tải dữ liệu thuê phòng...' : 'Không có suất thuê trong tháng này'} onRowClick={row => setSelected(row)}/>
-      </div>
-
-      <div className="rental-mobile-list">
+      </div>} mobile={<div className="rental-mobile-list">
         {props.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13, fontWeight: 700 }}>Đang tải dữ liệu thuê phòng...</div>}
         {rows.map(row => (
           <MobileCard
@@ -528,7 +526,7 @@ export default function RoomRentalTab(props: Props) {
           />
         ))}
         {!props.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13, fontWeight: 700 }}>Không có suất thuê trong tháng này.</div>}
-      </div>
+      </div>} />
 
       <PaymentModal period={collecting} saving={props.saving} onClose={() => setCollecting(null)} onSave={props.onSaveMonthlyPayment}/>
       {props.onVoidPayment && <VoidPaymentModal payment={voidingPayment} saving={props.saving} onClose={() => setVoidingPayment(null)} onSave={props.onVoidPayment}/>}

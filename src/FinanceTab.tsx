@@ -23,7 +23,7 @@ import {
   summarizeTuitionAccounts,
 } from './measures';
 import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
 import type { Payment, Expense, Student, FinanceSub, TeachingLog } from './types';
 import type { TuitionAccountState, TuitionStatus } from './measures';
 
@@ -811,7 +811,7 @@ export default function FinanceTab({
       {finSub === 'debt' && (
         <div ref={debtListRef} style={{ display: 'grid', gap: 14 }}>
           <section>
-          {!isMobileViewport && <div className="fin-debt-desktop">
+          <ResponsiveDataViews desktop={<div className="fin-debt-desktop">
             <DataTable
               columns={debtColumns}
               data={pagedDebtRows}
@@ -823,9 +823,8 @@ export default function FinanceTab({
               density="compact"
               footer={<Pager page={pgF} total={debtTableRows.length} perPage={IPP} setPage={setPgF} showTotal />}
             />
-          </div>}
+          </div>} mobile={<div className="fin-debt-mobile" style={{ padding: 6 }}>
 
-          {isMobileViewport && <div className="fin-debt-mobile" style={{ padding: 6 }}>
             {pagedDebtRows.length === 0 ? (
               <EmptyState text="Không có học sinh phù hợp" sub="Thử đổi bộ lọc công nợ." compact />
             ) : <MobileRecordList>{pagedDebtRows.map(row => {
@@ -887,7 +886,7 @@ export default function FinanceTab({
               );
             })}</MobileRecordList>}
             <Pager page={pgF} total={debtTableRows.length} perPage={IPP} setPage={setPgF} showTotal />
-          </div>}
+          </div>} />
           </section>
         </div>
       )}
@@ -902,7 +901,7 @@ export default function FinanceTab({
             @media(max-width:767px){.fin-ledger-desktop,.fin-expense-desktop{display:none!important}.fin-ledger-mobile,.fin-expense-mobile{display:grid!important}}
           `}</style>
           <section className="finance-transaction-section">
-            {!isMobileViewport && <div className="fin-ledger-desktop">
+            <ResponsiveDataViews desktop={<div className="fin-ledger-desktop">
               <DataTable
                 columns={ledgerColumns}
                 data={pagedLedger}
@@ -914,8 +913,7 @@ export default function FinanceTab({
                 density="compact"
                 footer={<Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />}
               />
-            </div>}
-            {isMobileViewport && <div className="fin-ledger-mobile" style={{ gap: 6, padding: 6 }}>
+            </div>} mobile={<div className="fin-ledger-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedLedger.length === 0 ? (
                 <EmptyState text={ledgerEmptyText} sub={ledgerEmptySub} compact />
               ) : <MobileRecordList>{pagedLedger.map(p => {
@@ -945,7 +943,7 @@ export default function FinanceTab({
                 );
               })}</MobileRecordList>}
               <Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />
-            </div>}
+            </div>} />
           </section>
         </div>
       )}
@@ -955,7 +953,7 @@ export default function FinanceTab({
             .fin-expense-desktop{display:block}.fin-expense-mobile{display:none}
             @media(max-width:767px){.fin-expense-desktop{display:none!important}.fin-expense-mobile{display:grid!important}}
           `}</style>
-          {!isMobileViewport && <div className="fin-expense-desktop">
+          <ResponsiveDataViews desktop={<div className="fin-expense-desktop">
             <DataTable
               columns={expenseColumns}
               data={pagedExpense}
@@ -967,8 +965,7 @@ export default function FinanceTab({
               density="compact"
               footer={<Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />}
             />
-          </div>}
-          {isMobileViewport && <div className="fin-expense-mobile" style={{ gap: 6, padding: 6 }}>
+          </div>} mobile={<div className="fin-expense-mobile" style={{ gap: 6, padding: 6 }}>
             {pagedExpense.length === 0 ? (
               <EmptyState text={expenseEmptyText} sub={expenseEmptySub} compact />
             ) : <MobileRecordList>{pagedExpense.map(e => (
@@ -990,7 +987,7 @@ export default function FinanceTab({
                 />
             ))}</MobileRecordList>}
             <Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />
-          </div>}
+          </div>} />
         </div>
       )}
 

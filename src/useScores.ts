@@ -301,7 +301,7 @@ export function useScores({
         ? txAssessment(data.assessment)
         : ({ ...input, id: String(data.id || input.id || ''), createdAt: '', updatedAt: '' } as Assessment);
       await load();
-      toast.success(input.id ? 'Đã cập nhật bài kiểm tra' : 'Đã tạo bài kiểm tra');
+      toast.success(input.id ? 'Đã cập nhật khảo sát' : 'Đã tạo khảo sát');
       return saved;
     } catch (err: any) {
       await handleMutationFailure(err);
@@ -342,7 +342,7 @@ export function useScores({
       const data = await request({ action: 'reopenAssessment', id, expectedUpdatedAt, expectedVersion, reason });
       const updated = data.assessment ? txAssessment(data.assessment) : null;
       await load();
-      toast.success('Đã mở lại bài kiểm tra');
+      toast.success('Đã mở lại khảo sát');
       return updated;
     } catch (err: any) {
       await handleMutationFailure(err);

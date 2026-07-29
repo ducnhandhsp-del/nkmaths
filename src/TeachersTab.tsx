@@ -17,10 +17,10 @@ import {
   Users,
 } from 'lucide-react';
 
-import { digitsOnlyPhone, isValidDateDMY, isValidPhone, parseDMY } from './helpers';
+import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, normalizeCaDayLabel, parseDMY } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, isStudentActiveInMonth } from './measures';
 import { Button, SearchBar, Select } from './dsComponents';
-import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
+import { DataTable, DetailMetric, DetailModal, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog } from './types';
 
 type TeacherStatus = 'active' | 'inactive' | 'onleave' | string;
@@ -224,7 +224,7 @@ function TeacherModal({
   };
 
   return (
-    <div className="ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.6)', backdropFilter: 'blur(4px)' }}>
+    <FormModalBoundary label={editing ? 'Sửa giáo viên' : 'Thêm giáo viên'} onClose={onClose} busy={localSaving} style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.6)', backdropFilter: 'blur(4px)' }}>
       <div className="ltn-quick-modal narrow">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -325,7 +325,7 @@ function TeacherModal({
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -791,10 +791,10 @@ export default function TeachersTab({
                     {detailRow.recentLogs.map(log => (
                       <div key={`${log.date}-${log.classId}-${log.caDay}`} style={{ border: '1px solid #e9d5ff', borderLeft: '3px solid #8b5cf6', padding: '9px 10px', background: '#fbf8ff', borderRadius: 8, display: 'grid', gridTemplateColumns: 'minmax(118px,150px) minmax(0,1fr)', alignItems: 'center', gap: 10 }}>
                         <div>
-                          <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>{log.date}</p>
+                          <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap' }}>{formatDate(log.rawDate || log.date)}</p>
                           <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                             <span style={{ color: '#5b21b6', background: '#f3e8ff', border: '1px solid #e9d5ff', borderRadius: 999, padding: '2px 7px', fontSize: 11, fontWeight: 900 }}>{log.classId || '—'}</span>
-                            {log.caDay && <span style={{ color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '2px 7px', fontSize: 11, fontWeight: 900 }}>{log.caDay}</span>}
+                            {log.caDay && <span style={{ color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '2px 7px', fontSize: 11, fontWeight: 900 }}>{normalizeCaDayLabel(log.caDay)}</span>}
                           </p>
                         </div>
                         <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.45, fontWeight: 750, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

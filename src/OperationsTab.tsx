@@ -8,7 +8,7 @@ import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Phone, Plu
 import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
 import { Button, Pager, Select } from './dsComponents';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import type { Student, TeachingLog, LeaveRequest, OperationsSub } from './types';
 
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -1186,15 +1186,14 @@ export default function OperationsTab({
       )}
 
       {lessonOffDraft && (
-        <div
-          className="ltn-form-modal-overlay"
+        <FormModalBoundary
+          label="Xác nhận nghỉ buổi"
+          onClose={closeLessonOffModal}
+          busy={lessonOffSaving}
+          closeOnBackdrop
           style={{ position: 'fixed', inset: 0, zIndex: 210, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.52)', backdropFilter: 'blur(3px)' }}
-          onClick={closeLessonOffModal}
         >
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Xác nhận nghỉ buổi"
             onClick={event => event.stopPropagation()}
             style={{ width: 'min(420px, 100%)', borderRadius: 18, background: 'white', boxShadow: '0 24px 70px rgba(15,23,42,.26)', border: '1px solid #e2e8f0', overflow: 'hidden' }}
           >
@@ -1232,7 +1231,7 @@ export default function OperationsTab({
               </Button>
             </div>
           </div>
-        </div>
+        </FormModalBoundary>
       )}
 
     </div>

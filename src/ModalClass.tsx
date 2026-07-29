@@ -4,6 +4,7 @@ import { Button, IconButton, Input, Select } from './dsComponents';
 import type { ClassRecord, Student } from './types';
 import toast from 'react-hot-toast';
 import { compareClassCode, normalizeScheduleCaText } from './helpers';
+import { FormModalBoundary } from './uiSystem';
 
 const FS_WRAP: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 12, overflowY: 'auto', background: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(5px)' };
 const FS_DLG: React.CSSProperties = { background: 'white', width: '100%', maxWidth: 640, maxHeight: '92vh', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.28)' };
@@ -94,7 +95,7 @@ export function ClassModal({
   const branchOptions = [{ value: '', label: 'Chọn cơ sở' }, ...(uniqueBranches.length > 0 ? uniqueBranches.map(b => ({ value: b, label: b })) : [{ value: 'Đào Tấn', label: 'Đào Tấn' }, { value: 'Nguyễn Quang Bích', label: 'Nguyễn Quang Bích' }])];
 
   return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+    <FormModalBoundary label={isEditing ? 'Sửa lớp học' : 'Thêm lớp học'} onClose={onClose} busy={isSaving} style={FS_WRAP}>
       <div className="ltn-quick-modal narrow">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -153,7 +154,7 @@ export function ClassModal({
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }
 
@@ -185,7 +186,7 @@ export function BulkTransferModal({
   ];
 
   return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+    <FormModalBoundary label="Chuyển lớp hàng loạt" onClose={onClose} busy={isSaving} style={FS_WRAP}>
       <div className="ltn-form-modal-panel" style={{ ...FS_DLG, maxWidth: 520 }}>
         <div className="ltn-form-modal-header" style={{ padding: '20px 28px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', margin: 0 }}>Chuyển lớp hàng loạt</h3>
@@ -221,6 +222,6 @@ export function BulkTransferModal({
           </Button>
         </div>
       </div>
-    </div>
+    </FormModalBoundary>
   );
 }

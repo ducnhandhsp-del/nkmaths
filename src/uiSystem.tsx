@@ -6,7 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import { colors, radius, shadows, transition, typography } from './ds';
 import { Button, FilterTabs, IconButton, SearchBar } from './dsComponents';
-import { fmtVND, formatDate } from './helpers';
+import { fmtCompactVNDVi, fmtVND, formatDate } from './helpers';
 
 export type UiTone =
   | 'primary'
@@ -1158,22 +1158,108 @@ export function ModalForm({
     await Promise.resolve(onSubmit?.());
   };
   return (
-    <div className="ltn-modal-overlay ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.6)', backdropFilter: 'blur(4px)' }}>
+    <FormModalBoundary
+      label={typeof title === 'string' ? title : 'Biểu mẫu'}
+      onClose={onClose}
+      busy={isSaving}
+      className="ltn-modal-overlay ltn-form-modal-overlay"
+      style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: 'rgba(15,23,42,0.6)', backdropFilter: 'blur(4px)' }}
+    >
       <form onSubmit={submit} className="ltn-modal-panel ltn-form-modal-panel" style={{ background: 'white', width: '100%', maxWidth: width, maxHeight: '92vh', borderRadius: radius.lg, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: shadows.xl }}>
         <header className="ltn-form-modal-header" style={{ padding: '18px 22px', borderBottom: `1px solid ${colors.neutral[100]}`, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: colors.neutral[900] }}>{title}</h3>
             {subtitle && <p style={{ margin: '3px 0 0', fontSize: 12, color: colors.neutral[500], lineHeight: 1.5 }}>{subtitle}</p>}
           </div>
-          <IconButton icon={<X size={18} />} label="Đóng" onClick={onClose} />
+          <IconButton icon={<X size={18} />} label="Đóng" onClick={onClose} disabled={isSaving} />
         </header>
         <div className="ltn-form-modal-body" style={{ flex: 1, overflowY: 'auto', padding: 22 }}>{children}</div>
         <footer className="ltn-form-modal-footer" style={{ padding: '14px 22px', borderTop: `1px solid ${colors.neutral[100]}`, background: colors.neutral[50], display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <Button type="button" variant="outline" intent="neutral" onClick={onClose}>{cancelLabel}</Button>
+          <Button type="button" variant="outline" intent="neutral" onClick={onClose} disabled={isSaving}>{cancelLabel}</Button>
           <Button type="submit" intent="primary" loading={isSaving} disabled={submitDisabled}>{isSaving ? 'Đang lưu...' : submitLabel}</Button>
         </footer>
       </form>
-    </div>
+    </FormModalBoundary>
+  );
+}
+
+/**
+ * Accessibility boundary for legacy/business-specific form layouts.
+ * Keeps each form's existing header/body/footer while sharing the same
+ * dialog, focus, keyboard and body-scroll contract as ModalForm.
+ */
+export function FormModalBoundary({
+  label,
+  onClose,
+  busy = false,
+  children,
+  className = 'ltn-form-modal-overlay',
+  style,
+  closeOnBackdrop = false,
+}: {
+  label: string;
+  onClose: () => void;
+  busy?: boolean;
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  closeOnBackdrop?: boolean;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousFocusRef.current?.focus();
+    };
+  }, []);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && !busy) {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled),[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])',
+    );
+    if (!focusable?.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div
+      ref={dialogRef}
+      className={className}
+      style={style}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      aria-busy={busy || undefined}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onMouseDown={event => {
+        if (closeOnBackdrop && !busy && event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }
 
@@ -1220,7 +1306,7 @@ export function MoneyText({
   const safe = typeof value === 'number' && Number.isFinite(value) ? value : 0;
   const resolvedTone: UiTone = tone === 'auto' ? (safe < 0 ? 'danger' : safe > 0 ? 'success' : 'neutral') : tone;
   const t = TONE[resolvedTone];
-  const display = safe === 0 ? zero : compact ? formatMoneyCompact(safe) : fmtVND(safe);
+  const display = safe === 0 ? zero : compact ? fmtCompactVNDVi(safe) : fmtVND(safe);
   return <span style={{ color: t.text, fontWeight: 800, whiteSpace: 'nowrap', ...style }}>{display}</span>;
 }
 
@@ -1241,18 +1327,6 @@ export function MonthText({ month, year, style }: { month: number; year: number;
   return <span style={{ fontWeight: 800, color: colors.neutral[900], whiteSpace: 'nowrap', ...style }}>{`T${month}/${year}`}</span>;
 }
 
-function formatMoneyCompact(value: number) {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  const compact = (amount: number, unit: string) => {
-    const text = Number.isInteger(amount) ? String(amount) : amount.toFixed(1).replace('.', ',');
-    return `${sign}${text}${unit}`;
-  };
-  if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'B');
-  if (abs >= 1_000_000) return compact(abs / 1_000_000, 'M');
-  if (abs >= 1_000) return compact(abs / 1_000, 'K');
-  return `${sign}${Math.round(abs)}đ`;
-}
 
 export function ChartPanel({
   title,

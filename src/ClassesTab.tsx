@@ -398,22 +398,6 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         <MoneyText value={c.paidAmount || 0} compact tone={(c.paidAmount || 0) > 0 ? 'success' : 'neutral'} />
       ),
     },
-    {
-      key: 'actions',
-      label: 'Thao tác',
-      align: 'center' as const,
-      width: 76,
-      cellStyle: { paddingLeft: 8, paddingRight: 8 },
-      headerStyle: { paddingLeft: 8, paddingRight: 8 },
-      render: (_: unknown, c: ClassRecord) => {
-        const classId = getClassCode(c);
-        const hasSchedule = !!compactScheduleLabel(getSchedule(c));
-        const hint = hasSchedule
-          ? `Ghi buổi lớp ${classId || ''} từ Lịch dạy để liên kết đúng lịch`
-          : `Lớp ${classId || 'này'} chưa có lịch để ghi buổi`;
-        return <span title={hint} aria-label={hint} style={{ color: '#94a3b8', fontWeight: 900 }}>—</span>;
-      },
-    },
   ], [curMo, getClassStatus, getSchedule, onAddDiary]);
 
   const emptyState = (

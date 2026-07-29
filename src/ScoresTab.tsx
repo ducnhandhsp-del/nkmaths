@@ -24,6 +24,7 @@ import {
   DataTable,
   DetailModal,
   EmptyState,
+  ModalForm,
   PageToolbar,
   ResponsiveDataViews,
   StatusBadge,
@@ -203,19 +204,19 @@ function AssessmentModal({
 
   const requestClose = async () => {
     if (currentSignature !== initialSignature.current) {
-      const accepted = await confirm('Bỏ thay đổi?', 'Thông tin bài kiểm tra chưa được lưu.', 'warning');
+      const accepted = await confirm('Bỏ thay đổi?', 'Thông tin khảo sát chưa được lưu.', 'warning');
       if (!accepted) return;
     }
     onClose();
   };
 
-  const submit = async () => {
+  const submit = async (): Promise<void> => {
     const max = Number(maxScore);
     const coefficient = Number(weight);
-    if (!name.trim() || !classId || !date) return toast.error('Vui lòng nhập tên, lớp và ngày kiểm tra');
-    if (!parseDMY(date)) return toast.error('Ngày kiểm tra phải theo định dạng DD/MM/YYYY');
-    if (!Number.isFinite(max) || max <= 0) return toast.error('Thang điểm phải lớn hơn 0');
-    if (!Number.isFinite(coefficient) || coefficient <= 0) return toast.error('Hệ số phải lớn hơn 0');
+    if (!name.trim() || !classId || !date) { toast.error('Vui lòng nhập tên, lớp và ngày khảo sát'); return; }
+    if (!parseDMY(date)) { toast.error('Ngày khảo sát phải theo định dạng DD/MM/YYYY'); return; }
+    if (!Number.isFinite(max) || max <= 0) { toast.error('Thang điểm phải lớn hơn 0'); return; }
+    if (!Number.isFinite(coefficient) || coefficient <= 0) { toast.error('Hệ số phải lớn hơn 0'); return; }
     try {
       await onSave({
         id: editing?.id,
@@ -240,31 +241,27 @@ function AssessmentModal({
   };
 
   return <>
-    <DetailModal
-      title={editing ? 'Cập nhật bài kiểm tra' : 'Tạo bài kiểm tra'}
+    <ModalForm
+      open
+      title={editing ? 'Cập nhật khảo sát' : 'Tạo khảo sát'}
       subtitle="Điểm được quy đổi về thang 10 và tính theo hệ số khi tổng hợp."
       onClose={() => void requestClose()}
-      closeOnBackdrop={false}
-      busy={saving}
+      onSubmit={submit}
+      isSaving={saving}
       width={720}
-      footer={<div style={{ width: '100%', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <Button intent="neutral" variant="outline" onClick={() => void requestClose()} disabled={saving}>Hủy</Button>
-        <Button icon={continueToScores ? <BookOpenCheck size={14} /> : <Save size={14} />} loading={saving} onClick={() => void submit()}>
-          {editing ? 'Lưu thay đổi' : continueToScores ? 'Tạo và ghi điểm' : 'Tạo bài kiểm tra'}
-        </Button>
-      </div>}
+      submitLabel={editing ? 'Lưu thay đổi' : continueToScores ? 'Tạo và ghi điểm' : 'Tạo khảo sát'}
     >
       <div className="score-form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 14 }}>
-        <Input label="Tên bài kiểm tra" value={name} onChange={setName} required style={{ gridColumn: '1/-1' }} />
+        <Input label="Tên khảo sát" value={name} onChange={setName} required style={{ gridColumn: '1/-1' }} />
         <Select label="Lớp" value={classId} onChange={setClassId} options={[{ value: '', label: 'Chọn lớp' }, ...classes.map(value => ({ value, label: `Lớp ${value}` }))]} disabled={!!editing} />
-        <Input label="Ngày kiểm tra" value={date} onChange={setDate} placeholder="DD/MM/YYYY" />
-        <Select label="Loại bài" value={type} onChange={setType} options={ASSESSMENT_TYPES} />
+        <Input label="Ngày khảo sát" value={date} onChange={setDate} placeholder="DD/MM/YYYY" />
+        <Select label="Loại khảo sát" value={type} onChange={setType} options={ASSESSMENT_TYPES} />
         <Input label="Chuyên đề" value={topic} onChange={setTopic} placeholder="Ví dụ: Hàm số bậc hai" />
         <Input label="Thang điểm" type="number" value={maxScore} onChange={setMaxScore} />
         <Input label="Hệ số" type="number" value={weight} onChange={setWeight} />
         <Input label="Ghi chú" value={note} onChange={setNote} style={{ gridColumn: '1/-1' }} />
       </div>
-    </DetailModal>
+    </ModalForm>
     <ConfirmDialog />
   </>;
 }
@@ -375,7 +372,7 @@ function ScoreEditor({
     if (finalize && entries.length === 0) return toast.error('Không có kết quả để chốt');
     if (finalize) {
       const accepted = await confirm(
-        'Chốt điểm bài kiểm tra?',
+        'Chốt điểm khảo sát?',
         <span>Có điểm <strong>{scoredCount}</strong> · Vắng <strong>{absentCount}</strong> · Miễn <strong>{exemptCount}</strong>. Sau khi chốt, bài sẽ bị khóa.</span>,
         'warning',
       );
@@ -391,7 +388,7 @@ function ScoreEditor({
     }
   };
   const reopen = async () => {
-    const accepted = await confirm('Mở lại bài đã chốt?', 'Bài kiểm tra sẽ được mở khóa và có thể sửa toàn bộ kết quả. Thao tác được ghi vào nhật ký hệ thống.', 'warning');
+    const accepted = await confirm('Mở lại khảo sát đã chốt?', 'Khảo sát sẽ được mở khóa và có thể sửa toàn bộ kết quả. Thao tác được ghi vào nhật ký hệ thống.', 'warning');
     if (!accepted) return;
     try {
       const updated = await onReopen(assessment.updatedAt || '', version);
@@ -449,7 +446,7 @@ function ScoreEditor({
           </article>;
         })}</div>
         )} />
-        {filteredRows.length === 0 && <EmptyState compact text={rows.length ? 'Không có học sinh phù hợp bộ lọc' : 'Không có học sinh trong roster của bài kiểm tra'} />}
+        {filteredRows.length === 0 && <EmptyState compact text={rows.length ? 'Không có học sinh phù hợp bộ lọc' : 'Không có học sinh trong danh sách khảo sát'} />}
       </div>
     </DetailModal>
     <ConfirmDialog />
@@ -503,7 +500,7 @@ function StudentScoreHistory({ student, assessments, scoreByKey, onClose }: {
       <div><span>Gần nhất</span><strong>{metric.last == null ? '-' : metric.last.toFixed(1)}</strong></div>
       <div><span>Số lần vắng</span><strong>{metric.absent}</strong></div>
     </div>
-    <ResponsiveDataViews desktop={<div style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Bài kiểm tra</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
+    <ResponsiveDataViews desktop={<div style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Khảo sát</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
       const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
       return <tr key={assessment.id}><td>{formatDate(assessment.date)}</td><td><strong>{assessment.name}</strong><span>{typeLabel(assessment.type)}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></td><td>{assessment.classId}</td><td>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</td><td>{assessment.weight}</td><td>{entry?.comment || '-'}</td></tr>;
     })}</tbody></table></div>} mobile={<div className="score-history-cards" style={{ display: 'grid' }}>{ordered.map(assessment => {
@@ -672,7 +669,7 @@ export default function ScoresTab({
 
   const assessmentColumns: any[] = [
     { key: 'date', label: 'Ngày', width: 125, render: (_: unknown, row: Assessment) => <strong>{formatDate(row.date)}</strong> },
-    { key: 'name', label: 'Bài kiểm tra', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}{sourceLabel(row) ? ` · ${sourceLabel(row)}` : ''}</div></div> },
+    { key: 'name', label: 'Khảo sát', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}{sourceLabel(row) ? ` · ${sourceLabel(row)}` : ''}</div></div> },
     { key: 'classId', label: 'Lớp', align: 'center', width: 80, render: (_: unknown, row: Assessment) => <StatusBadge status="class" label={row.classId} tone="violet" dot={false} /> },
     { key: 'scale', label: 'Thang / HS', align: 'center', width: 90, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
     { key: 'progress', label: 'Tiến độ', align: 'center', width: 85, render: (_: unknown, row: Assessment) => { const progress = progressOf(row); return <strong style={{ color: progress.total && progress.entered === progress.total ? '#047857' : '#334155' }}>{progress.entered}/{progress.total}</strong>; } },
@@ -747,7 +744,7 @@ export default function ScoresTab({
         <div style={{ flex: 1, minWidth: 190 }}><strong style={{ display: 'block', color: '#92400e', fontSize: 13 }}>{pendingAssessments.length} bài đang chờ xử lý</strong><span style={{ display: 'block', marginTop: 2, color: '#78716c', fontSize: 11 }}>Cũ nhất: {next.name} · Lớp {next.classId} · {progress.entered}/{progress.total}</span></div>
         <Button size="xs" intent="warning" disabled={!contractReady} onClick={() => openScores(next)}>Ghi điểm</Button>
       </section>; })()}
-      <ResponsiveDataViews desktop={<div><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có bài kiểm tra phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có bài kiểm tra phù hợp" /> : filteredAssessments.map(item => {
+      <ResponsiveDataViews desktop={<div><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có khảo sát phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có khảo sát phù hợp" /> : filteredAssessments.map(item => {
         const progress = progressOf(item);
         return <article key={item.id} onClick={() => setDetailAssessment(item)} style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>

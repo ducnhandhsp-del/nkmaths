@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { Assessment, ScoreEntry } from '../../../src/types';
 import { metricFor, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
 
@@ -26,4 +27,13 @@ assert.deepEqual(
   ['A1', 'A2', 'A3'],
   'student history never leaks assessments from another class even when a stale roster contains the student',
 );
+
+const scoresUiSource = readFileSync(new URL('../../../src/ScoresTab.tsx', import.meta.url), 'utf8');
+assert.match(scoresUiSource, /<ResponsiveDataViews desktop=/, 'score editor keeps the canonical responsive view switch');
+assert.match(scoresUiSource, /mobile=\{\(/, 'score editor keeps an explicit mobile card view');
+assert.match(scoresUiSource, /event\.key === 'Enter'.*focusNextScore/s, 'Enter advances to the next score input');
+assert.match(scoresUiSource, /setNonScoreStatus\(row, 'absent'\)/, 'mobile score cards preserve absent status entry');
+assert.match(scoresUiSource, /setNonScoreStatus\(row, 'exempt'\)/, 'mobile score cards preserve exempt status entry');
+assert.match(scoresUiSource, /function AssessmentModal[\s\S]*?<ModalForm/, 'assessment editing uses the canonical form modal contract');
+assert.doesNotMatch(scoresUiSource, /bài kiểm tra/i, 'score UI uses the canonical Khảo sát terminology');
 console.log('firebase scores UI contract tests ok');

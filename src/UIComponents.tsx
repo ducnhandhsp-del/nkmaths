@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, memo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Edit3, Calendar, Users, X, AlertTriangle, LucideIcon } from 'lucide-react';
 import { cn, formatDate } from './helpers';
-import { ConfirmDialog as SystemConfirmDialog, EmptyState as SystemEmptyState } from './uiSystem';
+import { Button } from './dsComponents';
+import { ConfirmDialog as SystemConfirmDialog, DetailModal, EmptyState as SystemEmptyState } from './uiSystem';
 
 export const DS = {
   surfaceBase:'#f1f3fb', surfaceCard:'#ffffff', surfaceMuted:'#f8fafc',
@@ -127,44 +128,6 @@ export function SelectFilter({ value, onChange, children, minWidth=140 }: { valu
   return <select value={value} onChange={e=>onChange(e.target.value)} style={{ background:'white', border:DS.borderLight, borderRadius:DS.radiusMd, padding:'8px 14px', fontSize:13, fontWeight:600, color:DS.textHeading, outline:'none', cursor:'pointer', minWidth }}>{children}</select>;
 }
 
-export type ModalSize = 'sm'|'md'|'lg'|'xl';
-const MODAL_WIDTHS: Record<ModalSize,number> = { sm:420, md:560, lg:720, xl:920 };
-
-export function ModalBase({ onClose, children, size='md' }: { onClose:()=>void; children:React.ReactNode; size?:ModalSize }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const prevRef  = useRef<HTMLElement|null>(null);
-  useEffect(() => {
-    prevRef.current = document.activeElement as HTMLElement;
-    panelRef.current?.focus();
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; prevRef.current?.focus(); };
-  }, []);
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { onClose(); return; }
-    if (e.key === 'Tab') {
-      const els = panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])');
-      if (!els?.length) return;
-      const first = els[0]; const last = els[els.length-1];
-      if (e.shiftKey && document.activeElement===first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement===last) { e.preventDefault(); first.focus(); }
-    }
-  };
-  return (
-    <div style={{ position:'fixed', inset:0, zIndex:200, display:'flex', alignItems:'center', justifyContent:'center', padding:16, boxSizing:'border-box' }} className="ltn-modal-overlay ltn-form-modal-overlay print:hidden">
-      <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.55)', backdropFilter:'blur(4px)', WebkitBackdropFilter:'blur(4px)' }} onClick={onClose} aria-hidden="true"/>
-      <div ref={panelRef} role="dialog" aria-modal="true" tabIndex={-1} onKeyDown={handleKeyDown}
-        className="ltn-modal-panel ltn-form-modal-panel"
-        style={{ position:'relative', background:DS.surfaceCard, borderRadius:DS.radiusXl, boxShadow:DS.shadowModal, width:'100%', maxWidth:MODAL_WIDTHS[size], maxHeight:'calc(100vh - 32px)', overflowY:'auto', WebkitOverflowScrolling:'touch', outline:'none', animation:'modalSlideUp 0.2s cubic-bezier(0.16,1,0.3,1)' }}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-export function ModalWrap({ onClose, children, size }: { onClose:()=>void; children:React.ReactNode; size?:ModalSize }) {
-  return <ModalBase onClose={onClose} size={size}>{children}</ModalBase>;
-}
-
 export function ModalHeader({ title, onClose }: { title:string; onClose:()=>void }) {
   return (
     <div className="ltn-form-modal-header" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'20px 24px 0' }}>
@@ -273,27 +236,33 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
     : target.lifecycle === 'teacher-stop'
       ? { title:'Ngừng giảng dạy', message:'Giáo viên sẽ chuyển sang trạng thái đã nghỉ; hồ sơ và lịch sử giảng dạy vẫn được giữ lại.', confirm:'Ngừng giảng dạy' }
       : null;
+  const title = financialVoid ? 'Xác nhận hủy phiếu' : lifecycle?.title || 'Xác nhận xóa';
   return (
-    <ModalWrap onClose={onClose}>
-      <div style={{ padding:'24px 24px 20px', display:'flex', flexDirection:'column', alignItems:'center', gap:20 }}>
+    <DetailModal
+      onClose={onClose}
+      title={title}
+      busy={isSaving}
+      closeOnBackdrop={!isSaving}
+      width={560}
+      footer={<div style={{ width:'100%', display:'flex', justifyContent:'flex-end', gap:10 }}>
+        <Button intent="neutral" variant="outline" onClick={onClose} disabled={isSaving}>Hủy bỏ</Button>
+        <Button intent="danger" onClick={() => onConfirm(reason.trim())} loading={isSaving} disabled={financialVoid && !reason.trim()}>
+          {financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
+        </Button>
+      </div>}
+    >
+      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:20 }}>
         <div style={{ width:64, height:64, borderRadius:18, background:'#fff1f2', border:'1px solid #fecaca', display:'flex', alignItems:'center', justifyContent:'center' }}>
           <AlertTriangle size={32} color="#e11d48"/>
         </div>
         <div style={{ textAlign:'center' }}>
-          <h3 style={{ fontSize:22, fontWeight:700, color:'#0f172a', margin:'0 0 8px' }}>{financialVoid ? 'Xác nhận hủy phiếu' : lifecycle?.title || 'Xác nhận xóa'}</h3>
           <p style={{ fontSize:16, color:'#64748b', margin:0, lineHeight:1.5 }}>
             {financialVoid ? 'Bạn có chắc muốn hủy' : `Bạn có chắc muốn ${lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'}`} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{financialVoid ? 'Phiếu gốc được giữ trong lịch sử và loại khỏi số liệu sau khi hủy.' : lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
           </p>
         </div>
         {financialVoid && <label style={{ width:'100%', display:'grid', gap:6, fontSize:13, fontWeight:800, color:'#334155' }}>Lý do hủy<textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} placeholder="Nhập lý do để lưu audit..." style={{ width:'100%', border:'1px solid #cbd5e1', borderRadius:10, padding:10 }} /></label>}
-        <div style={{ display:'flex', gap:12, width:'100%' }}>
-          <button onClick={onClose} style={{ flex:1, padding:'10px', borderRadius:10, border:'1px solid #e2e8f0', background:'white', fontWeight:700, fontSize:14, cursor:'pointer' }}>Hủy bỏ</button>
-          <button onClick={() => onConfirm(reason.trim())} disabled={isSaving || (financialVoid && !reason.trim())} style={{ flex:1, padding:'10px', borderRadius:10, border:'none', background:'#e11d48', color:'white', fontWeight:700, fontSize:14, cursor:isSaving?'not-allowed':'pointer', opacity:isSaving?0.6:1 }}>
-            {isSaving ? 'Đang xử lý...' : financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
-          </button>
-        </div>
       </div>
-    </ModalWrap>
+    </DetailModal>
   );
 }
 
