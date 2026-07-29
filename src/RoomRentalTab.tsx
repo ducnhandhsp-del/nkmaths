@@ -443,7 +443,7 @@ export default function RoomRentalTab(props: Props) {
     <div className="room-rental-monthly" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12, width: '100%', maxWidth: '100%', minWidth: 0 }}>
       <style>{`
         .room-rental-monthly .ltn-data-table{table-layout:fixed}
-        .room-rental-monthly .rental-mobile-list{display:none}
+        .room-rental-monthly .rental-mobile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;min-width:0}
         .rental-detail-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
         .rental-detail-content{display:grid;gap:12px}
         .rental-detail-section{border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden}
@@ -475,8 +475,6 @@ export default function RoomRentalTab(props: Props) {
           .room-rental-monthly .ltn-page-toolbar-controls{overflow-x:visible;flex-wrap:wrap!important;width:100%;max-width:100%}
           .room-rental-monthly .ltn-page-toolbar-controls>div:first-child{max-width:100%;overflow-x:auto}
           .room-rental-monthly .ltn-page-toolbar-controls>div:first-child button{padding:7px 8px!important;font-size:12px!important}
-          .room-rental-monthly .rental-desktop-table{display:none}
-          .room-rental-monthly .rental-mobile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;min-width:0}
           .room-rental-monthly .rental-schedule-input-row,.rental-slot-grid-2{grid-template-columns:1fr!important}
           .rental-detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
           .rental-detail-meta{grid-template-columns:repeat(2,minmax(0,1fr))}

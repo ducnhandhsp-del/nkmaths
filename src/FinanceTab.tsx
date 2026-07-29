@@ -895,10 +895,7 @@ export default function FinanceTab({
       {finSub === 'ledger' && (
         <div ref={ledgerListRef}>
           <style>{`
-            .fin-ledger-desktop{display:block}.fin-ledger-mobile{display:none}
-            .fin-expense-desktop{display:block}.fin-expense-mobile{display:none}
             .finance-transaction-section{display:grid;gap:0;margin-bottom:16px}
-            @media(max-width:767px){.fin-ledger-desktop,.fin-expense-desktop{display:none!important}.fin-ledger-mobile,.fin-expense-mobile{display:grid!important}}
           `}</style>
           <section className="finance-transaction-section">
             <ResponsiveDataViews desktop={<div className="fin-ledger-desktop">
@@ -949,10 +946,6 @@ export default function FinanceTab({
       )}
       {finSub === 'expense' && (
         <div ref={expenseListRef}>
-          <style>{`
-            .fin-expense-desktop{display:block}.fin-expense-mobile{display:none}
-            @media(max-width:767px){.fin-expense-desktop{display:none!important}.fin-expense-mobile{display:grid!important}}
-          `}</style>
           <ResponsiveDataViews desktop={<div className="fin-expense-desktop">
             <DataTable
               columns={expenseColumns}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Save, UserCheck, Activity, UserX, ExternalLink } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
-import { DetailMetric, DetailModal, FormModalBoundary } from './uiSystem';
+import { DetailMetric, DetailModal, FormModalBoundary, ResponsiveDataViews } from './uiSystem';
 import { calcStudentAttendance } from './measures';
 import type { Student, Payment } from './types';
 
@@ -409,7 +409,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
             </div>
             {allPayments.length===0
               ? <p style={{ textAlign:'center',color:'#94a3b8',fontStyle:'italic',fontSize:13,padding:'16px 0',margin:0 }}>Chưa có giao dịch nào</p>
-              : <div style={{ border:'1px solid #e2e8f0',borderRadius:10,overflow:'hidden' }}>
+              : <ResponsiveDataViews desktop={<div style={{ border:'1px solid #e2e8f0',borderRadius:10,overflow:'hidden' }}>
                   <table style={{ width:'100%',borderCollapse:'collapse' }}>
                     <thead>
                       <tr style={{ background:'#f8fafc' }}>
@@ -429,7 +429,19 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </div>} mobile={<div style={{ display:'grid',gap:8 }}>
+                  {allPayments.map((p,i)=>(
+                    <article key={p.id || p.docNum || `${p.date}-${p.amount}-${i}`} style={{ border:'1px solid #d1fae5',borderLeft:'3px solid #10b981',borderRadius:10,padding:'10px 11px',background:'#fff' }}>
+                      <div style={{ display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:10 }}>
+                        <div style={{ minWidth:0 }}>
+                          <strong style={{ display:'block',fontSize:13,color:'#0f172a',lineHeight:1.35 }}>{p.description||'---'}</strong>
+                          <span style={{ display:'block',marginTop:3,fontSize:11,color:'#64748b' }}>{formatDate(p.date)} · {p.method||'---'}</span>
+                        </div>
+                        <strong style={{ color:'#059669',fontSize:13,whiteSpace:'nowrap' }}>+{fmtVND(p.amount)}</strong>
+                      </div>
+                    </article>
+                  ))}
+                </div>} />
             }
           </div>
 

@@ -119,6 +119,35 @@ const scoreStatusLabel = (entry?: ScoreEntry) => !entry
       : entry.score == null ? 'Chưa nhập' : fmtScore(entry.score);
 const serializeRows = (rows: ScoreFormRow[]) => JSON.stringify(rows.map(row => [row.studentId, row.status, row.score, row.comment]));
 
+export function nextScoreStudentId(
+  rows: Pick<ScoreFormRow, 'studentId' | 'status'>[],
+  currentStudentId: string,
+) {
+  const currentIndex = rows.findIndex(row => row.studentId === currentStudentId);
+  if (currentIndex < 0) return null;
+  return rows.slice(currentIndex + 1).find(row => !row.status || row.status === 'scored')?.studentId || null;
+}
+
+export function nonScoreStatusPatch(
+  row: Pick<ScoreFormRow, 'status'>,
+  status: 'absent' | 'exempt',
+): Pick<ScoreFormRow, 'status' | 'score'> {
+  return {
+    status: row.status === status ? '' : status,
+    score: '',
+  };
+}
+
+export function focusNextScoreInput(
+  rows: Pick<ScoreFormRow, 'studentId' | 'status'>[],
+  currentStudentId: string,
+  inputs: Map<string, Pick<HTMLInputElement, 'focus'>>,
+) {
+  const nextStudentId = nextScoreStudentId(rows, currentStudentId);
+  if (nextStudentId) inputs.get(nextStudentId)?.focus();
+  return nextStudentId;
+}
+
 export function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<string, ScoreEntry>): ScoreMetric {
   const ordered = [...source].sort((a, b) => parseDMY(a.date) - parseDMY(b.date));
   const values = ordered.flatMap(assessment => {
@@ -328,15 +357,8 @@ function ScoreEditor({
   }), [focus, query, rows]);
 
   const updateRow = (id: string, patch: Partial<ScoreFormRow>) => setRows(current => current.map(row => row.studentId === id ? { ...row, ...patch } : row));
-  const setNonScoreStatus = (row: ScoreFormRow, status: 'absent' | 'exempt') => updateRow(row.studentId, {
-    status: row.status === status ? '' : status,
-    score: '',
-  });
-  const focusNextScore = (studentId: string) => {
-    const currentIndex = filteredRows.findIndex(row => row.studentId === studentId);
-    const next = filteredRows.slice(currentIndex + 1).find(row => !row.status || row.status === 'scored');
-    if (next) scoreInputs.current.get(next.studentId)?.focus();
-  };
+  const setNonScoreStatus = (row: ScoreFormRow, status: 'absent' | 'exempt') => updateRow(row.studentId, nonScoreStatusPatch(row, status));
+  const focusNextScore = (studentId: string) => focusNextScoreInput(filteredRows, studentId, scoreInputs.current);
   const buildEntries = (): ScoreDraft[] | null => {
     const next: ScoreDraft[] = [];
     for (const row of rows) {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { EmptyState as SystemEmptyState, PageToolbar as SystemPageToolbar } from './uiSystem';
+import { PageToolbar as SystemPageToolbar } from './uiSystem';
 
 /* ── Định dạng số tiền theo triệu ── */
 export function fmtM(amount: number): string {
@@ -14,61 +14,6 @@ export function fmtM(amount: number): string {
   if (abs >= 1_000) return compact(abs / 1_000, 'K');
   return `${amount}đ`;
 }
-
-/* ═══════════════════════════════════════════
-   TABLE SHARED STYLES — Light header (như ảnh tham khảo)
-═══════════════════════════════════════════ */
-export const TABLE_WRAP: React.CSSProperties = {
-  background: 'white',
-  border: '1px solid #E8EAF3',
-  borderRadius: 14,
-  overflow: 'hidden',
-  boxShadow: '0 2px 16px rgba(79,70,229,0.08)',
-};
-
-export const TH_SHARED: React.CSSProperties = {
-  padding: '9px 14px',
-  fontSize: 11,
-  fontWeight: 800,
-  color: '#94A3B8',
-  textTransform: 'uppercase',
-  letterSpacing: '0.075em',
-  background: '#F8FAFC',
-  borderBottom: '1px solid #E8EAF3',
-  whiteSpace: 'nowrap',
-  textAlign: 'left',
-};
-
-export const TD_SHARED: React.CSSProperties = {
-  padding: '9px 14px',
-  fontSize: 13,
-  color: '#1E293B',
-  fontWeight: 500,
-  borderBottom: '1px solid #EEF2F7',
-  verticalAlign: 'middle',
-};
-
-const APP_TABLE_CSS = `
-.ltn-app-table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.ltn-app-table{width:100%;border-collapse:collapse}
-.ltn-app-table-row{transition:background .12s ease}
-@media(max-width:720px){
-  .ltn-app-table-scroll{overflow-x:visible!important}
-  .ltn-app-table{display:block}
-  .ltn-app-table thead{display:none}
-  .ltn-app-table tbody{display:grid;gap:10px;padding:10px;background:#F8FAFC}
-  .ltn-app-table-row{display:block;border:1px solid #E8EAF3;border-radius:12px;background:white!important;overflow:hidden}
-  .ltn-app-table-cell{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:9px 12px!important;border-bottom:1px solid #F1F5F9!important;text-align:right!important}
-  .ltn-app-table-cell:last-child{border-bottom:none!important}
-  .ltn-app-table-cell::before{content:attr(data-label);font-size:10px;font-weight:800;color:#94A3B8;text-transform:uppercase;letter-spacing:.06em;text-align:left;flex:0 0 38%;max-width:38%}
-  .ltn-app-table-cell > *{max-width:62%;justify-content:flex-end}
-}
-`;
-
-export const trStyle = (_idx: number, hov = false): React.CSSProperties => ({
-  background: hov ? '#EEF2FF' : 'white',
-  transition: 'background 0.12s ease',
-});
 
 export const TOOLBAR_WRAP: React.CSSProperties = {
   display: 'flex',
@@ -114,51 +59,6 @@ export function PageToolbar({
   controlsStyle?: React.CSSProperties;
 }) {
   return <SystemPageToolbar title={title} actions={actions} embedded={embedded} style={style} controlsStyle={controlsStyle}>{children}</SystemPageToolbar>;
-}
-
-/* ═══════════════════════════════════════════
-   AppTable — reusable table với light header
-═══════════════════════════════════════════ */
-interface ColDef {
-  key: string; label: string; align?: 'left'|'center'|'right';
-  width?: number|string; render?: (val:any,row:any,idx:number)=>React.ReactNode;
-}
-
-export function AppTable({ columns,data,rowKey,emptyIcon='📋',emptyText='Không có dữ liệu',emptyAction,footer,style,scrollX=true }: {
-  columns:ColDef[]; data:any[]; rowKey:string; emptyIcon?:string; emptyText?:string;
-  emptyAction?:{label:string;onClick:()=>void}; footer?:React.ReactNode;
-  style?:React.CSSProperties; scrollX?:boolean;
-}) {
-  const [hovRow, setHovRow] = useState<any>(null);
-  return (
-    <div style={{ ...TABLE_WRAP, ...style }}>
-      <style>{APP_TABLE_CSS}</style>
-      <div className="ltn-app-table-scroll" style={{ overflowX: scrollX?'auto':undefined }}>
-        <table className="ltn-app-table">
-          <thead>
-            <tr>{columns.map(col=><th key={col.key} style={{ ...TH_SHARED, textAlign:col.align||'left', width:col.width }}>{col.label}</th>)}</tr>
-          </thead>
-          <tbody>
-            {data.length===0 ? (
-              <tr><td colSpan={columns.length} style={{ padding:'28px 16px', textAlign:'center' }}>
-                <SystemEmptyState
-                  text={emptyText}
-                  icon={emptyIcon}
-                  compact
-                  action={emptyAction ? { label: emptyAction.label, onClick: emptyAction.onClick, intent: 'primary' } : undefined}
-                />
-              </td></tr>
-            ) : data.map((row,idx)=>(
-              <tr key={row[rowKey]} className="ltn-app-table-row" onMouseEnter={()=>setHovRow(row[rowKey])} onMouseLeave={()=>setHovRow(null)} style={trStyle(idx,hovRow===row[rowKey])}>
-                {columns.map(col=><td key={col.key} className="ltn-app-table-cell" data-label={col.label} style={{ ...TD_SHARED, textAlign:col.align||'left' }}>{col.render?col.render(row[col.key],row,idx):(row[col.key]??'—')}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {footer&&<div style={{ borderTop:'1px solid #F1F5F9',background:'#FAFAFA' }}>{footer}</div>}
-    </div>
-  );
 }
 
 /* ═══════════════════════════════════════════

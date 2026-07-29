@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Assessment, ScoreEntry } from '../../../src/types';
-import { metricFor, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
+import { focusNextScoreInput, metricFor, nextScoreStudentId, nonScoreStatusPatch, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
 
 const assessment = (id: string, date: string, weight = 1): Assessment => ({ id, name: id, classId: '12A', date, type: 'periodic', topic: '', maxScore: 10, weight, status: 'finalized', note: '' });
 const assessments = [assessment('A1', '01/07/2026'), assessment('A2', '08/07/2026', 2), assessment('A3', '15/07/2026')];
@@ -27,6 +27,26 @@ assert.deepEqual(
   ['A1', 'A2', 'A3'],
   'student history never leaks assessments from another class even when a stale roster contains the student',
 );
+
+const editableRows = [
+  { studentId: 'HS1', status: 'scored' as const },
+  { studentId: 'HS2', status: 'absent' as const },
+  { studentId: 'HS3', status: 'exempt' as const },
+  { studentId: 'HS4', status: '' as const },
+  { studentId: 'HS5', status: 'scored' as const },
+];
+assert.equal(nextScoreStudentId(editableRows, 'HS1'), 'HS4', 'Enter skips absent/exempt rows and advances to the next editable score');
+assert.equal(nextScoreStudentId(editableRows, 'HS5'), null, 'Enter at the last editable score does not wrap');
+assert.equal(nextScoreStudentId(editableRows, 'UNKNOWN'), null, 'unknown current row cannot move focus');
+let focusedStudentId = '';
+const fakeInputs = new Map<string, Pick<HTMLInputElement, 'focus'>>([
+  ['HS4', { focus: () => { focusedStudentId = 'HS4'; } }],
+]);
+assert.equal(focusNextScoreInput(editableRows, 'HS1', fakeInputs), 'HS4');
+assert.equal(focusedStudentId, 'HS4', 'keyboard behavior focuses the resolved next score input');
+assert.deepEqual(nonScoreStatusPatch({ status: 'scored' }, 'absent'), { status: 'absent', score: '' }, 'marking absent clears an existing score');
+assert.deepEqual(nonScoreStatusPatch({ status: 'absent' }, 'absent'), { status: '', score: '' }, 'clicking the active absent status toggles it off');
+assert.deepEqual(nonScoreStatusPatch({ status: 'absent' }, 'exempt'), { status: 'exempt', score: '' }, 'switching absent to exempt preserves the single-status contract');
 
 const scoresUiSource = readFileSync(new URL('../../../src/ScoresTab.tsx', import.meta.url), 'utf8');
 assert.match(scoresUiSource, /<ResponsiveDataViews desktop=/, 'score editor keeps the canonical responsive view switch');
