@@ -13,7 +13,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { exportCSV, fixVietnameseText, fmtCompactVNDVi, fmtVND, isLessonOffLog, isStudentActive, parseDMY } from './helpers';
+import { exportCSV, fixVietnameseText, fmtCompactVNDVi, fmtVND, isLessonOffLog, isStudentActive, normalizeClassCode, parseDMY } from './helpers';
 import {
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
@@ -72,7 +72,7 @@ function readFirst(row: Record<string, any>, keys: string[]) {
 }
 
 function classIdOf(c: Record<string, any>) {
-  return String(c.MaLop || '');
+  return normalizeClassCode(c);
 }
 
 function classNameOf(c: Record<string, any>) {

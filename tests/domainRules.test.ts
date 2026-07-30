@@ -94,6 +94,8 @@ assert.equal(normalizeClassCode({ id: ' 12c ' }), '12C', 'legacy id is accepted 
 assert.equal(normalizeClassCode({ 'MÃ£ Lá»›p': ' 9a ' }), '9A', 'real mojibake class key is accepted');
 assert.equal(normalizeClassCode({ MaLop: '', classId: '8a' }), '8A', 'empty canonical value falls through to a supported legacy value');
 assert.equal(normalizeClassCode(' 7a '), '7A', 'a scalar class code is normalized safely');
+assert.equal(normalizeClassCode({ 'Mã Lớp': ' 10b ' }), '10B', 'Vietnamese legacy class key is accepted');
+assert.equal(normalizeClassCode({}), '', 'a class record without a supported identity stays empty');
 assert.equal(normalizeClassCode(''), '', 'empty class code remains intentionally empty');
 assert.equal(normalizeClassCode(undefined), '', 'undefined class code remains intentionally empty');
 assert.equal(normalizeClassCode(null), '', 'null class code remains intentionally empty');

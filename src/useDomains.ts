@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, DeleteTarget } from './types';
 import {
   fetchWithTimeout, formatDate, sanitizeObject, sanitizeAttendance,
-  parseCaDayToHours, parseDMY, isStudentActive, buildSchoolYearMonths, isLessonOffLog,
+  parseCaDayToHours, parseDMY, isStudentActive, buildSchoolYearMonths, isLessonOffLog, normalizeClassCode,
 } from './helpers';
 import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStudents, isStudentActiveInMonth, isStudentBillableInMonth } from './measures';
 import { RULES } from './rules';
@@ -182,8 +182,6 @@ export function useDomains(cfg: DomainConfig) {
     reloadAfterSaveRef.current = true;
   }, [setSilent]);
 
-  const classCodeOf = (c: any): string => String(c?.MaLop || '').trim();
-
   const mkTs = (d: string) => {
     const n = new Date();
     return `${n.getHours().toString().padStart(2,'0')}:${n.getMinutes().toString().padStart(2,'0')} - ${formatDate(d)}`;
@@ -314,8 +312,8 @@ export function useDomains(cfg: DomainConfig) {
   ════════════════════════════════════════════ */
   const handleSaveClass = useCallback(async (form: any) =>
     withSave('class', async () => {
-      const classCode = classCodeOf(form);
-      const originalCode = classCodeOf({ ...editClass, ...(form.__editingId ? { MaLop: form.__editingId } : {}) }) || classCode;
+      const classCode = normalizeClassCode(form);
+      const originalCode = normalizeClassCode({ ...editClass, ...(form.__editingId ? { MaLop: form.__editingId } : {}) }) || classCode;
       if (!classCode) throw new Error('⚠️ Lớp là bắt buộc!');
 
       const normalizedForm = {
@@ -343,7 +341,7 @@ export function useDomains(cfg: DomainConfig) {
         setUClasses(prev => {
           let found = false;
           const next = prev.map(c => {
-            const sameClass = classCodeOf(c) === originalCode || classCodeOf(c) === classCode;
+            const sameClass = normalizeClassCode(c) === originalCode || normalizeClassCode(c) === classCode;
             if (!sameClass) return c;
             found = true;
             return { ...c, ...normalizedForm };
@@ -582,7 +580,7 @@ export function useDomains(cfg: DomainConfig) {
       return;
     }
     if (delTarget.type === 'class') {
-      setUClasses(prev => prev.map(c => String(c.MaLop || '') === delTarget.id ? { ...c, status: 'inactive' } : c));
+      setUClasses(prev => prev.map(c => normalizeClassCode(c) === normalizeClassCode(delTarget.id) ? { ...c, status: 'inactive' } : c));
       await withSave('delete', async () => {
         await api({ action: 'deleteClass', id: delTarget.id });
         requestReloadAfterSave();

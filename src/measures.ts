@@ -12,7 +12,7 @@
 
 import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary } from './types';
 import { RULES } from './rules';
-import { isLessonOffLog, isStudentActive, parseDMY } from './helpers';
+import { isLessonOffLog, isStudentActive, normalizeClassCode, parseDMY } from './helpers';
 
 /* ─────────────────────────────────────────────
    FORMATTERS — số tiền rút gọn
@@ -297,7 +297,7 @@ export const attendanceColor = (pct: number | null): string => {
 };
 
 export const classIdOf = (classRecord: Partial<ClassRecord> | Record<string, any> | null | undefined): string =>
-  String(classRecord?.MaLop || '').trim();
+  normalizeClassCode(classRecord);
 
 export const classScheduleSlots = (classRecord: Partial<ClassRecord> | Record<string, any> | null | undefined): string[] =>
   [classRecord?.['Buổi 1'], classRecord?.['Buá»•i 1'], classRecord?.Buoi1, classRecord?.['Buổi 2'], classRecord?.['Buá»•i 2'], classRecord?.Buoi2, classRecord?.['Buổi 3'], classRecord?.['Buá»•i 3'], classRecord?.Buoi3]

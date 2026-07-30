@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { Save, DollarSign, Printer, TrendingDown, MessageCircle } from 'lucide-react';
-import { fmtVND, formatDate, makeVietQR, BANK_DEFAULT, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, parseDMY } from './helpers';
+import { fmtVND, formatDate, makeVietQR, BANK_DEFAULT, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getPaymentTuitionPeriod, getTuitionAccountState } from './measures';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary } from './uiSystem';
@@ -26,8 +26,7 @@ const extractStudentId = (raw: unknown) => {
   return match ? match[1].trim() : s;
 };
 
-const classIdOf = (c: ClassRecord | any) =>
-  String(c?.MaLop || '');
+const classIdOf = (c: ClassRecord | any) => normalizeClassCode(c);
 
 const teacherOf = (c: ClassRecord | any) =>
   fixVietnameseText(c?.['Giáo viên'] || c?.['GiÃ¡o viÃªn'] || c?.GiaoVien || c?.teacherName || '');
@@ -530,7 +529,7 @@ export function FABModal({
   const categoryOptions = ['Vận hành', 'In ấn', 'Trang thiết bị', 'Lương', 'Khác'];
   const rawFeeId = String(fee.maHS || '').includes(' - ') ? String(fee.maHS).split(' - ')[0].trim() : String(fee.maHS || '').trim();
   const selectedStudent = students.find(s => s.id === rawFeeId);
-  const selectedClass = classes.find(c => String(c.MaLop || '').trim() === String(selectedStudent?.classId || '').trim());
+  const selectedClass = classes.find(c => normalizeClassCode(c) === normalizeClassCode(selectedStudent?.classId));
   const collectorName = String((fee as any).nguoiThu || selectedStudent?.teacher || selectedClass?.GiaoVien || selectedClass?.['Giáo viên'] || '').trim() || '---';
   const receiptAmount = Number(fee.soTien || 0);
   const receiptClassId = String(selectedStudent?.classId || classIdOf(selectedClass) || '').trim();
@@ -759,7 +758,7 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
 }) {
   const r = payment;
   const receiptStudent = students.find(s => s.id === r.studentId);
-  const receiptClass = classes.find(c => String(c.MaLop || '').trim() === String(r.maLop || receiptStudent?.classId || '').trim());
+  const receiptClass = classes.find(c => normalizeClassCode(c) === normalizeClassCode(r.maLop || receiptStudent?.classId));
   const collectorName = String((r as any).collector || (r as any).nguoiThu || receiptStudent?.teacher || receiptClass?.GiaoVien || receiptClass?.['Giáo viên'] || centerName).trim() || centerName;
   const receiptClassId = String(r.maLop || receiptStudent?.classId || classIdOf(receiptClass) || '').trim();
   const qrUrl = accountNo && accountNo !== BANK_DEFAULT.accountNo

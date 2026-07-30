@@ -3,7 +3,7 @@
  */
 import React, { useState, useMemo } from 'react';
 import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
-import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeScheduleCaText, resolveTeacher } from './helpers';
+import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod } from './measures';
 import { Button } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
@@ -54,10 +54,6 @@ function readClassField(c: any, keys: string[]) {
   return '';
 }
 
-function getClassCode(c: any) {
-  return String(c?.MaLop || '');
-}
-
 function getClassTeacher(c: any) {
   return readClassField(c, ['Giáo viên', 'GiaoVien', 'Giao Vien', 'teacherName', 'teacher']);
 }
@@ -80,7 +76,7 @@ function getClassSchedule(c: any) {
 }
 
 function getClassTitle(c: ClassRecord) {
-  return getClassCode(c) || 'Lớp học';
+  return normalizeClassCode(c) || 'Lớp học';
 }
 
 function classStatusMeta(status: ClassStatus): { label: string; tone: 'success' | 'warning' | 'neutral' } {
@@ -130,7 +126,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
 }) {
   // Chỉ tính HS đang học — bỏ qua HS đã nghỉ
   const clsStudents = students.filter(s =>
-    s.classId === getClassCode(cls) &&
+    s.classId === normalizeClassCode(cls) &&
     isStudentActive(s)
   );
   const tuitionStates = clsStudents.map(student => getTuitionAccountState({
@@ -149,7 +145,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   const feeBg = feeTone === 'emerald' ? '#ecfdf5' : feeTone === 'amber' ? '#fefce8' : feeTone === 'rose' ? '#fff1f2' : '#f8fafc';
   const feeBorder = feeTone === 'emerald' ? '#a7f3d0' : feeTone === 'amber' ? '#fde68a' : feeTone === 'rose' ? '#fecaca' : '#e2e8f0';
   const feeColor = feeTone === 'emerald' ? '#059669' : feeTone === 'amber' ? '#d97706' : feeTone === 'rose' ? '#e11d48' : '#64748b';
-  const classCode = getClassCode(cls);
+  const classCode = normalizeClassCode(cls);
   const teacherName = resolveTeacher(getClassTeacher(cls)) || 'Chưa phân công';
   const scheduleSlots = getClassScheduleSlots(cls);
   const [feeListMode, setFeeListMode] = useState<'unpaid' | 'paid'>('unpaid');
@@ -282,7 +278,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
   );
   const clsStats = React.useMemo(() => uClasses.map(c => {
     const cls = students.filter(s =>
-      s.classId === getClassCode(c) &&
+      s.classId === normalizeClassCode(c) &&
       isStudentActive(s)
     );
     const tuitionStates = cls.map(student => getTuitionAccountState({
@@ -297,7 +293,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
     const collectionCount = tuitionStates.filter(state => state.status === 'due' || state.status === 'overdue').length;
     const reviewCount = tuitionStates.filter(state => state.status === 'needs_review' || state.reviewReasons.length > 0).length;
     const pct = billable.length > 0 ? Math.round(paidCount / billable.length * 100) : 0;
-    const classId = getClassCode(c);
+    const classId = normalizeClassCode(c);
     const paidAmount = payments
       .filter(p => {
         const period = getPaymentReceiptPeriod(p);
@@ -305,7 +301,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
       })
       .reduce((sum, p) => sum + (p.amount || 0), 0);
     return { ...c, studentCount: cls.length, billableCount: billable.length, paidCount, collectionCount, reviewCount, pct, paidAmount };
-  }).sort((a, b) => compareClassCode(getClassCode(a), getClassCode(b))),
+  }).sort((a, b) => compareClassCode(normalizeClassCode(a), normalizeClassCode(b))),
   [uClasses, students, payments, tlogs, baseTuition, paidStudentIds, curMo, curYr]);
 
   const filtCls = clsStats;
@@ -326,7 +322,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         return (
           <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' }}>
             <span style={{ minWidth: 0, fontSize: 13, fontWeight: 900, color: '#4f46e5', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-              {getClassCode(c) || '—'}
+              {normalizeClassCode(c) || '—'}
             </span>
             {status !== 'active' && <StatusBadge domain="general" status={status} label={meta.label} tone={meta.tone} />}
           </span>
@@ -429,7 +425,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
           <DataTable
             columns={classColumns}
             data={filtCls}
-            rowKey={(c) => getClassCode(c) || getClassTitle(c)}
+            rowKey={(c) => normalizeClassCode(c) || getClassTitle(c)}
             emptyText={emptyText}
             emptySub={emptySub}
             emptyAction={!embedded ? { label: 'Thêm lớp đầu tiên', onClick: onAddClass, intent: 'success' } : undefined}
@@ -442,7 +438,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         mobile={(
         <div style={{ padding: 6 }}>
           {filtCls.length === 0 ? emptyState : <MobileRecordList>{filtCls.map((c, idx) => {
-            const classId = getClassCode(c);
+            const classId = normalizeClassCode(c);
             const schedule = compactScheduleLabel(getSchedule(c));
             const hasSchedule = !!schedule;
             const teacherName = resolveTeacher(getClassTeacher(c));
@@ -488,9 +484,9 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         baseTuition={baseTuition}
         onClose={()=>setDetailCls(null)}
         onEdit={()=>{onEditClass(detailCls);setDetailCls(null);}}
-        onViewScores={onViewScores ? () => { onViewScores(getClassCode(detailCls)); setDetailCls(null); } : undefined}
+        onViewScores={onViewScores ? () => { onViewScores(normalizeClassCode(detailCls)); setDetailCls(null); } : undefined}
         onDelete={onDeleteClass ? () => {
-          const id = getClassCode(detailCls);
+          const id = normalizeClassCode(detailCls);
           if (!id) return;
           onDeleteClass({ type: 'class', id, name: id, lifecycle: 'class-close' });
           setDetailCls(null);

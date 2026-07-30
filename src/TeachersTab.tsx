@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 
-import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, normalizeCaDayLabel, parseDMY } from './helpers';
+import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, normalizeCaDayLabel, normalizeClassCode, parseDMY } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, isStudentActiveInMonth } from './measures';
 import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
@@ -105,7 +105,7 @@ const teacherMatches = (raw: any, teacherName: string) => {
 
 const stableSyntheticId = (name: string) => `SYN-${norm(name).replace(/[^a-z0-9]+/g, '-')}`;
 
-const getClassId = (c: ClassRecord) => String(c.MaLop || '');
+const getClassId = (c: ClassRecord) => normalizeClassCode(c);
 const getClassTeacherId = (c: ClassRecord) => String((c as any).MaGV || (c as any).teacherId || '');
 const getClassTeacherName = (c: ClassRecord) => String(c['Giáo viên'] || (c as any).GiaoVien || '');
 const getLogTeacherId = (l: TeachingLog) => String((l as any).maGV || (l as any).MaGV || (l as any).teacherId || '');

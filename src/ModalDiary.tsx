@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Save, Edit3 } from 'lucide-react';
-import { compareClassCode, formatDate, toInputDate, localDateStr, normalizeCaDayLabel, normalizeCaDayOptions, getLessonOffReason, isLessonOffLog } from './helpers';
+import { compareClassCode, formatDate, toInputDate, localDateStr, normalizeCaDayLabel, normalizeCaDayOptions, normalizeClassCode, getLessonOffReason, isLessonOffLog } from './helpers';
 
 import { Button, AttendancePicker } from './dsComponents';
 import type { AttendanceStudent } from './dsComponents';
@@ -63,10 +63,6 @@ function readClassField(c: any, keys: string[]): string {
     if (value) return value;
   }
   return '';
-}
-
-function classCode(c: any): string {
-  return String(c?.MaLop || '');
 }
 
 function normalizeSearchText(value: string): string {
@@ -202,7 +198,7 @@ export function DiaryModal({
   };
   // BUG3 FIX: lấy tên GV từ class record thay vì student đầu tiên
   // tránh trường hợp lớp trống (chưa có HS) → teacherName = ''
-  const clsRecord = uniqueClasses.find(c => classCode(c) === classId);
+  const clsRecord = uniqueClasses.find(c => normalizeClassCode(c) === classId);
   const teacherName = clsRecord?.['Giáo viên'] || cls[0]?.teacher || '';
   const approvedLeaves = useMemo(() => leaveRequests.filter(req =>
     req.status === 'approved' &&
@@ -213,7 +209,10 @@ export function DiaryModal({
   const classOptions=[
     {value:'',label:'-- Chọn lớp --'},
     ...uniqueClasses
-      .map(c=>({value:classCode(c),label:`Lớp ${classCode(c)}`}))
+      .map(c => {
+        const code = normalizeClassCode(c);
+        return { value: code, label: `Lớp ${code}` };
+      })
       .filter(o=>o.value)
       .sort((a,b)=>compareClassCode(a.value,b.value))
   ];
@@ -221,7 +220,7 @@ export function DiaryModal({
   const caOptions=[{value:'',label:'-- Chọn ca dạy --'},...caSelectList.map(ca=>({value:ca,label:`⏰ ${ca}`}))];
   const suggestedCaDay = clsRecord ? extractScheduleTimes(clsRecord)[0] || '' : '';
   const handleClassChange = (nextClassId: string) => {
-    const nextClass = uniqueClasses.find(c => classCode(c) === nextClassId);
+    const nextClass = uniqueClasses.find(c => normalizeClassCode(c) === nextClassId);
     const nextCa = nextClass ? extractScheduleTimes(nextClass)[0] || '' : '';
     setClassId(nextClassId);
     setAtt({});

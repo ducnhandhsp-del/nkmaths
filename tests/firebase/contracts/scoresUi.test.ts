@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Assessment, ScoreEntry } from '../../../src/types';
-import { focusNextScoreInput, metricFor, nextScoreStudentId, nonScoreStatusPatch, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
+import { buildStudentScoreHistoryRows, focusNextScoreInput, metricFor, nextScoreStudentId, nonScoreStatusPatch, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
 
 const assessment = (id: string, date: string, weight = 1): Assessment => ({ id, name: id, classId: '12A', date, type: 'periodic', topic: '', maxScore: 10, weight, status: 'finalized', note: '' });
 const assessments = [assessment('A1', '01/07/2026'), assessment('A2', '08/07/2026', 2), assessment('A3', '15/07/2026')];
@@ -48,12 +48,34 @@ assert.deepEqual(nonScoreStatusPatch({ status: 'scored' }, 'absent'), { status: 
 assert.deepEqual(nonScoreStatusPatch({ status: 'absent' }, 'absent'), { status: '', score: '' }, 'clicking the active absent status toggles it off');
 assert.deepEqual(nonScoreStatusPatch({ status: 'absent' }, 'exempt'), { status: 'exempt', score: '' }, 'switching absent to exempt preserves the single-status contract');
 
+const historyRows = buildStudentScoreHistoryRows('HS1', assessments, byKey);
+assert.deepEqual(
+  historyRows.map(row => row.id),
+  ['A3', 'A2', 'A1'],
+  'score history view-model keeps newest assessments first',
+);
+assert.deepEqual(historyRows[0], {
+  id: 'A3',
+  date: '15/07/2026',
+  name: 'A3',
+  metadata: 'Định kỳ',
+  classId: '12A',
+  result: 'Vắng',
+  weight: 1,
+  comment: '-',
+}, 'desktop and mobile receive one complete canonical history row');
+assert.equal(historyRows[1].result, '6/10', 'scored history rows include the assessment scale');
+
 const scoresUiSource = readFileSync(new URL('../../../src/ScoresTab.tsx', import.meta.url), 'utf8');
 assert.match(scoresUiSource, /<ResponsiveDataViews desktop=/, 'score editor keeps the canonical responsive view switch');
 assert.match(scoresUiSource, /mobile=\{\(/, 'score editor keeps an explicit mobile card view');
 assert.match(scoresUiSource, /event\.key === 'Enter'.*focusNextScore/s, 'Enter advances to the next score input');
 assert.match(scoresUiSource, /setNonScoreStatus\(row, 'absent'\)/, 'mobile score cards preserve absent status entry');
 assert.match(scoresUiSource, /setNonScoreStatus\(row, 'exempt'\)/, 'mobile score cards preserve exempt status entry');
+assert.match(scoresUiSource, /disabled=\{locked \|\| \(row\.status !== '' && row\.status !== 'scored'\)\}/, 'finalized assessments lock score inputs');
+assert.match(scoresUiSource, /<select disabled=\{locked\}/, 'finalized assessments lock desktop status controls');
+assert.match(scoresUiSource, /<button type="button" disabled=\{locked\}/, 'finalized assessments lock mobile status controls');
+assert.match(scoresUiSource, /buildStudentScoreHistoryRows\(student\.id, assessments, scoreByKey\)/, 'score history desktop and mobile share one canonical view-model');
 assert.match(scoresUiSource, /function AssessmentModal[\s\S]*?<ModalForm/, 'assessment editing uses the canonical form modal contract');
 assert.doesNotMatch(scoresUiSource, /bài kiểm tra/i, 'score UI uses the canonical Khảo sát terminology');
 console.log('firebase scores UI contract tests ok');

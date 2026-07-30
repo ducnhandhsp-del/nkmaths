@@ -14,7 +14,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { fixVietnameseText, normalizeCaDayLabel, parseDMY, isStudentActive, isLessonOffLog } from './helpers';
+import { fixVietnameseText, normalizeCaDayLabel, normalizeClassCode, parseDMY, isStudentActive, isLessonOffLog } from './helpers';
 import {
   calcStudentAbsenceStreak,
   calcStudentAttendance,
@@ -89,7 +89,7 @@ function parseDateValue(raw: unknown) {
 }
 
 function getClassId(c: Record<string, any>) {
-  return String(c.MaLop || '');
+  return normalizeClassCode(c);
 }
 
 function getClassName(c: Record<string, any>) {

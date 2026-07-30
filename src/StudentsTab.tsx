@@ -3,7 +3,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ReceiptText, UserPlus } from 'lucide-react';
-import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive } from './helpers';
+import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
 import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
@@ -35,8 +35,6 @@ interface Props {
   embedded?: boolean;
   toolbarPrefix?: React.ReactNode;
 }
-
-const getClassCode = (c: any) => String(c?.MaLop || '');
 
 function classSummary(raw: string) {
   const classes = String(raw || '')
@@ -117,7 +115,7 @@ export default function StudentsTab({
   const classOptions = useMemo(() => {
     const rows = uClasses
       .map(c => {
-        const code = getClassCode(c);
+        const code = normalizeClassCode(c);
         return { value: code, label: code || '---' };
       })
       .filter(o => o.value);

@@ -2,6 +2,7 @@ import type { Firestore } from 'firebase/firestore';
 import { getAdminFirestore } from '../../../firebase/firestore';
 import { initializeFirebaseAppCheck } from '../../../firebase/appCheck';
 import { readFirebaseClientConfig, type FirebaseClientConfig } from '../../../firebase/config';
+import { normalizeClassCode } from '../../../helpers';
 
 type Row = Record<string, any>;
 export type FirebaseAppSettings = Row & { id: 'app'; version: number };
@@ -200,7 +201,7 @@ export async function loadFirebaseAdminCore(
       updatedAt: item.updatedAt,
     };
   });
-  const classTeachers = new Map(classes.map(item => [String(item.MaLop), String(item.GiaoVien)]));
+  const classTeachers = new Map(classes.map(item => [normalizeClassCode(item), String(item.GiaoVien)]));
   const students = studentDocs
     .filter(item => item.legacyTombstone !== true)
     .map(item => mapFirebaseStudent(item, classTeachers));

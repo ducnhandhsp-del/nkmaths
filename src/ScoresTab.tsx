@@ -16,7 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import type { Assessment, ScoreEntry, ScoresSub, Student } from './types';
 import type { AssessmentInput, ScoreDraft, ScoreRosterMap, ScoreVersionMap } from './useScores';
-import { compareClassCode, formatDate, localDateStr, parseDMY, toInputDate } from './helpers';
+import { compareClassCode, formatDate, localDateStr, normalizeClassCode, parseDMY, toInputDate } from './helpers';
 import { Button, Input, SearchBar, Select } from './dsComponents';
 import {
   ActionableKpi,
@@ -104,7 +104,6 @@ const statusMeta = (status: Assessment['status']) => status === 'voided'
   : status === 'entering'
     ? { label: 'Đang nhập', tone: 'warning' as const }
     : { label: 'Nháp', tone: 'neutral' as const };
-const classCode = (row: any) => String(row?.MaLop || '');
 const assessmentMonth = (assessment: Assessment) => toInputDate(assessment.date).slice(0, 7);
 const fmtScore = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 export const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored' && entry.score != null && assessment.maxScore > 0
@@ -198,6 +197,40 @@ export function scopeStudentHistory(
     return (rosters[assessment.id] || []).includes(student.id)
       || scoreByKey.has(`${assessment.id}:${student.id}`);
   });
+}
+
+export type StudentScoreHistoryRow = {
+  id: string;
+  date: string;
+  name: string;
+  metadata: string;
+  classId: string;
+  result: string;
+  weight: number;
+  comment: string;
+};
+
+export function buildStudentScoreHistoryRows(
+  studentId: string,
+  assessments: Assessment[],
+  scoreByKey: Map<string, ScoreEntry>,
+): StudentScoreHistoryRow[] {
+  return [...assessments]
+    .sort((a, b) => parseDMY(b.date) - parseDMY(a.date))
+    .map(assessment => {
+      const entry = scoreByKey.get(`${assessment.id}:${studentId}`);
+      const source = sourceLabel(assessment);
+      return {
+        id: assessment.id,
+        date: formatDate(assessment.date),
+        name: assessment.name,
+        metadata: `${typeLabel(assessment.type)}${source ? ` · ${source}` : ''}`,
+        classId: assessment.classId,
+        result: `${scoreStatusLabel(entry)}${entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}`,
+        weight: assessment.weight,
+        comment: entry?.comment || '-',
+      };
+    });
 }
 
 function AssessmentModal({
@@ -508,7 +541,7 @@ function StudentScoreHistory({ student, assessments, scoreByKey, onClose }: {
   scoreByKey: Map<string, ScoreEntry>;
   onClose: () => void;
 }) {
-  const ordered = [...assessments].sort((a, b) => parseDMY(b.date) - parseDMY(a.date));
+  const historyRows = buildStudentScoreHistoryRows(student.id, assessments, scoreByKey);
   const metric = metricFor(student.id, assessments, scoreByKey);
   return <DetailModal
     title={student.name}
@@ -522,14 +555,12 @@ function StudentScoreHistory({ student, assessments, scoreByKey, onClose }: {
       <div><span>Gần nhất</span><strong>{metric.last == null ? '-' : metric.last.toFixed(1)}</strong></div>
       <div><span>Số lần vắng</span><strong>{metric.absent}</strong></div>
     </div>
-    <ResponsiveDataViews desktop={<div style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Khảo sát</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{ordered.map(assessment => {
-      const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
-      return <tr key={assessment.id}><td>{formatDate(assessment.date)}</td><td><strong>{assessment.name}</strong><span>{typeLabel(assessment.type)}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></td><td>{assessment.classId}</td><td>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</td><td>{assessment.weight}</td><td>{entry?.comment || '-'}</td></tr>;
-    })}</tbody></table></div>} mobile={<div className="score-history-cards" style={{ display: 'grid' }}>{ordered.map(assessment => {
-      const entry = scoreByKey.get(`${assessment.id}:${student.id}`);
-      return <article key={assessment.id}><div><strong>{assessment.name}</strong><span>{formatDate(assessment.date)} · Lớp {assessment.classId} · hệ số {assessment.weight}{sourceLabel(assessment) ? ` · ${sourceLabel(assessment)}` : ''}</span></div><b>{scoreStatusLabel(entry)}{entry?.status === 'scored' ? `/${assessment.maxScore}` : ''}</b>{entry?.comment && <p>{entry.comment}</p>}</article>;
-    })}</div>} />
-    {!ordered.length && <EmptyState compact text="Chưa có lịch sử điểm trong phạm vi này" />}
+    <ResponsiveDataViews desktop={<div style={{ marginTop: 12 }}><table className="score-history-table"><thead><tr><th>Ngày</th><th>Khảo sát</th><th>Lớp</th><th>Kết quả</th><th>Hệ số</th><th>Nhận xét</th></tr></thead><tbody>{historyRows.map(row => (
+      <tr key={row.id}><td>{row.date}</td><td><strong>{row.name}</strong><span>{row.metadata}</span></td><td>{row.classId}</td><td>{row.result}</td><td>{row.weight}</td><td>{row.comment}</td></tr>
+    ))}</tbody></table></div>} mobile={<div className="score-history-cards" style={{ display: 'grid' }}>{historyRows.map(row => (
+      <article key={row.id}><div><strong>{row.name}</strong><span>{row.date} · Lớp {row.classId} · hệ số {row.weight} · {row.metadata}</span></div><b>{row.result}</b>{row.comment !== '-' && <p>{row.comment}</p>}</article>
+    ))}</div>} />
+    {!historyRows.length && <EmptyState compact text="Chưa có lịch sử điểm trong phạm vi này" />}
   </DetailModal>;
 }
 
@@ -567,7 +598,10 @@ export default function ScoresTab({
   const [focusedStudentId, setFocusedStudentId] = useState('');
   const { confirm, ConfirmDialog } = useConfirm();
 
-  const classes = useMemo(() => [...new Set([...uClasses.map(classCode), ...assessments.map(item => item.classId)].filter(Boolean))].sort(compareClassCode), [assessments, uClasses]);
+  const classes = useMemo(
+    () => [...new Set([...uClasses.map(normalizeClassCode), ...assessments.map(item => normalizeClassCode(item.classId))].filter(Boolean))].sort(compareClassCode),
+    [assessments, uClasses],
+  );
   const classOptions = [{ value: '', label: 'Lớp' }, ...classes.map(value => ({ value, label: `Lớp ${value}` }))];
   const finalizedAll = useMemo(() => assessments.filter(item => item.status === 'finalized').sort((a, b) => parseDMY(a.date) - parseDMY(b.date)), [assessments]);
   const monthValues = useMemo(() => [...new Set(assessments.map(assessmentMonth).filter(Boolean))].sort((a, b) => b.localeCompare(a)), [assessments]);
