@@ -30,7 +30,10 @@ const ALLOWED_TARGETS = new Set([
   'functions,hosting:staging-admin',
   'hosting:production-admin',
 ]);
-const PRODUCTION_APPROVAL = 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728';
+const PRODUCTION_APPROVAL = Object.freeze({
+  functions: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  'hosting:production-admin': 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728',
+});
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
 function fail(message) {
@@ -132,6 +135,20 @@ function inspectHostingArtifact(target, projectId) {
   };
 }
 
+function inspectFunctionsArtifact(projectId) {
+  if (projectId !== PROJECTS.production && projectId !== PROJECTS.staging && projectId !== PROJECTS.dev) {
+    fail(`Functions artifact không khớp project bất biến ${projectId}.`);
+  }
+  const entryPath = resolve('functions/lib/index.js');
+  if (!existsSync(entryPath)) fail(`Thiếu Functions artifact ${entryPath}. Hãy build Functions trước.`);
+  const bytes = readFileSync(entryPath);
+  return {
+    environment: Object.entries(PROJECTS).find(([, id]) => id === projectId)?.[0] || '',
+    entryPath,
+    bundleSha256: sha256(bytes),
+  };
+}
+
 async function fetchBytes(url) {
   const response = await fetch(url, {
     cache: 'no-store',
@@ -221,11 +238,12 @@ async function main() {
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && target !== 'hosting:production-admin') {
-    fail('Production wrapper hiện chỉ cho phép promotion Hosting admin; Functions vẫn bị khóa.');
+  if (environment === 'production' && !['functions', 'hosting:production-admin'].includes(target)) {
+    fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
-  if (environment === 'production' && !verifyOnly && !preflightOnly && approval !== PRODUCTION_APPROVAL) {
-    fail(`Production deploy cần --approval ${PRODUCTION_APPROVAL}.`);
+  const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
+  if (environment === 'production' && !verifyOnly && !preflightOnly && approval !== requiredApproval) {
+    fail(`Production deploy cần --approval ${requiredApproval}.`);
   }
   if (environment !== 'production' && approval) {
     fail('--approval chỉ áp dụng cho production.');
@@ -233,9 +251,12 @@ async function main() {
 
   runNodeScript('scripts/firebase-ready/validate-environments.mjs');
   const releaseSource = inspectReleaseSource(environment);
-  const artifact = hostingTarget ? inspectHostingArtifact(hostingTarget, projectId) : null;
+  const artifact = hostingTarget ? inspectHostingArtifact(hostingTarget, projectId) : target === 'functions' ? inspectFunctionsArtifact(projectId) : null;
+  if (verifyOnly && !hostingTarget) {
+    fail('--verify-only chỉ áp dụng cho hosting target.');
+  }
   if ((verifyOnly || preflightOnly) && !artifact) {
-    fail(`${verifyOnly ? '--verify-only' : '--preflight-only'} chỉ áp dụng cho hosting target.`);
+    fail(`Không có artifact để chạy ${verifyOnly ? '--verify-only' : '--preflight-only'}.`);
   }
 
   if (!verifyOnly && !preflightOnly) {
@@ -254,7 +275,7 @@ async function main() {
     ]);
   }
 
-  const verification = artifact && !preflightOnly
+  const verification = hostingTarget && artifact && !preflightOnly
     ? await verifyHostingRelease(artifact, projectId)
     : null;
   console.log(JSON.stringify({
@@ -265,12 +286,12 @@ async function main() {
     target,
     releaseSource,
     artifact: artifact ? {
-      bundleUrl: artifact.bundleUrl,
+      ...(hostingTarget ? { bundleUrl: artifact.bundleUrl } : { entryPath: artifact.entryPath }),
       bundleSha256: artifact.bundleSha256,
-      configBundles: artifact.configBundles.map(item => ({
+      configBundles: hostingTarget ? artifact.configBundles.map(item => ({
         bundleUrl: item.bundleUrl,
         bundleSha256: item.bundleSha256,
-      })),
+      })) : [],
     } : null,
     verification,
     deploymentAllowed: releaseSource.productionSourceGatePassed,

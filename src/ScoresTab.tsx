@@ -53,6 +53,7 @@ type Props = {
     finalize?: boolean,
   ) => Promise<Assessment | null>;
   onReopen: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<Assessment | null>;
+  onSyncRoster: (id: string, expectedVersion: string, reason?: string) => Promise<unknown>;
   onVoid: (id: string, expectedUpdatedAt: string, expectedVersion: string, reason?: string) => Promise<void>;
   initialClassId?: string;
   initialStudentId?: string;
@@ -578,6 +579,7 @@ export default function ScoresTab({
   onSaveAssessment,
   onSaveScores,
   onReopen,
+  onSyncRoster,
   onVoid,
   initialClassId = '',
   initialStudentId = '',
@@ -718,6 +720,19 @@ export default function ScoresTab({
     if (!accepted) return;
     try { await onVoid(assessment.id, assessment.updatedAt || '', versions[assessment.id] || '', 'Hủy khảo sát từ màn Điểm số'); } catch {}
   };
+  const syncRoster = async (assessment: Assessment) => {
+    if (assessment.status === 'finalized' || assessment.status === 'voided') return;
+    const accepted = await confirm(
+      'Đồng bộ danh sách học sinh?',
+      'Danh sách sẽ được tính lại theo lớp và ngày khảo sát. Học sinh đã có kết quả luôn được giữ lại.',
+      'warning',
+    );
+    if (!accepted) return;
+    try {
+      await onSyncRoster(assessment.id, versions[assessment.id] || '', 'Đồng bộ roster từ chi tiết khảo sát');
+      setDetailAssessment(null);
+    } catch {}
+  };
   const openHistory = (student: Student, source: Assessment[]) => {
     setHistoryStudent(student);
     setHistoryAssessments(scopeStudentHistory(student, source, rosters, scoreByKey));
@@ -837,6 +852,7 @@ export default function ScoresTab({
       footer={<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', width: '100%' }}>
         <Button variant="outline" intent="neutral" onClick={() => setDetailAssessment(null)}>Đóng</Button>
         <Button variant="outline" intent="primary" icon={<Edit3 size={13} />} disabled={!contractReady || detailAssessment.status === 'finalized' || detailAssessment.status === 'voided'} onClick={() => { setEditingAssessment(detailAssessment); setContinueToScores(false); setDetailAssessment(null); setShowAssessment(true); }}>Sửa</Button>
+        <Button variant="outline" intent="warning" icon={<Users size={13} />} disabled={!contractReady || detailAssessment.status === 'finalized' || detailAssessment.status === 'voided' || saving} onClick={() => void syncRoster(detailAssessment)}>Đồng bộ danh sách</Button>
         <Button variant="outline" intent="danger" icon={<Trash2 size={13} />} disabled={!contractReady || detailAssessment.status === 'finalized' || detailAssessment.status === 'voided'} onClick={() => { const item=detailAssessment; setDetailAssessment(null); void remove(item); }}>Hủy khảo sát</Button>
         <Button intent="primary" icon={<BookOpenCheck size={13} />} disabled={!contractReady || detailAssessment.status === 'voided'} onClick={() => { const item=detailAssessment; setDetailAssessment(null); openScores(item); }}>{detailAssessment.status === 'finalized' ? 'Xem điểm' : 'Ghi điểm'}</Button>
       </div>}

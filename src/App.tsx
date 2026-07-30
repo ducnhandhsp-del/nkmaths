@@ -359,7 +359,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
-  const scoreDomain = useScores({ scriptUrl, adminToken, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite });
+  const scoreDomain = useScores({ scriptUrl, adminToken, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite, students });
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);
@@ -686,6 +686,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onSaveAssessment={scoreDomain.saveAssessment}
                   onSaveScores={scoreDomain.saveScoreDraft}
                   onReopen={scoreDomain.reopenAssessment}
+                  onSyncRoster={scoreDomain.syncAssessmentRoster}
                   onVoid={scoreDomain.voidAssessment}
                   initialClassId={scoreInitialClass}
                   initialStudentId={scoreInitialStudent}

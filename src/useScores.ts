@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
+import { isStudentActiveOnDate } from './measures';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
@@ -23,6 +24,27 @@ export type ScoreEnrollment = {
 };
 export type ScoreRosterMap = Record<string, string[]>;
 export type ScoreVersionMap = Record<string, string>;
+
+export function resolveAssessmentRoster(
+  classId: string,
+  assessmentDate: string,
+  enrollments: ScoreEnrollment[],
+  students: Array<{ id: string; classId?: string; status?: string; startDate?: string; endDate?: string }>,
+): string[] {
+  const eligible = new Set(enrollments
+    .filter(item => item.classId === classId)
+    .filter(item => isStudentActiveOnDate({
+      status: item.status === 'closed' ? 'inactive' : item.status,
+      startDate: item.startDate,
+      endDate: item.endDate,
+    }, assessmentDate))
+    .map(item => item.studentId)
+    .filter(Boolean));
+  students
+    .filter(item => item.classId === classId && isStudentActiveOnDate(item as any, assessmentDate))
+    .forEach(item => eligible.add(item.id));
+  return [...eligible].sort();
+}
 
 type ScoreApiError = Error & { code?: string; details?: unknown };
 
@@ -107,12 +129,14 @@ export function useScores({
   enabled = true,
   writesLocked = false,
   firebaseWrite,
+  students = [],
 }: {
   scriptUrl: string;
   adminToken: string;
   enabled?: boolean;
   writesLocked?: boolean;
   firebaseWrite?: (body: Record<string, unknown>) => Promise<any>;
+  students?: Array<{ id: string; classId?: string; status?: string; startDate?: string; endDate?: string }>;
 }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const dataAuthority: DataAuthority = backendConfig.profile === 'legacy' ? 'legacy' : 'firebase';
@@ -257,7 +281,9 @@ export function useScores({
     requireLiveContract();
     setSaving(true);
     try {
-      const rosterStudentIds = input.id ? (rosters[input.id] || []) : enrollments.filter(item => item.classId === input.classId && item.status === 'active').map(item => item.studentId);
+      const rosterStudentIds = input.id
+        ? (rosters[input.id] || [])
+        : resolveAssessmentRoster(input.classId, input.date, enrollments, students);
       const data = await request({ action: input.id ? 'updateAssessment' : 'saveAssessment', ...input, rosterStudentIds });
       const saved = data.assessment
         ? txAssessment(data.assessment)
@@ -271,7 +297,27 @@ export function useScores({
     } finally {
       setSaving(false);
     }
-  }, [enrollments, handleMutationFailure, load, request, requireLiveContract, rosters]);
+  }, [enrollments, handleMutationFailure, load, request, requireLiveContract, rosters, students]);
+
+  const syncAssessmentRoster = useCallback(async (
+    id: string,
+    expectedVersion: string,
+    reason = 'Đồng bộ roster từ màn Điểm số',
+  ) => {
+    requireLiveContract();
+    setSaving(true);
+    try {
+      const data = await request({ action: 'syncAssessmentRoster', id, expectedVersion, reason });
+      await load();
+      toast.success(`Đã đồng bộ danh sách lớp${Number.isFinite(Number(data?.rosterCount)) ? `: ${Number(data.rosterCount)} học sinh` : ''}`);
+      return data;
+    } catch (err: any) {
+      await handleMutationFailure(err);
+      throw err;
+    } finally {
+      setSaving(false);
+    }
+  }, [handleMutationFailure, load, request, requireLiveContract]);
 
   const saveScoreDraft = useCallback(async (
     assessmentId: string,
@@ -342,8 +388,9 @@ export function useScores({
     saveAssessment,
     saveScoreDraft,
     reopenAssessment,
+    syncAssessmentRoster,
     voidAssessment,
     syncedAt,
     reload: load,
-  }), [assessments, contractReady, enrollments, load, loading, reopenAssessment, rosters, saveAssessment, saveScoreDraft, saving, scores, syncedAt, syncing, versions, voidAssessment]);
+  }), [assessments, contractReady, enrollments, load, loading, reopenAssessment, rosters, saveAssessment, saveScoreDraft, saving, scores, syncAssessmentRoster, syncedAt, syncing, versions, voidAssessment]);
 }

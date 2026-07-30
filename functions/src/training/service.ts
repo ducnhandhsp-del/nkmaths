@@ -33,7 +33,26 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
       const id = code(payload.id || payload.studentCode, 'Mã học sinh'), name = str(payload.name); if (!name) throw new HttpsError('invalid-argument', 'Tên học sinh là bắt buộc.');
       const ref = db.doc(`students/${id}`), state = await versioned(transaction, ref, command.expectedVersion);
       const startDate = date(payload.startDate, true), endDate = date(payload.endDate); const status = payload.status === 'inactive' ? 'inactive' : 'active'; if (status === 'inactive' && !endDate) throw new HttpsError('invalid-argument', 'Học sinh nghỉ cần ngày kết thúc.');
-      const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId: str(payload.classId || payload.currentClassId), baseTuition: money(payload.baseTuition), createdAt: state.snap.exists ? state.snap.get('createdAt') : now, createdBy: state.snap.exists ? state.snap.get('createdBy') : actor.uid, updatedAt: now, updatedBy: actor.uid };
+      const currentClassId = str(payload.classId || payload.currentClassId);
+      const previousClassId = state.snap.exists ? str(state.snap.get('currentClassId')) : '';
+      if (state.snap.exists && currentClassId !== previousClassId) throw new HttpsError('failed-precondition', 'Không thể đổi lớp trong hồ sơ học sinh. Hãy dùng thao tác Chuyển lớp.');
+      let initialClass: FirebaseFirestore.DocumentSnapshot | null = null;
+      if (!state.snap.exists && currentClassId) {
+        initialClass = await transaction.get(db.doc(`classes/${currentClassId}`));
+        if (!initialClass.exists || initialClass.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp ban đầu không hoạt động hoặc không tồn tại.');
+      }
+      const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.exists ? state.snap.get('createdAt') : now, createdBy: state.snap.exists ? state.snap.get('createdBy') : actor.uid, updatedAt: now, updatedBy: actor.uid };
+      if (!state.snap.exists && currentClassId && initialClass) {
+        const enrollmentId = deterministicEnrollmentId(id, currentClassId, startDate);
+        transaction.create(db.doc(`enrollments/${enrollmentId}`), {
+          schemaVersion: 1, version: 1, studentId: id, classId: currentClassId,
+          startDate, status: 'active',
+          tuitionTargetSnapshot: initialClass.get('tuitionCycleTarget'),
+          tuitionAmountSnapshot: initialClass.get('defaultTuition'),
+          source: 'initial', previousEnrollmentId: null,
+          createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid,
+        });
+      }
       transaction.set(ref, doc); return { entityId: id, result: { id, version: state.next }, audit: { changedFields: Object.keys(doc), previousVersion: state.current, nextVersion: state.next, before: state.snap.data(), after: doc } };
     }
     if (action === 'saveTeacher') {

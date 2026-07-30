@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Assessment, ScoreEntry } from '../../../src/types';
 import { buildStudentScoreHistoryRows, focusNextScoreInput, metricFor, nextScoreStudentId, nonScoreStatusPatch, scoreDistribution, scopeStudentHistory } from '../../../src/ScoresTab';
+import { resolveAssessmentRoster } from '../../../src/useScores';
 
 const assessment = (id: string, date: string, weight = 1): Assessment => ({ id, name: id, classId: '12A', date, type: 'periodic', topic: '', maxScore: 10, weight, status: 'finalized', note: '' });
 const assessments = [assessment('A1', '01/07/2026'), assessment('A2', '08/07/2026', 2), assessment('A3', '15/07/2026')];
@@ -78,4 +79,21 @@ assert.match(scoresUiSource, /<button type="button" disabled=\{locked\}/, 'final
 assert.match(scoresUiSource, /buildStudentScoreHistoryRows\(student\.id, assessments, scoreByKey\)/, 'score history desktop and mobile share one canonical view-model');
 assert.match(scoresUiSource, /function AssessmentModal[\s\S]*?<ModalForm/, 'assessment editing uses the canonical form modal contract');
 assert.doesNotMatch(scoresUiSource, /bài kiểm tra/i, 'score UI uses the canonical Khảo sát terminology');
+assert.deepEqual(
+  resolveAssessmentRoster(
+    '10A',
+    '30/07/2026',
+    [
+      { studentId: 'HS027', classId: '10A', startDate: '01/07/2026', endDate: '', status: 'active' },
+      { studentId: 'HS099', classId: '10A', startDate: '01/08/2026', endDate: '', status: 'active' },
+    ],
+    [
+      { id: 'HS027', classId: '10A', startDate: '01/07/2026', status: 'active' },
+      { id: 'HS075', classId: '10A', startDate: '20/07/2026', status: 'active' },
+      { id: 'HS088', classId: '10A', startDate: '30/07/2026', status: 'active' },
+    ],
+  ),
+  ['HS027', 'HS075', 'HS088'],
+  'assessment roster combines date-valid enrollment with current-class compatibility fallback',
+);
 console.log('firebase scores UI contract tests ok');

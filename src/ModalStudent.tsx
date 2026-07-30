@@ -116,7 +116,7 @@ export function StudentModal({
 
             <p className="ltn-section-title">Học tập</p>
             <div className="ltn-grid-12">
-              <div className="span-2"><Select label="Lớp" value={f.classId||''} onChange={v=>u('classId',v)} options={classOptions} size="lg"/></div>
+              <div className="span-2"><Select label={editing ? 'Lớp (dùng Chuyển lớp)' : 'Lớp'} value={f.classId||''} onChange={v=>u('classId',v)} options={classOptions} disabled={!!editing} size="lg"/></div>
               <div className="span-4"><Input label="Trường" value={f.school||''} onChange={v=>u('school',v)} size="lg"/></div>
               <div className="span-2"><Select label="Học lực" value={f.academicLevel||'Khá'} onChange={v=>u('academicLevel',v)} options={academicOptions} size="lg"/></div>
               <div className="span-4"><Select label="Cơ sở" value={f.branch||defaultBranch} onChange={v=>u('branch',v)} options={branchOptions} size="lg"/></div>
