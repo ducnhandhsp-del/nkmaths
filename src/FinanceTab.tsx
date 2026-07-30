@@ -772,7 +772,7 @@ export default function FinanceTab({
         <ActionableKpiGrid>
           <ActionableKpi
             icon={TrendingUp}
-            value={<MoneyText value={collectedAmount} tone="success" />}
+            value={<MoneyText value={collectedAmount} compact tone="success" />}
             label="Đã thu trong tháng"
             sub={`${selectedMonthPayments.length} phiếu theo ngày thu`}
             tone="success"
