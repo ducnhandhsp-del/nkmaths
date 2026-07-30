@@ -1,141 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { PageToolbar as SystemPageToolbar } from './uiSystem';
-
-/* ── Định dạng số tiền theo triệu ── */
-export function fmtM(amount: number): string {
-  if (amount === 0) return '0';
-  const abs = Math.abs(amount);
-  const sign = amount < 0 ? '-' : '';
-  const compact = (value: number, unit: string) =>
-    `${sign}${Number.isInteger(value) ? value : value.toFixed(1).replace('.', ',')}${unit}`;
-  if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'B');
-  if (abs >= 1_000_000) return compact(abs / 1_000_000, 'M');
-  if (abs >= 1_000) return compact(abs / 1_000, 'K');
-  return `${amount}đ`;
-}
-
-export const TOOLBAR_WRAP: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 10,
-  background: 'white',
-  border: '1px solid #E2E8F0',
-  borderRadius: 12,
-  padding: '12px 14px',
-  boxShadow: '0 1px 3px rgba(15,23,42,0.05)',
-};
-
-export const TOOLBAR_TITLE: React.CSSProperties = {
-  fontSize: 22,
-  fontWeight: 800,
-  color: '#0F172A',
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em',
-  margin: 0,
-};
-
-export const TOOLBAR_DIVIDER: React.CSSProperties = {
-  width: 1,
-  height: 22,
-  background: '#E2E8F0',
-  flexShrink: 0,
-};
-
-export function PageToolbar({
-  title,
-  children,
-  actions,
-  embedded = false,
-  style,
-  controlsStyle,
-}: {
-  title?: React.ReactNode;
-  children?: React.ReactNode;
-  actions?: React.ReactNode;
-  embedded?: boolean;
-  style?: React.CSSProperties;
-  controlsStyle?: React.CSSProperties;
-}) {
-  return <SystemPageToolbar title={title} actions={actions} embedded={embedded} style={style} controlsStyle={controlsStyle}>{children}</SystemPageToolbar>;
-}
-
-/* ═══════════════════════════════════════════
-   StatBlock — WHITE card, số to, accent color
-   (như ảnh tham khảo — không dùng gradient nền)
-═══════════════════════════════════════════ */
-export function StatBlock({ icon:Icon, value, label, sub, gradient, onClick, actionLabel, delta }: {
-  icon:React.ComponentType<{size?:number;color?:string}>; value:string|number;
-  label:string; sub?:string; gradient:string; onClick?:()=>void;
-  actionLabel?:string; delta?:number|null;
-}) {
-  const [hov, setHov] = useState(false);
-  const clickable = !!onClick;
-  // Lấy màu accent từ gradient (lấy màu đầu)
-  const accentMatch = gradient.match(/#[0-9a-fA-F]{6}/);
-  const accent = accentMatch ? accentMatch[0] : '#4F46E5';
-
-  return (
-    <div className="ltn-stat-block" onClick={onClick} onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)}
-      style={{
-        background: 'white',
-        border: `1.5px solid ${hov&&clickable ? accent+'44' : '#E8EAF3'}`,
-        borderRadius: 16,
-        padding: '16px 18px',
-        display: 'flex', alignItems: 'center', gap: 12,
-        cursor: clickable?'pointer':'default',
-        boxShadow: hov&&clickable ? `0 8px 28px ${accent}22` : '0 2px 16px rgba(79,70,229,0.08)',
-        transform: hov&&clickable ? 'translateY(-1px)' : 'none',
-        transition: 'all 0.16s ease',
-        minWidth: 0, overflow: 'hidden',
-      }}>
-      {/* Icon circle với màu accent */}
-      <div className="ltn-stat-block-icon" style={{ width:42,height:42,borderRadius:12,background:`${accent}15`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0 }}>
-        <Icon size={19} color={accent} />
-      </div>
-      {/* Số và label */}
-      <div style={{ flex:1, minWidth:0 }}>
-        <div className="ltn-stat-block-value" style={{ fontSize:22,fontWeight:800,color:'#0F172A',lineHeight:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{value}</div>
-        <div className="ltn-stat-block-label" style={{ fontSize:12,fontWeight:600,color:'#64748B',marginTop:3,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{label}</div>
-        {sub&&<div className="ltn-stat-block-sub" style={{ fontSize:11,color:'#94A3B8',marginTop:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{sub}</div>}
-      </div>
-      {/* Delta badge */}
-      {delta!=null&&<span style={{ fontSize:11,fontWeight:700,padding:'3px 7px',borderRadius:999,background:delta>0?'#DCFCE7':delta<0?'#FEE2E2':'#F1F5F9',color:delta>0?'#16A34A':delta<0?'#DC2626':'#64748B',flexShrink:0 }}>{delta>0?`↑${delta}`:delta<0?`↓${Math.abs(delta)}`:'→'}</span>}
-      {clickable&&actionLabel&&hov&&<span style={{ fontSize:10,fontWeight:700,padding:'3px 8px',borderRadius:999,background:`${accent}18`,color:accent,flexShrink:0,whiteSpace:'nowrap' }}>+ {actionLabel}</span>}
-    </div>
-  );
-}
-
-export function StatGrid({ children, cols }: { children:React.ReactNode; cols?:number }) {
-  return (
-    <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:cols?`repeat(${cols},1fr)`:'repeat(auto-fit,minmax(190px,1fr))', gap:12 }}>
-      {children}
-    </div>
-  );
-}
-
-/* ═══════════════════════════════════════════
-   FAB — Floating Action Button
-═══════════════════════════════════════════ */
-export function FAB({ onClick,label,icon:Icon=Plus,color='#4F46E5',shadow='0 8px 24px rgba(79,70,229,0.45)' }: {
-  onClick:()=>void; label:string;
-  icon?:React.ComponentType<{size?:number;color?:string}>;
-  color?:string; shadow?:string;
-}) {
-  const [hov, setHov] = useState(false);
-  return (
-    <>
-      <style>{`@media(min-width:768px){.ltn-fab{bottom:28px!important}}`}</style>
-      <button onClick={onClick} aria-label={label} onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)}
-        className="ltn-fab print:hidden"
-        style={{ position:'fixed',right:20,zIndex:40,width:52,height:52,borderRadius:'50%',background:color,border:'none',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',boxShadow:shadow,transform:hov?'scale(1.08)':'scale(1)',transition:'transform 0.18s' }}>
-        <Icon size={21} color="white"/>
-        {hov&&<span style={{ position:'absolute',right:58,whiteSpace:'nowrap',background:'#1E293B',color:'white',fontSize:12,fontWeight:700,padding:'5px 10px',borderRadius:8,pointerEvents:'none',boxShadow:'0 2px 8px rgba(0,0,0,0.2)' }}>{label}</span>}
-      </button>
-    </>
-  );
-}
 
 export type MobileActionFabAction = {
   key: string;
@@ -164,7 +28,7 @@ export function MobileActionFab({
   variant?: 'floating' | 'inline';
 }) {
   const [open, setOpen] = useState(false);
-  const activeActions = actions.filter(a => typeof a.onClick === 'function');
+  const activeActions = actions.filter(action => typeof action.onClick === 'function');
 
   useEffect(() => {
     if (!open) return;
@@ -201,7 +65,14 @@ export function MobileActionFab({
 
   return (
     <div className="ltn-mobile-action-fab print:hidden">
-      {open && <button type="button" className="ltn-mobile-fab-backdrop" aria-label="Đóng thao tác nhanh" onClick={() => setOpen(false)} />}
+      {open && (
+        <button
+          type="button"
+          className="ltn-mobile-fab-backdrop"
+          aria-label="Đóng thao tác nhanh"
+          onClick={() => setOpen(false)}
+        />
+      )}
       <div className={`ltn-mobile-fab-menu ${open ? 'open' : ''}`} aria-hidden={!open}>
         {activeActions.map(action => {
           const tone = FAB_TONES[action.tone || 'primary'];
@@ -227,7 +98,7 @@ export function MobileActionFab({
         className="ltn-mobile-fab-main"
         aria-label={open ? 'Đóng thao tác nhanh' : label}
         aria-expanded={open}
-        onClick={() => setOpen(v => !v)}
+        onClick={() => setOpen(value => !value)}
       >
         {open ? <X size={22} /> : <Plus size={24} />}
       </button>
@@ -235,27 +106,43 @@ export function MobileActionFab({
   );
 }
 
-export function ScrollHintTable({ children }: { children:React.ReactNode }) {
-  return <div style={{ overflowX:'auto',WebkitOverflowScrolling:'touch' as any }}>{children}</div>;
+interface ErrorBoundaryState {
+  hasError: boolean;
+  message: string;
 }
 
-/* ═══════════════════════════════════════════
-   ErrorBoundary
-═══════════════════════════════════════════ */
-interface EBState { hasError:boolean; msg:string; }
-export class ErrorBoundary extends React.Component<{children:React.ReactNode;fallbackLabel?:string},EBState> {
-  constructor(p:any){super(p);this.state={hasError:false,msg:''};}
-  static getDerivedStateFromError(e:Error){return{hasError:true,msg:e.message};}
-  componentDidCatch(e:Error,i:React.ErrorInfo){console.error('[ErrorBoundary]',e,i.componentStack);}
-  render(){
-    if(this.state.hasError)return(
-      <div style={{padding:'32px 20px',textAlign:'center',background:'#FFF1F2',border:'1.5px solid #FECACA',borderRadius:12}}>
-        <p style={{fontSize:24,margin:'0 0 8px'}}>⚠️</p>
-        <p style={{fontSize:14,fontWeight:700,color:'#BE123C',margin:'0 0 6px'}}>{this.props.fallbackLabel||'Lỗi'} — Đã xảy ra lỗi</p>
-        <p style={{fontSize:12,color:'#64748B',margin:0}}>{this.state.msg}</p>
-        <button onClick={()=>this.setState({hasError:false,msg:''})} style={{marginTop:14,padding:'7px 16px',background:'#4F46E5',color:'white',border:'none',borderRadius:8,fontWeight:700,fontSize:13,cursor:'pointer'}}>Thử lại</button>
+export class ErrorBoundary extends React.Component<
+  { children: React.ReactNode; fallbackLabel?: string },
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, message: error.message };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('[ErrorBoundary]', error, info.componentStack);
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+
+    return (
+      <div style={{ padding: '32px 20px', textAlign: 'center', background: '#FFF1F2', border: '1.5px solid #FECACA', borderRadius: 12 }}>
+        <p style={{ fontSize: 24, margin: '0 0 8px' }}>⚠️</p>
+        <p style={{ fontSize: 14, fontWeight: 700, color: '#BE123C', margin: '0 0 6px' }}>
+          {this.props.fallbackLabel || 'Lỗi'} — Đã xảy ra lỗi
+        </p>
+        <p style={{ fontSize: 12, color: '#64748B', margin: 0 }}>{this.state.message}</p>
+        <button
+          type="button"
+          onClick={() => this.setState({ hasError: false, message: '' })}
+          style={{ marginTop: 14, padding: '7px 16px', background: '#4F46E5', color: 'white', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
+        >
+          Thử lại
+        </button>
       </div>
     );
-    return this.props.children;
   }
 }
