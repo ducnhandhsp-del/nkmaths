@@ -1,9 +1,9 @@
 import type { FirebaseClientConfig } from '../../../firebase/config';
-import { getFirebaseFunctions } from '../../../firebase/functions';
+import { invokeAdminCallable } from '../../../firebase/callable';
 
 type Row=Record<string,any>;
 const uuid=()=>crypto.randomUUID();
-const callable=async(config:FirebaseClientConfig,name:string,action:string,payload:Row,expectedVersion?:number,reason?:string)=>{const {httpsCallable}=await import('firebase/functions');const fn=httpsCallable<Row,any>(await getFirebaseFunctions('admin',config),name);const result=await fn({action,command:{requestId:uuid(),payload,...(expectedVersion!==undefined?{expectedVersion}:{}),...(reason?{reason}:{})}});return {ok:true,...(result.data?.data||result.data||{})};};
+const callable=async(config:FirebaseClientConfig,name:string,action:string,payload:Row,expectedVersion?:number,reason?:string)=>{const data=await invokeAdminCallable<Row,any>(config,name,{action,command:{requestId:uuid(),payload,...(expectedVersion!==undefined?{expectedVersion}:{}),...(reason?{reason}:{})}});return {ok:true,...(data?.data||data||{})};};
 const expected=(body:Row)=>{const value=Number(body.expectedVersion??body.version);return Number.isInteger(value)&&value>=0?value:undefined;};
 export const normalizeAdminTime=(value:any)=>{
  const match=String(value||'').trim().match(/(?:^|\s)(\d{1,2})(?:h|:)([0-5]\d)?(?:\s|$)/i);

@@ -4,7 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import type { User } from 'firebase/auth';
 import '../index.css';
 import App from '../App';
-import { initializeFirebaseAppCheck } from './appCheck';
+import { ensureAdminFirebaseAccess } from './access';
 import { getAdminFirebaseAuth, signInAdminWithGoogle, signOutAdmin } from './auth';
 import { assertStandaloneAdminConfig, readFirebaseClientConfig } from './config';
 
@@ -23,20 +23,24 @@ function FirebaseAdminGate() {
       .then(([auth, { onAuthStateChanged }]) => {
         if (!active) return;
         unsubscribe = onAuthStateChanged(auth, next => {
-          setUser(next);
-          setRole(undefined);
-          if (next) {
-            void next.getIdTokenResult().then(result => {
-              if (!active) return;
-              const nextRole = String(result.claims.role || '');
-              setRole(nextRole === 'owner' || nextRole === 'admin' ? nextRole : undefined);
-            }).catch(() => { if (active) setRole(undefined); });
+          if (!next) {
+            setUser(null);
+            setRole(undefined);
+            return;
           }
-          // Auth paints the cached app first. Network adapters initialize and
-          // await App Check before their Firestore requests.
-          if (next) void initializeFirebaseAppCheck('admin', config).catch(err => {
-            if (active) setError(err instanceof Error ? err.message : 'Không khởi tạo được App Check.');
-          });
+          setUser(undefined);
+          setRole(undefined);
+          void ensureAdminFirebaseAccess(config, { forceTokenRefresh: true }).then(access => {
+              if (!active || access.user.uid !== next.uid) return;
+              setUser(access.user);
+              setRole(access.role);
+              setError('');
+            }).catch(err => {
+              if (!active) return;
+              setError(err instanceof Error ? err.message : 'Không xác minh được phiên Firebase.');
+              setUser(null);
+              setRole(undefined);
+            });
         });
       })
       .catch(err => {

@@ -1,8 +1,7 @@
 import { mapFirebaseRentalMonthToUi } from '../data/adapters/firebase/rentalUiMapper';
 import { createRepositoryContext } from '../data/repositories/repositoryFactory';
 import type { RentalFirebaseBridge, RentalSlotInput } from '../useRoomRental';
-import { initializeFirebaseAppCheck } from './appCheck';
-import { getAdminFirebaseAuth } from './auth';
+import { ensureAdminFirebaseAccess } from './access';
 import { assertBackendEnvironment, readFirebaseClientConfig } from './config';
 
 export function createRentalStagingBridge(): RentalFirebaseBridge {
@@ -17,10 +16,7 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
     ? `${value.slice(6, 10)}-${value.slice(3, 5)}-${value.slice(0, 2)}`
     : value.slice(0, 10);
   const ensureAccess = async (requireWrite = false) => {
-      await initializeFirebaseAppCheck('admin', config);
-      const auth = await getAdminFirebaseAuth(config);
-      await auth.authStateReady();
-      if (!auth.currentUser) throw new Error('Cần đăng nhập Google trên trang staging smoke trước khi mở Thuê phòng Firebase.');
+      await ensureAdminFirebaseAccess(config);
       const capabilities = await repositories.system.getCapabilities();
       assertBackendEnvironment(config, capabilities);
       const rentalCapability = capabilities.domains.rental;
