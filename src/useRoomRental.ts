@@ -5,6 +5,14 @@ import { fetchWithTimeout, formatDate, normalizePaymentMethod, normalizeScriptUr
 import { RULES } from './rules';
 import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
+import {
+  currentRentalMonthKey,
+  readRentalCache,
+  RENTAL_CACHE_KEY,
+  RENTAL_CACHE_TTL,
+  type RentalSnapshot,
+  writeRentalCache,
+} from './data/cache/rentalCache';
 
 export type RentalMonthlyPaymentInput = {
   periodId: string;
@@ -27,14 +35,7 @@ export type RentalSlotInput = {
   note: string;
 };
 
-export type RentalSnapshot = {
-  month: string;
-  slots: RentalSlot[];
-  monthlyPeriods: RentalMonthlyPeriod[];
-  payments: RentalPayment[];
-  pricePlans: RentalPricePlan[];
-  cachedAt: number;
-};
+export type { RentalSnapshot } from './data/cache/rentalCache';
 
 export type RentalVoidPaymentInput = {
   paymentId: string;
@@ -48,37 +49,9 @@ export type RentalFirebaseBridge = {
   voidPayment: (input: RentalVoidPaymentInput, payment: RentalPayment) => Promise<void>;
 };
 
-type RentalCache = { months: Record<string, RentalSnapshot> };
-
-const CACHE_KEY = 'ltn-room-rental-cache-v5';
-const CACHE_TTL = 2 * 60 * 1000;
 const CONTRACT_VERSION = '5.0-calendar-month';
 
-const currentMonthKey = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-};
-
 const requestId = () => globalThis.crypto?.randomUUID?.() || `rr-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-function readCache(cacheKey: string): RentalCache {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(cacheKey) || '{}');
-    return { months: parsed?.months && typeof parsed.months === 'object' ? parsed.months : {} };
-  } catch {
-    return { months: {} };
-  }
-}
-
-function writeCache(cacheKey: string, snapshot: RentalSnapshot) {
-  try {
-    const cache = readCache(cacheKey);
-    cache.months[snapshot.month] = snapshot;
-    const keys = Object.keys(cache.months).sort().slice(-6);
-    cache.months = Object.fromEntries(keys.map(key => [key, cache.months[key]]));
-    localStorage.setItem(cacheKey, JSON.stringify(cache));
-  } catch {}
-}
 
 function txPayment(raw: Record<string, unknown>): RentalPayment {
   const method = normalizePaymentMethod(raw.HinhThuc || raw.method || 'Tiền mặt');
@@ -160,9 +133,9 @@ const FALLBACK_PRICE_PLANS: RentalPricePlan[] = [
 export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseBridge, dataAuthority = 'legacy', firebaseProjectId = '' }: { scriptUrl: string; adminToken: string; enabled?: boolean; firebaseBridge?: RentalFirebaseBridge; dataAuthority?: DataAuthority; firebaseProjectId?: string }) {
   const authorityBridge = requireAuthorityAdapter(dataAuthority, firebaseBridge, 'Rental');
   const dataSource: 'firebase' | 'gas' = authorityBridge ? 'firebase' : 'gas';
-  const cacheKey = authorityCacheKey(CACHE_KEY, dataAuthority, firebaseProjectId);
-  const initialMonth = currentMonthKey();
-  const initialSnapshot = readCache(cacheKey).months[initialMonth];
+  const cacheKey = authorityCacheKey(RENTAL_CACHE_KEY, dataAuthority, firebaseProjectId);
+  const initialMonth = currentRentalMonthKey();
+  const initialSnapshot = readRentalCache(cacheKey).months[initialMonth];
   const [month, setMonthState] = useState(initialMonth);
   const [slots, setSlots] = useState<RentalSlot[]>(initialSnapshot?.slots || []);
   const [monthlyPeriods, setMonthlyPeriods] = useState<RentalMonthlyPeriod[]>(initialSnapshot?.monthlyPeriods || []);
@@ -205,8 +178,8 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
       setLoadError('Thiếu cấu hình kết nối Google Sheets.');
       return Promise.resolve();
     }
-    const cached = readCache(cacheKey).months[targetMonth];
-    if (dataSource === 'gas' && !force && cached && Date.now() - cached.cachedAt < CACHE_TTL) {
+    const cached = readRentalCache(cacheKey).months[targetMonth];
+    if (dataSource === 'gas' && !force && cached && Date.now() - cached.cachedAt < RENTAL_CACHE_TTL) {
       if (monthRef.current === targetMonth) applySnapshot(cached);
       setLoading(false);
       return Promise.resolve();
@@ -237,7 +210,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
           cachedAt: Date.now(),
           };
         }
-        writeCache(cacheKey, snapshot);
+        writeRentalCache(cacheKey, snapshot);
         if (monthRef.current === targetMonth) applySnapshot(snapshot);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Chưa tải được dữ liệu thuê phòng.';
@@ -258,7 +231,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     if (!/^\d{4}-\d{2}$/.test(nextMonth)) return;
     monthRef.current = nextMonth;
     setMonthState(nextMonth);
-    const cached = readCache(cacheKey).months[nextMonth];
+    const cached = readRentalCache(cacheKey).months[nextMonth];
     if (cached) {
       applySnapshot(cached);
       setLoading(false);
@@ -293,7 +266,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
         const nextPayments = [...payments.filter(item => item.id !== nextPayment.id), nextPayment];
         const snapshot: RentalSnapshot = { month, slots, monthlyPeriods: nextPeriods, payments: nextPayments, pricePlans, cachedAt: Date.now() };
         applySnapshot(snapshot);
-        writeCache(cacheKey, snapshot);
+        writeRentalCache(cacheKey, snapshot);
       }
       toast.success('Đã thu đủ tiền thuê tháng.');
     } catch (error) {

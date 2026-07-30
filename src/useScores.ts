@@ -4,9 +4,9 @@ import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
-import { getFirebaseCachePolicy } from './firebase/persistence';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
+import { readScoreCache, SCORE_CACHE_KEY, type ScoreCachePayload, writeScoreCache } from './data/cache/scoresCache';
 
 export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string;
@@ -27,41 +27,6 @@ export type ScoreVersionMap = Record<string, string>;
 type ScoreApiError = Error & { code?: string; details?: unknown };
 
 const SCORE_CONTRACT = 'scores-v2';
-const CACHE_KEY = 'ltn-scores-cache-v3';
-
-type ScoreCachePayload = {
-  assessments: Assessment[];
-  scores: ScoreEntry[];
-  enrollments: ScoreEnrollment[];
-  rosters: ScoreRosterMap;
-  versions: ScoreVersionMap;
-  contractVersion: string;
-  cachedAt: string;
-};
-
-function readScoreCache(cacheKey: string): ScoreCachePayload | null {
-  try {
-    const raw = localStorage.getItem(cacheKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.assessments) || !Array.isArray(parsed.scores) || !Array.isArray(parsed.enrollments)) return null;
-    const cachedAt = String(parsed.cachedAt || '');
-    const cachedAtMs = Date.parse(cachedAt);
-    if (String(parsed.contractVersion || '') !== SCORE_CONTRACT) return null;
-    if (!Number.isFinite(cachedAtMs) || Date.now() - cachedAtMs > getFirebaseCachePolicy('admin').maxAgeMs) return null;
-    return {
-      assessments: parsed.assessments,
-      scores: parsed.scores,
-      enrollments: parsed.enrollments,
-      rosters: parsed.rosters && typeof parsed.rosters === 'object' && !Array.isArray(parsed.rosters) ? parsed.rosters : {},
-      versions: parsed.versions && typeof parsed.versions === 'object' && !Array.isArray(parsed.versions) ? parsed.versions : {},
-      contractVersion: String(parsed.contractVersion || ''),
-      cachedAt,
-    };
-  } catch {
-    return null;
-  }
-}
 
 function isSafeScoreResponse(data: any, assessments: Assessment[]) {
   if (String(data?.contractVersion || '') !== SCORE_CONTRACT) return false;
@@ -152,8 +117,8 @@ export function useScores({
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const dataAuthority: DataAuthority = backendConfig.profile === 'legacy' ? 'legacy' : 'firebase';
   const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Scores writes');
-  const cacheKey = authorityCacheKey(CACHE_KEY, dataAuthority, backendConfig.projectId);
-  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache(cacheKey));
+  const cacheKey = authorityCacheKey(SCORE_CACHE_KEY, dataAuthority, backendConfig.projectId);
+  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache(cacheKey, SCORE_CONTRACT));
   const initial = initialCacheRef.current;
   const hasInitialSnapshot = Boolean(initial);
   const snapshotReadyRef = useRef(hasInitialSnapshot);
@@ -179,17 +144,14 @@ export function useScores({
     nextVersions: ScoreVersionMap,
     contractVersion: string,
   ) => {
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify({
-        assessments: nextAssessments,
-        scores: nextScores,
-        enrollments: nextEnrollments,
-        rosters: nextRosters,
-        versions: nextVersions,
-        contractVersion,
-        cachedAt: new Date().toISOString(),
-      }));
-    } catch {}
+    writeScoreCache(cacheKey, {
+      assessments: nextAssessments,
+      scores: nextScores,
+      enrollments: nextEnrollments,
+      rosters: nextRosters,
+      versions: nextVersions,
+      contractVersion,
+    });
   }, [cacheKey]);
 
   const request = useCallback(async (body: Record<string, unknown>) => {
