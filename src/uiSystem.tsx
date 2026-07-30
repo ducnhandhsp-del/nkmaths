@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { AlertTriangle, ChevronLeft, ChevronRight, Inbox, Info, RotateCcw, X } from 'lucide-react';
@@ -7,6 +7,9 @@ import type { LucideIcon } from 'lucide-react';
 import { colors, radius, shadows, transition, typography } from './ds';
 import { Button, FilterTabs, IconButton, SearchBar } from './dsComponents';
 import { fmtCompactVNDVi, fmtVND, formatDate } from './helpers';
+import { ResponsiveDataViews, useIsMobileViewport } from './ui/responsive';
+
+export { ResponsiveDataViews, useIsMobileViewport } from './ui/responsive';
 
 export type UiTone =
   | 'primary'
@@ -403,72 +406,6 @@ export const notify = {
   copied: (message = 'Đã copy') => toast.success(message),
   zaloCopied: () => toast.success('Đã copy tin nhắn Zalo'),
 };
-
-const MOBILE_VIEWPORT_QUERY = '(max-width: 767px)';
-const mobileViewportListeners = new Set<() => void>();
-let mobileViewportMedia: MediaQueryList | null = null;
-let mobileViewportSnapshot = false;
-let mobileViewportTimer: ReturnType<typeof setTimeout> | undefined;
-let mobileViewportFocusedElement: Element | null = null;
-
-const publishMobileViewport = () => {
-  mobileViewportFocusedElement?.removeEventListener('blur', publishMobileViewport);
-  mobileViewportFocusedElement = null;
-  const next = mobileViewportMedia?.matches ?? false;
-  if (next === mobileViewportSnapshot) return;
-  mobileViewportSnapshot = next;
-  mobileViewportListeners.forEach(listener => listener());
-};
-
-const scheduleMobileViewportPublish = () => {
-  if (mobileViewportTimer) clearTimeout(mobileViewportTimer);
-  mobileViewportTimer = setTimeout(() => {
-    const active = document.activeElement;
-    const isEditing = active instanceof HTMLElement
-      && (active.matches('input, select, textarea') || active.isContentEditable);
-    if (isEditing) {
-      mobileViewportFocusedElement?.removeEventListener('blur', publishMobileViewport);
-      mobileViewportFocusedElement = active;
-      mobileViewportFocusedElement.addEventListener('blur', publishMobileViewport, { once: true });
-      return;
-    }
-    publishMobileViewport();
-  }, 120);
-};
-
-const ensureMobileViewportSource = () => {
-  if (typeof window === 'undefined' || mobileViewportMedia) return;
-  mobileViewportMedia = window.matchMedia(MOBILE_VIEWPORT_QUERY);
-  mobileViewportSnapshot = mobileViewportMedia.matches;
-  mobileViewportMedia.addEventListener('change', scheduleMobileViewportPublish);
-};
-
-const subscribeMobileViewport = (listener: () => void) => {
-  ensureMobileViewportSource();
-  mobileViewportListeners.add(listener);
-  return () => mobileViewportListeners.delete(listener);
-};
-
-const getMobileViewportSnapshot = () => {
-  if (typeof window === 'undefined') return false;
-  ensureMobileViewportSource();
-  return mobileViewportSnapshot;
-};
-
-export function useIsMobileViewport() {
-  return useSyncExternalStore(subscribeMobileViewport, getMobileViewportSnapshot, () => false);
-}
-
-export function ResponsiveDataViews({
-  desktop,
-  mobile,
-}: {
-  desktop: React.ReactNode;
-  mobile: React.ReactNode;
-}) {
-  const isMobile = useIsMobileViewport();
-  return <>{isMobile ? mobile : desktop}</>;
-}
 
 export function PageToolbar({
   title,
