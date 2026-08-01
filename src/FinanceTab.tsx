@@ -13,7 +13,7 @@
  * ✅ [v28.2] Zalo: thêm nút copy message vào clipboard
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { Plus, Check, TrendingDown, TrendingUp, Wallet, MessageCircle, ReceiptText } from 'lucide-react';
+import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
 import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
@@ -520,7 +520,7 @@ export default function FinanceTab({
                     title={copiedId === s.id ? 'Đã copy tin nhắn' : 'Copy tin nhắn và mở Zalo'}
                     style={{ width: 34, height: 34, padding: 0, borderRadius: 10, border: `1px solid ${copiedId === s.id ? '#a7f3d0' : '#bfdbfe'}`, background: copiedId === s.id ? '#ecfdf5' : '#eef6ff', color: copiedId === s.id ? '#059669' : '#0068ff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}
                   >
-                    {copiedId === s.id ? <Check size={14} /> : <MessageCircle size={14} />}
+                    <ZaloMark size={18} />
                   </a>
                 )}
               </>
@@ -897,7 +897,7 @@ export default function FinanceTab({
                                 window.open(`https://zalo.me/${zaloPhone}`, '_blank', 'noopener,noreferrer');
                               }}
                             >
-                              {copiedId === s.id ? <Check size={15} /> : <ZaloMark size={18} />}
+                              <ZaloMark size={18} />
                             </MobileRecordAction>
                           )}
                         </>

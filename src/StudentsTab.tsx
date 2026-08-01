@@ -6,7 +6,7 @@ import { UserPlus } from 'lucide-react';
 import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
-import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
+import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge, ZaloMark } from './uiSystem';
 import type { Student, Payment, TeachingLog } from './types';
 import type { TuitionAccountState } from './measures';
 
@@ -42,32 +42,6 @@ function classSummary(raw: string) {
     .filter(Boolean);
   if (classes.length === 0) return null;
   return { primary: classes[0], extra: classes.length - 1 };
-}
-
-function ZaloMark({ size = 18 }: { size?: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: Math.round(size * 1.34),
-        height: Math.round(size * 0.82),
-        borderRadius: Math.max(5, Math.round(size * 0.25)),
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#0068ff',
-        color: '#fff',
-        fontSize: Math.max(8, Math.round(size * 0.42)),
-        fontWeight: 950,
-        lineHeight: 1,
-        letterSpacing: 0,
-        fontFamily: 'Arial, sans-serif',
-        boxShadow: 'inset 0 -1px 0 rgba(0,0,0,.14)',
-      }}
-    >
-      Zalo
-    </span>
-  );
 }
 
 function TuitionCycleBadge({ state }: { state?: TuitionAccountState }) {

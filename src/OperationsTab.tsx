@@ -4,7 +4,7 @@
  * Chi chuan hoa UI/render, giu nguyen handler va logic nghiep vu hien co.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Phone, Plus } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Plus } from 'lucide-react';
 import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
 import { Button, Pager, Select } from './dsComponents';
@@ -793,7 +793,7 @@ export default function OperationsTab({
         const phone = digitsOnlyPhone(row.parentPhone);
         return phone.length >= 9 ? (
           <a href={`https://zalo.me/${phone}`} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} style={{ color: '#0068FF', fontSize: 12, fontWeight: 900, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Phone size={13} /> Zalo
+            <ZaloMark size={16} /> Zalo
           </a>
         ) : <span style={{ color: '#94a3b8', fontWeight: 800 }}>—</span>;
       },
@@ -908,7 +908,7 @@ export default function OperationsTab({
         const phone = digitsOnlyPhone(row.parentPhone);
         return phone.length >= 9 ? (
           <a href={`https://zalo.me/${phone}`} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} style={{ color: '#0068FF', fontSize: 12, fontWeight: 900, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <Phone size={13} /> Zalo PH
+            <ZaloMark size={16} /> Zalo PH
           </a>
         ) : <span style={{ color: '#94a3b8', fontWeight: 800 }}>—</span>;
       },

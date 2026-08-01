@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
 import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
-import { Save, DollarSign, Download, TrendingDown, MessageCircle, Pencil, ReceiptText, Trash2 } from 'lucide-react';
+import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
 import { Button, FilterTabs } from './dsComponents';
-import { DetailModal, FormModalBoundary } from './uiSystem';
+import { DetailModal, FormModalBoundary, ZaloMark } from './uiSystem';
 import type { Student, Payment, Expense, ClassRecord, TeachingLog, FinanceAdjustment } from './types';
 
 /* ─── Layout constants (same pattern as DiaryModal) ──────────────── */
@@ -1296,7 +1296,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
             : latestPayment && onViewInvoice
               ? <Button intent="primary" variant="outline" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onViewInvoice(latestPayment, 'preview')}>Biên lai</Button>
               : null}
-          {contactPhone.length >= 9 && <button type="button" className="ltn-finance-icon-action" aria-label="Mở Zalo phụ huynh" title="Mở Zalo phụ huynh" onClick={() => window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer')}><MessageCircle size={15}/></button>}
+          {contactPhone.length >= 9 && <button type="button" className="ltn-finance-icon-action" aria-label="Mở Zalo phụ huynh" title="Mở Zalo phụ huynh" onClick={() => window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer')}><ZaloMark size={18}/></button>}
         </div>
       )}
       width={760}

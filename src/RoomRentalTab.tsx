@@ -1,12 +1,12 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Banknote, CalendarDays, DollarSign, Download, MessageCircle, Pencil, Plus, ReceiptText, Save, Wallet } from 'lucide-react';
+import { Banknote, CalendarDays, DollarSign, Download, Pencil, Plus, ReceiptText, Save, Wallet } from 'lucide-react';
 
 import { Button, Input, Select } from './dsComponents';
 import { normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs } from './uiSystem';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import { FinanceDocumentTemplate, safeFilePart, saveDocumentPng } from './ModalFinance';
 
 type Props = {
@@ -540,7 +540,7 @@ export default function RoomRentalTab(props: Props) {
         primaryAction={<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {!props.readOnly && selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
           {!props.readOnly && <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>}
-          <Button size="sm" variant="outline" icon={<MessageCircle size={14}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
+          <Button size="sm" variant="outline" icon={<ZaloMark size={18}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
         </div>}
         width={720}
         summary={<div className="rental-detail-summary">
