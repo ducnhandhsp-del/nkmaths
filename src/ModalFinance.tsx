@@ -29,7 +29,7 @@ const extractStudentId = (raw: unknown) => {
 
 const classIdOf = (c: ClassRecord | any) => normalizeClassCode(c);
 
-const safeFilePart = (value: unknown, fallback: string) => {
+export const safeFilePart = (value: unknown, fallback: string) => {
   const normalized = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
   return normalized.replace(/[<>:"/\\|?*\x00-\x1F]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || fallback;
 };
@@ -46,7 +46,7 @@ const waitForDocumentAssets = async (node: HTMLElement) => {
   }));
 };
 
-const saveDocumentPng = async (node: HTMLElement | null, filename: string) => {
+export const saveDocumentPng = async (node: HTMLElement | null, filename: string) => {
   if (!node) throw new Error('Không tìm thấy vùng nội dung chứng từ để tạo ảnh.');
   const previousWidth = node.style.width;
   const previousMaxWidth = node.style.maxWidth;

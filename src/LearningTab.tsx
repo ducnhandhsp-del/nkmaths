@@ -70,7 +70,6 @@ interface Props {
   onViewStudent: (s: Student) => void;
   onEditStudent: (s: Student) => void;
   onAddStudent: () => void;
-  onCollectFee?: (s: Student) => void;
   onBulkTransfer: (ss: Student[]) => void;
   onSaveTeacher: (form: any) => void | Promise<void>;
   onDeleteTeacher?: (t: DeleteTarget) => void;
@@ -126,7 +125,6 @@ export default function LearningTab(props: Props) {
           onViewStudent={props.onViewStudent}
           onEditStudent={props.onEditStudent}
           onAddStudent={props.onAddStudent}
-          onCollectFee={props.onCollectFee}
           onBulkTransfer={props.onBulkTransfer}
           curMo={props.curMo}
           curYr={props.curYr}

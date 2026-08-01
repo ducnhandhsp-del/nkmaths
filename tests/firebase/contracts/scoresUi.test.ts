@@ -96,4 +96,6 @@ assert.deepEqual(
   ['HS027', 'HS075', 'HS088'],
   'assessment roster combines date-valid enrollment with current-class compatibility fallback',
 );
+assert.doesNotMatch(scoresUiSource, /onClick=\{openRecordFlow\}/, 'score toolbar does not duplicate the per-assessment score action');
+assert.match(scoresUiSource, /assessments\.length > 10[\s\S]*?placeholder="Tìm khảo sát"/, 'assessment search appears only when the list is large enough');
 console.log('firebase scores UI contract tests ok');

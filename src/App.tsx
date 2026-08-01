@@ -739,7 +739,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onViewStudent={s => setVStudent(s)}
                   onEditStudent={s => { d.setEditStudent(s); setShowStudent(true); }}
                   onAddStudent={() => { d.setEditStudent(null); setShowStudent(true); }}
-                  onCollectFee={s => setVFinance(s)}
                   onBulkTransfer={ss => { d.setBulkStudents(ss); setShowBulkXfer(true); }}
                   onSaveTeacher={d.handleSaveTeacher}
                   onDeleteTeacher={t => setDelTarget(t)}

@@ -2,7 +2,7 @@
  * StudentsTab.tsx - man hinh quan ly du lieu hoc sinh goc.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ReceiptText, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
@@ -26,7 +26,6 @@ interface Props {
   onEditStudent: (s: Student) => void;
   onAddStudent: () => void;
   onBulkTransfer: (ss: Student[]) => void;
-  onCollectFee?: (s: Student) => void;
   curMo?: number;
   curYr?: number;
   payments: Payment[];
@@ -99,7 +98,6 @@ export default function StudentsTab({
   onViewStudent,
   onAddStudent,
   onBulkTransfer,
-  onCollectFee,
   payments,
   tlogs,
   baseTuition,
@@ -264,22 +262,11 @@ export default function StudentsTab({
             ) : (
               <span className="student-action-icon student-action-icon--empty" title="Chưa có số Zalo" aria-label={`Chưa có số Zalo ${capitalizeName(student.name)}`}>—</span>
             )}
-            {onCollectFee && isStudentActive(student) && (
-              <button
-                type="button"
-                title="Phiếu"
-                aria-label={`Phiếu thu ${capitalizeName(student.name)}`}
-                className="student-action-icon student-action-icon--receipt"
-                onClick={() => onCollectFee?.(student)}
-              >
-                <ReceiptText size={14} aria-hidden="true" />
-              </button>
-            )}
           </div>
         );
       },
     },
-  ], [onCollectFee, tuitionStateByStudent]);
+  ], [tuitionStateByStudent]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
@@ -391,15 +378,6 @@ export default function StudentsTab({
                         tone="zalo"
                       >
                         <ZaloMark size={18} />
-                      </MobileRecordAction>
-                    )}
-                    {onCollectFee && !inactive && (
-                      <MobileRecordAction
-                        title={`Phiếu thu ${capitalizeName(s.name)}`}
-                        tone="success"
-                        onClick={() => onCollectFee(s)}
-                      >
-                        <ReceiptText size={15} aria-hidden="true" />
                       </MobileRecordAction>
                     )}
                   </>

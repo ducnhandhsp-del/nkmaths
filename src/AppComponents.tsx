@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
+import { colors } from './ds';
 
 export type MobileActionFabAction = {
   key: string;
@@ -10,11 +11,11 @@ export type MobileActionFabAction = {
 };
 
 const FAB_TONES: Record<NonNullable<MobileActionFabAction['tone']>, { bg: string; color: string; border: string }> = {
-  primary: { bg: '#eef2ff', color: '#4f46e5', border: '#c7d2fe' },
-  success: { bg: '#ecfdf5', color: '#047857', border: '#bbf7d0' },
-  warning: { bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
-  danger: { bg: '#fff1f2', color: '#e11d48', border: '#fecaca' },
-  neutral: { bg: '#f8fafc', color: '#334155', border: '#e2e8f0' },
+  primary: { bg: colors.primary[50], color: colors.primary[500], border: colors.primary[200] },
+  success: { bg: colors.success[50], color: colors.success[600], border: colors.success[200] },
+  warning: { bg: colors.warning[50], color: colors.warning[600], border: colors.warning[200] },
+  danger: { bg: colors.danger[50], color: colors.danger[500], border: colors.danger[200] },
+  neutral: { bg: colors.neutral[50], color: colors.neutral[700], border: colors.neutral[200] },
   zalo: { bg: '#ecfeff', color: '#0891b2', border: '#a5f3fc' },
 };
 

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Banknote, CalendarDays, MessageCircle, Pencil, Plus, Printer, ReceiptText, Save, Wallet } from 'lucide-react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Banknote, CalendarDays, DollarSign, Download, MessageCircle, Pencil, Plus, ReceiptText, Save, Wallet } from 'lucide-react';
 
 import { Button, Input, Select } from './dsComponents';
 import { normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs } from './uiSystem';
+import { FinanceDocumentTemplate, safeFilePart, saveDocumentPng } from './ModalFinance';
 
 type Props = {
   centerName: string;
@@ -181,63 +183,62 @@ function PaymentModal({ period, saving, onClose, onSave }: {
   );
 }
 
+const RentalReceiptImageTemplate = forwardRef<HTMLDivElement, { payment: RentalPayment; row: RentalRow; centerName: string }>(({ payment, row, centerName }, ref) => {
+  const receiptNumber = payment.receiptNumber || payment.id;
+  const paymentMethod = payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt';
+  const rows = [
+    ['Ngày thu', dmy(payment.date)],
+    ['Người nộp', row.renterName || '---'],
+    ['Phòng / suất thuê', `${row.roomName || 'Phòng học'} · ${row.name}`],
+    ['Kỳ thu', `${dmy(row.period.startDate)} – ${dmy(row.period.endDate)}`],
+    ['Số buổi / đơn giá', `${row.period.plannedSessions} buổi · ${row.period.unitPrice.toLocaleString('vi-VN')}đ`],
+    ['Hình thức', paymentMethod],
+    ['Ghi chú', payment.note || 'Không có'],
+  ];
+  return <FinanceDocumentTemplate ref={ref} width={400}>
+    <article className="ltn-finance-document ltn-finance-document-receipt">
+      <header className="ltn-finance-document-header">
+        <div><div className="ltn-finance-document-type"><span className="ltn-finance-document-icon"><DollarSign size={15}/></span><span>Phiếu thu</span></div><h2>{centerName}</h2></div>
+        <div className="ltn-finance-document-number"><span>Số CT</span><strong>{receiptNumber}</strong></div>
+      </header>
+      <div className="ltn-finance-document-body">
+        <div className="ltn-finance-document-rows">{rows.map(([label, value]) => <div className="ltn-finance-document-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+        <div className="ltn-finance-document-amount"><span>Số tiền đã thu</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>
+      </div>
+    </article>
+  </FinanceDocumentTemplate>;
+});
+RentalReceiptImageTemplate.displayName = 'RentalReceiptImageTemplate';
+
 function RentalReceiptModal({ payment, row, centerName, onClose }: {
   payment: RentalPayment;
   row: RentalRow;
   centerName: string;
   onClose: () => void;
 }) {
-  const receiptNumber = payment.receiptNumber || payment.id;
-  const paymentMethod = payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt';
-  const createdTime = payment.createdAt ? new Date(payment.createdAt) : null;
-  const createdLabel = createdTime && !Number.isNaN(createdTime.getTime())
-    ? createdTime.toLocaleString('vi-VN')
-    : '—';
+  const documentRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const saveImage = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const receiptNumber = payment.receiptNumber || payment.id;
+      const filename = `phieu-thu-thue-phong-${safeFilePart(receiptNumber, 'phieu')}-${safeFilePart(row.renterName, 'nguoi-thue')}-${safeFilePart(payment.date, 'ngay-thu')}.png`;
+      await saveDocumentPng(documentRef.current, filename);
+      toast.success('Đã lưu ảnh phiếu thu thuê phòng PNG.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Không thể tạo ảnh phiếu thu thuê phòng.');
+    } finally { setExporting(false); }
+  };
 
   return (
     <div className="ltn-form-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose}/>
-      <div className="ltn-receipt-modal" style={{ position: 'relative' }}>
-        <article className="ltn-receipt-paper" id="rental-receipt">
-          <header className="ltn-receipt-top">
-            <div className="ltn-receipt-brand">
-              <div className="ltn-receipt-logo">Σ</div>
-              <div>
-                <h2>{centerName}</h2>
-                <p>Biên lai thu tiền thuê phòng</p>
-              </div>
-            </div>
-            <div className="ltn-receipt-meta">
-              <span>Phiếu thu</span>
-              <strong>{receiptNumber}</strong>
-            </div>
-          </header>
-          <div className="ltn-receipt-body">
-            <div className="ltn-receipt-grid">
-              <div className="ltn-receipt-info">
-                <div className="ltn-receipt-cell"><span>Người nộp</span><strong>{row.renterName || '—'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Liên hệ</span><strong>{normalizePhoneWithLeadingZero(row.renterPhone) || '—'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Suất thuê</span><strong>{row.name}</strong></div>
-                <div className="ltn-receipt-cell"><span>Phòng</span><strong>{row.roomName || 'Phòng học'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Kỳ thu</span><strong>{row.period.startDate}–{row.period.endDate}</strong></div>
-                <div className="ltn-receipt-cell"><span>Số buổi / đơn giá</span><strong>{row.period.plannedSessions} buổi · {row.period.unitPrice.toLocaleString('vi-VN')}đ</strong></div>
-                <div className="ltn-receipt-cell"><span>Số tiền đã thu</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>
-                <div className="ltn-receipt-cell"><span>Ngày thu</span><strong>{payment.date}</strong></div>
-                <div className="ltn-receipt-cell"><span>Hình thức</span><strong>{paymentMethod}</strong></div>
-                <div className="ltn-receipt-cell"><span>Ghi chú</span><strong>{payment.note || 'Không có'}</strong></div>
-              </div>
-              <aside className="ltn-receipt-qr-card rental-receipt-confirmation">
-                <div className="rental-receipt-stamp"><ReceiptText size={30}/><strong>ĐÃ THU</strong></div>
-                <span>Xác nhận lúc</span>
-                <b>{createdLabel}</b>
-              </aside>
-            </div>
-          </div>
-        </article>
-        <footer className="ltn-receipt-foot print:hidden">
-          <Button variant="outline" intent="neutral" onClick={onClose}>Đóng</Button>
-          <Button variant="outline" intent="neutral" icon={<Printer size={15}/>} onClick={() => window.print()}>In biên lai</Button>
-          <Button intent="primary" onClick={() => window.print()}>Tải PDF</Button>
+      <div className="ltn-finance-document-modal" style={{ position: 'relative' }}>
+        <RentalReceiptImageTemplate ref={documentRef} payment={payment} row={row} centerName={centerName}/>
+        <footer className="ltn-finance-document-actions print:hidden">
+          <Button intent="primary" fullWidth size="lg" loading={exporting} icon={<Download size={15}/>} onClick={saveImage}>{exporting ? 'Đang tạo ảnh...' : 'Lưu ảnh biên lai'}</Button>
+          <button onClick={onClose}>Đóng lại</button>
         </footer>
       </div>
     </div>

@@ -2,12 +2,12 @@ import type React from 'react';
 
 export const colors = {
   primary:   { 50:'#eef2ff',100:'#e0e7ff',200:'#c7d2fe',400:'#818cf8',500:'#4f46e5',600:'#4338ca',700:'#3730a3', grad:'linear-gradient(135deg,#4f46e5,#3730a3)' },
-  secondary: { 50:'#f5f3ff',400:'#a78bfa',500:'#8b5cf6',600:'#7c3aed', grad:'linear-gradient(135deg,#8b5cf6,#7c3aed)' },
-  success:   { 50:'#dcfce7',200:'#a7f3d0',500:'#10b981',600:'#065f46', grad:'linear-gradient(135deg,#10b981,#065f46)' },
-  warning:   { 50:'#fef3c7',200:'#fde68a',500:'#f59e0b',600:'#78350f', grad:'linear-gradient(135deg,#f59e0b,#78350f)' },
-  danger:    { 50:'#fee2e2',200:'#fecaca',500:'#ef4444',600:'#7f1d1d', grad:'linear-gradient(135deg,#ef4444,#7f1d1d)' },
-  info:      { 50:'#eff6ff',400:'#60a5fa',500:'#3b82f6',600:'#2563eb' },
-  teal:      { 50:'#f0fdfa',500:'#14b8a6',600:'#0d9488', grad:'linear-gradient(135deg,#14b8a6,#0d9488)' },
+  secondary: { 50:'#f5f3ff',200:'#ddd6fe',400:'#a78bfa',500:'#8b5cf6',600:'#7c3aed', grad:'linear-gradient(135deg,#8b5cf6,#7c3aed)' },
+  success:   { 50:'#ecfdf5',200:'#a7f3d0',500:'#059669',600:'#047857', grad:'linear-gradient(135deg,#059669,#047857)' },
+  warning:   { 50:'#fffbeb',200:'#fde68a',500:'#d97706',600:'#b45309', grad:'linear-gradient(135deg,#d97706,#b45309)' },
+  danger:    { 50:'#fff1f2',200:'#fecaca',500:'#e11d48',600:'#be123c', grad:'linear-gradient(135deg,#e11d48,#be123c)' },
+  info:      { 50:'#eff6ff',200:'#bfdbfe',400:'#60a5fa',500:'#3b82f6',600:'#2563eb' },
+  teal:      { 50:'#f0fdfa',200:'#99f6e4',500:'#14b8a6',600:'#0d9488', grad:'linear-gradient(135deg,#14b8a6,#0d9488)' },
   neutral:   { 0:'#ffffff',50:'#f8fafc',100:'#f1f3fb',200:'#e8eaf3',300:'#d8ddea',400:'#9ca3af',500:'#6b7280',600:'#475569',700:'#334155',800:'#1e293b',900:'#1a1d2e' },
   dark:      { grad:'linear-gradient(180deg,#0f1f3d 0%,#0a1628 100%)' },
 } as const;
@@ -33,7 +33,7 @@ export const transition = { fast:'all 0.12s ease',normal:'all 0.18s ease',slow:'
 export const zIndex = { base:0,raised:10,dropdown:20,sticky:30,fab:40,header:50,modal:100,toast:200 } as const;
 export const intent = {
   primary:   { bg:colors.primary[500],   hover:colors.primary[600],   light:colors.primary[50],   border:colors.primary[200],   text:colors.primary[600],   shadow:shadows.primary },
-  secondary: { bg:colors.secondary[500], hover:colors.secondary[600], light:colors.secondary[50], border:'#ddd6fe',              text:colors.secondary[600], shadow:'0 8px 24px rgba(139,92,246,0.35)' },
+  secondary: { bg:colors.secondary[500], hover:colors.secondary[600], light:colors.secondary[50], border:colors.secondary[200], text:colors.secondary[600], shadow:'0 8px 24px rgba(139,92,246,0.35)' },
   success:   { bg:colors.success[500],   hover:colors.success[600],   light:colors.success[50],   border:colors.success[200],   text:colors.success[600],   shadow:shadows.success },
   warning:   { bg:colors.warning[500],   hover:colors.warning[600],   light:colors.warning[50],   border:colors.warning[200],   text:colors.warning[600],   shadow:shadows.warning },
   danger:    { bg:colors.danger[500],    hover:colors.danger[600],    light:colors.danger[50],    border:colors.danger[200],    text:colors.danger[600],    shadow:shadows.danger  },

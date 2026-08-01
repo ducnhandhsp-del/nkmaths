@@ -46,10 +46,10 @@ const TONE: Record<UiTone, { solid: string; text: string; bg: string; border: st
   success: { solid: colors.success[500], text: colors.success[600], bg: colors.success[50], border: colors.success[200], grad: colors.success.grad },
   warning: { solid: colors.warning[500], text: colors.warning[600], bg: colors.warning[50], border: colors.warning[200], grad: colors.warning.grad },
   danger:  { solid: colors.danger[500],  text: colors.danger[600],  bg: colors.danger[50],  border: colors.danger[200],  grad: colors.danger.grad },
-  info:    { solid: colors.info[500],    text: colors.info[600],    bg: colors.info[50],    border: '#bae6fd',          grad: 'linear-gradient(135deg,#3b82f6,#2563eb)' },
+  info:    { solid: colors.info[500],    text: colors.info[600],    bg: colors.info[50],    border: colors.info[200],    grad: 'linear-gradient(135deg,#3b82f6,#2563eb)' },
   neutral: { solid: colors.neutral[500], text: colors.neutral[600], bg: colors.neutral[50], border: colors.neutral[200], grad: 'linear-gradient(135deg,#64748b,#334155)' },
-  violet:  { solid: colors.secondary[500], text: colors.secondary[600], bg: colors.secondary[50], border: '#ddd6fe', grad: colors.secondary.grad },
-  teal:    { solid: colors.teal[500],    text: colors.teal[600],    bg: colors.teal[50],    border: '#99f6e4',          grad: colors.teal.grad },
+  violet:  { solid: colors.secondary[500], text: colors.secondary[600], bg: colors.secondary[50], border: colors.secondary[200], grad: colors.secondary.grad },
+  teal:    { solid: colors.teal[500],    text: colors.teal[600],    bg: colors.teal[50],    border: colors.teal[200],    grad: colors.teal.grad },
 };
 
 export type DetailMetricTone = 'violet' | 'amber' | 'emerald' | 'sky' | 'rose';
@@ -68,11 +68,11 @@ export function DetailMetric({
   truncate?: boolean;
 }) {
   const cfg = {
-    violet: { bg: '#f5f3ff', color: '#7c3aed' },
-    amber: { bg: '#fffbeb', color: '#d97706' },
-    emerald: { bg: '#ecfdf5', color: '#059669' },
-    sky: { bg: '#f0f9ff', color: '#0284c7' },
-    rose: { bg: '#fff1f2', color: '#e11d48' },
+    violet: { bg: colors.secondary[50], color: colors.secondary[600] },
+    amber: { bg: colors.warning[50], color: colors.warning[500] },
+    emerald: { bg: colors.success[50], color: colors.success[500] },
+    sky: { bg: colors.info[50], color: colors.info[600] },
+    rose: { bg: colors.danger[50], color: colors.danger[500] },
   }[tone];
   return (
     <div style={{ background: cfg.bg, borderRadius: 8, padding: '10px 8px', minWidth: 0, textAlign: 'center' }}>

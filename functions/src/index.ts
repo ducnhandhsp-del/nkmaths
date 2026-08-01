@@ -14,6 +14,7 @@ import { executeOperationsWrite, OPERATIONS_WRITE_CONTRACT } from './operations/
 import { executeScoresWrite, SCORES_WRITE_CONTRACT } from './scores/service';
 import { executeFinanceWrite, FINANCE_WRITE_CONTRACT } from './finance/service';
 import { executeReportsWrite, REPORTS_WRITE_CONTRACT } from './reports/service';
+import { monthEndRequestId, previousLocalMonthKey } from './reports/monthEnd';
 import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './training/contracts';
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
@@ -127,6 +128,31 @@ export const financeWrite = onCall({ region: REGION, enforceAppCheck: !emulator 
 });
 
 export const reportsWrite = onCall({region:REGION,enforceAppCheck:!emulator},async request=>{const data=request.data&&typeof request.data==='object'?request.data as Record<string,unknown>:{};const command=data.command&&typeof data.command==='object'?data.command as Record<string,unknown>:{};const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'reports','reports-v1');const result=await executeReportsWrite(db,actor,data);logEvent('reports_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(REPORTS_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('reports_write',{requestId,action,outcome:'rejected'});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác báo cáo/cài đặt.');}});
+
+export const tuitionMonthEndSnapshot = onSchedule({
+  region: REGION,
+  schedule: '10 0 1 * *',
+  timeZone: 'Asia/Ho_Chi_Minh',
+  retryCount: 2,
+  timeoutSeconds: 300,
+  memory: '512MiB',
+}, async () => {
+  const monthKey = previousLocalMonthKey();
+  const requestId = monthEndRequestId(monthKey);
+  try {
+    await requireDomainWritesEnabled(db, 'reports', 'reports-v1');
+    const actor = { uid: 'system:tuition-month-end', role: 'owner' as const, capabilities: ['reports.rebuild' as const] };
+    const result = await executeReportsWrite(db, actor, {
+      action: 'rebuildTuitionMonthlySnapshot',
+      command: { requestId, payload: { monthKey }, reason: `Tự động chốt công nợ cuối tháng ${monthKey}` },
+    }, 'scheduled-job');
+    logEvent('tuition_month_end_snapshot', { requestId, monthKey, outcome: 'success' });
+    void result;
+  } catch (error) {
+    logEvent('tuition_month_end_snapshot', { requestId, monthKey, outcome: 'failed', ...safeErrorMetadata(error) });
+    throw error;
+  }
+});
 
 const rentalCallableOptions = { region: REGION, enforceAppCheck: !emulator } as const;
 const rentalRequestId = (data: unknown): string => {

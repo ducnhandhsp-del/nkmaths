@@ -19,11 +19,11 @@ const activeInMonth=(data:FirebaseFirestore.DocumentData,start:string,end:string
  return data.status==='active'||Boolean(started&&(!ended||ended>=start));
 };
 
-export async function executeReportsWrite(db:Firestore,actor:Actor,raw:unknown){
+export async function executeReportsWrite(db:Firestore,actor:Actor,raw:unknown,source:'admin-web'|'scheduled-job'='admin-web'){
  const input=row(raw),action=str(input.action),command=parseWriteCommand<Row>(input.command);if(!['rebuildMonthlySummaries','rebuildTuitionMonthlySnapshot','saveAppSettings'].includes(action))throw new HttpsError('invalid-argument','Thao tác báo cáo/cài đặt không hợp lệ.');
  if(action==='saveAppSettings')requireCapability(actor,'settings.manage');
  if(action==='rebuildMonthlySummaries'||action==='rebuildTuitionMonthlySnapshot')requireCapability(actor,'reports.rebuild');
- return runIdempotentCommand<Record<string,unknown>>({db,actor,requestId:command.requestId,action:`reports.${action}`,payload:command.payload,entityType:action==='saveAppSettings'?'settings':action==='rebuildTuitionMonthlySnapshot'?'tuitionMonthlySnapshot':'monthlySummary',execute:async tx=>{
+ return runIdempotentCommand<Record<string,unknown>>({db,actor,requestId:command.requestId,action:`reports.${action}`,payload:command.payload,entityType:action==='saveAppSettings'?'settings':action==='rebuildTuitionMonthlySnapshot'?'tuitionMonthlySnapshot':'monthlySummary',source,execute:async tx=>{
   const now=Timestamp.now();
   if(action==='saveAppSettings'){
    const ref=db.doc('settings/app'),snap=await tx.get(ref),current=snap.exists?Number(snap.get('version')||0):0;if(command.expectedVersion!=null&&command.expectedVersion!==current)throw new HttpsError('aborted','Cài đặt đã thay đổi, hãy tải lại.');

@@ -24,6 +24,7 @@ type IdempotentCommandOptions<T> = {
   action: string;
   payload: unknown;
   entityType: string;
+  source?: 'admin-web' | 'scheduled-job';
   execute: (transaction: Transaction) => Promise<{ entityId: string; result: T; audit?: Record<string, unknown> }>;
 };
 
@@ -71,7 +72,7 @@ export async function runIdempotentCommand<T>(options: IdempotentCommandOptions<
       requestId: options.requestId,
       occurredAt: now,
       resultCode: 'SUCCESS',
-      source: 'admin-web',
+      source: options.source || 'admin-web',
       ...normalizeAuditMetadata(execution.audit),
     });
     transaction.create(idempotencyRef, {
