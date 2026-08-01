@@ -500,6 +500,39 @@ assert.deepEqual(
 );
 assert.equal(sameMonthTwoReceiptAccount.totalOutstandingAmount, 600000, 'only cycle three remains due after two receipts');
 
+const explicitCycleAccount = getTuitionAccountState({
+  student: cycleStudent,
+  classes: [twoSlotClass],
+  payments: [
+    { ...payments[0], id: 'PT-EXPLICIT-2', date: '02/07/2026', tuitionCycleId: 'cycle-002', tuitionCycleOrdinal: 2 },
+    { ...payments[0], id: 'PT-EXPLICIT-1', date: '20/07/2026', tuitionCycleId: 'cycle-001', tuitionCycleOrdinal: 1 },
+    { ...payments[0], id: 'PT-DRAFT-3', date: '21/07/2026', tuitionCycleId: 'cycle-003', tuitionCycleOrdinal: 3, status: 'draft' },
+  ],
+  tlogs: twentyAttendances,
+  baseTuition: 600000,
+});
+assert.deepEqual(
+  explicitCycleAccount.cycles.slice(0, 3).map(cycle => cycle.payment?.id || null),
+  ['PT-EXPLICIT-1', 'PT-EXPLICIT-2', null],
+  'explicit tuitionCycleId is authoritative and draft receipts do not close a cycle',
+);
+assert.equal(explicitCycleAccount.totalOutstandingAmount, 600000, 'draft receipts do not reduce tuition debt');
+
+const adjustedAllocationAccount = getTuitionAccountState({
+  student: cycleStudent,
+  classes: [twoSlotClass],
+  payments: [
+    { ...payments[0], id: 'PT-ADJ-1', tuitionCycleId: 'cycle-001', tuitionCycleOrdinal: 1 },
+    { ...payments[0], id: 'PT-ADJ-2', tuitionCycleId: 'cycle-002', effectiveTuitionCycleId: 'cycle-002-r001', adjustmentCount: 3, feeAdjustmentAmount: 100000, refundedAmount: 100000 },
+  ],
+  tlogs: twentyAttendances,
+  baseTuition: 600000,
+});
+assert.equal(adjustedAllocationAccount.cycles[1].cycleId, 'cycle-002-r001', 'cycle transfer keeps the receipt immutable but changes its effective allocation');
+assert.equal(adjustedAllocationAccount.cycles[1].status, 'overdue', 'fee increase and refund reopen an underpaid historical cycle');
+assert.equal(adjustedAllocationAccount.cycles[1].outstandingAmount, 200000, 'adjusted debt uses effective fee minus net amount after refunds');
+assert.equal(adjustedAllocationAccount.totalOutstandingAmount, 800000, 'adjusted debt is combined with the current unpaid cycle');
+
 const earlyReceiptAccount = getTuitionAccountState({
   student: cycleStudent,
   classes: [twoSlotClass],

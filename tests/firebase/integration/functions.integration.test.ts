@@ -51,6 +51,31 @@ assert.equal(renewedAuthResponse.status, 200);
 const renewedAuthData = await renewedAuthResponse.json() as { idToken: string };
 assert.ok(renewedAuthData.idToken);
 
+const adminAuthResponse = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-api-key', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'admin@example.test', password: 'local-only-password', returnSecureToken: true }),
+});
+assert.equal(adminAuthResponse.status, 200);
+const adminAuthData = await adminAuthResponse.json() as { localId: string };
+const adminClaimsResponse = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-api-key', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    localId: adminAuthData.localId,
+    customAttributes: JSON.stringify({ role: 'admin', appAccess: true }),
+  }),
+});
+assert.equal(adminClaimsResponse.status, 200);
+const renewedAdminResponse = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-api-key', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'admin@example.test', password: 'local-only-password', returnSecureToken: true }),
+});
+assert.equal(renewedAdminResponse.status, 200);
+const renewedAdminData = await renewedAdminResponse.json() as { idToken: string };
+assert.ok(renewedAdminData.idToken);
+
 const testEnv = await initializeTestEnvironment({
   projectId: 'demo-nk-local',
   firestore: { host: '127.0.0.1', port: 8080 },
@@ -61,6 +86,7 @@ try {
   await testEnv.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db, `users/${authData.localId}`), { role: 'owner', status: 'active' });
+    await setDoc(doc(db, `users/${adminAuthData.localId}`), { role: 'admin', status: 'active', capabilities: [] });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true, domains: {} });
     await setDoc(doc(db, 'rentalPricePlans/standard-90'), {
       schemaVersion: 1,
@@ -131,6 +157,8 @@ try {
 
   const classWrite = await call('trainingWrite', { action: 'saveClass', command: { requestId: '00000000-0000-4000-8000-000000000202', payload: { id: 'LOP12A', name: 'Lớp 12A', teacherId: 'GV0001', defaultTuition: 600000, schedule: [{ weekday: 2, startTime: '18:00', endTime: '19:30' }, { weekday: 6, startTime: '18:00', endTime: '19:30' }] } } });
   assert.equal(classWrite.response.status, 200, JSON.stringify(classWrite.body));
+  const targetClassWrite = await call('trainingWrite', { action: 'saveClass', command: { requestId: '00000000-0000-4000-8000-000000000205', payload: { id: 'LOP12B', name: 'Lớp 12B', teacherId: 'GV0001', defaultTuition: 700000, schedule: [{ weekday: 3, startTime: '18:00', endTime: '19:30' }, { weekday: 6, startTime: '18:00', endTime: '19:30' }] } } });
+  assert.equal(targetClassWrite.response.status, 200, JSON.stringify(targetClassWrite.body));
 
   const studentWrite = await call('trainingWrite', { action: 'saveStudent', command: { requestId: '00000000-0000-4000-8000-000000000203', payload: { id: 'HS0001', name: 'Học sinh Fixture', parentPhone: '0123456789', startDate: '2026-07-01', status: 'active' } } });
   assert.equal(studentWrite.response.status, 200, JSON.stringify(studentWrite.body));
@@ -204,16 +232,67 @@ try {
     await setDoc(doc(db,'tuitionAccounts/HS0001'),{schemaVersion:1,version:1,studentId:'HS0001',status:'due',outstandingAmount:600000,collectibleCycleCount:1,currentCycleId:'cycle-001',oldestUnpaidCycleId:'cycle-001'});
     await setDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001'),{schemaVersion:1,version:1,studentId:'HS0001',classId:'LOP12A',tuitionMonth:7,tuitionYear:2026,amountDue:600000,status:'due'});
   });
+  const paymentWithoutCycle=await call('financeWrite',{action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000500',payload:{id:'PT_NO_CYCLE',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-05',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'cash'}}});
+  assert.notEqual(paymentWithoutCycle.response.status,200);
   const paymentCommand={action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000501',payload:{id:'PT001',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-05',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'Chuyển khoản',tuitionCycleId:'cycle-001'}}};
   const paymentWrite=await call('financeWrite',paymentCommand);assert.equal(paymentWrite.response.status,200,JSON.stringify(paymentWrite.body));assert.equal((paymentWrite.body.result?.data as {status:string}).status,'confirmed');
   const paymentReplay=await call('financeWrite',paymentCommand);assert.deepEqual(paymentReplay.body.result?.data,paymentWrite.body.result?.data);
   const expenseWrite=await call('financeWrite',{action:'saveExpense',command:{requestId:'00000000-0000-4000-8000-000000000502',payload:{id:'PC001',expenseDate:'2026-07-05',category:'Văn phòng',amount:100000,content:'Giấy in'}}});assert.equal(expenseWrite.response.status,200,JSON.stringify(expenseWrite.body));
-  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001')),expense=await getDoc(doc(db,'expenses/PC001'));assert.equal(payment.data()?.method,'bank');assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.paymentId,'PT001');assert.equal(account.data()?.outstandingAmount,0);assert.equal(expense.data()?.status,'confirmed');});
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001')),expense=await getDoc(doc(db,'expenses/PC001'));assert.equal(payment.data()?.method,'bank');assert.equal(payment.data()?.templateVersion,'finance-document-v1');assert.equal(payment.data()?.documentSnapshot?.studentName,'Học sinh Fixture');assert.equal(payment.data()?.documentSnapshot?.classId,'LOP12A');assert.equal(payment.data()?.documentSnapshot?.amount,600000);assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.paymentId,'PT001');assert.equal(account.data()?.outstandingAmount,0);assert.equal(expense.data()?.status,'confirmed');assert.equal(expense.data()?.templateVersion,'finance-document-v1');assert.equal(expense.data()?.documentSnapshot?.amount,100000);});
+  const adminVoidConfirmed=await call('financeWrite',{action:'voidPayment',command:{requestId:'00000000-0000-4000-8000-000000000504',expectedVersion:1,payload:{id:'PT001'},reason:'Admin must not void confirmed'}},renewedAdminData.idToken);
+  assert.notEqual(adminVoidConfirmed.response.status,200);
   const voidPayment=await call('financeWrite',{action:'voidPayment',command:{requestId:'00000000-0000-4000-8000-000000000503',expectedVersion:1,payload:{id:'PT001'},reason:'Emulator rollback'}});assert.equal(voidPayment.response.status,200,JSON.stringify(voidPayment.body));
   await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001'));assert.equal(payment.data()?.status,'voided');assert.equal(cycle.data()?.status,'due');assert.equal(account.data()?.outstandingAmount,600000);});
+  const adminDraftExpense=await call('financeWrite',{action:'saveExpense',command:{requestId:'00000000-0000-4000-8000-000000000505',payload:{id:'PC_ADMIN_DRAFT',expenseDate:'2026-07-05',category:'Văn phòng',amount:50000,content:'Nháp admin'}}},renewedAdminData.idToken);
+  assert.equal(adminDraftExpense.response.status,200,JSON.stringify(adminDraftExpense.body));
+  assert.equal((adminDraftExpense.body.result?.data as {status:string}).status,'draft');
+  const adminRebuildDenied=await call('reportsWrite',{action:'rebuildMonthlySummaries',command:{requestId:'00000000-0000-4000-8000-000000000506',payload:{monthKey:'2026-07'},reason:'Admin must not rebuild'}},renewedAdminData.idToken);
+  assert.notEqual(adminRebuildDenied.response.status,200);
+  await testEnv.withSecurityRulesDisabled(async context=>{
+    await setDoc(doc(context.firestore(),`users/${adminAuthData.localId}`),{role:'admin',status:'active',capabilities:['finance.confirm']});
+  });
+  const adminConfirmedExpense=await call('financeWrite',{action:'saveExpense',command:{requestId:'00000000-0000-4000-8000-000000000507',payload:{id:'PC_ADMIN_CONFIRMED',expenseDate:'2026-07-05',category:'Văn phòng',amount:200000,content:'Admin được ủy quyền xác nhận'}}},renewedAdminData.idToken);
+  assert.equal(adminConfirmedExpense.response.status,200,JSON.stringify(adminConfirmedExpense.body));
+  assert.equal((adminConfirmedExpense.body.result?.data as {status:string}).status,'confirmed');
+  const currentCyclePayment=await call('financeWrite',{action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000508',payload:{id:'PT002',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-06',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'cash',tuitionCycleId:'cycle-001'}}});
+  assert.equal(currentCyclePayment.response.status,200,JSON.stringify(currentCyclePayment.body));
+  const nextCyclePayment=await call('financeWrite',{action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000509',payload:{id:'PT003',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-06',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'bank',tuitionCycleId:'cycle-002'}}});
+  assert.equal(nextCyclePayment.response.status,200,JSON.stringify(nextCyclePayment.body));
+  const tooFarFuturePayment=await call('financeWrite',{action:'savePayment',command:{requestId:'00000000-0000-4000-8000-000000000510',payload:{id:'PT004',studentId:'HS0001',classId:'LOP12A',paidDate:'2026-07-06',tuitionMonth:7,tuitionYear:2026,amount:600000,method:'bank',tuitionCycleId:'cycle-003'}}});
+  assert.notEqual(tooFarFuturePayment.response.status,200);
+  await testEnv.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore(),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002')),draft=await getDoc(doc(db,'expenses/PC_ADMIN_DRAFT'));
+    assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.snapshotVersion,'tuition-cycle-snapshot-v1');assert.equal(cycle.data()?.snapshotProvenance,'exact-cycle-snapshot');assert.equal(cycle.data()?.classSnapshot?.classId,'LOP12A');assert.equal(cycle.data()?.scheduleSnapshot?.targetSessions,8);assert.equal(draft.data()?.status,'draft');
+  });
+  const transferToNewClass=await call('trainingWrite',{action:'transferStudents',command:{requestId:'00000000-0000-4000-8000-000000000511',payload:{studentIds:['HS0001'],targetClassId:'LOP12B',transferDate:'2026-07-07'},reason:'Transfer before prepaid cycle starts'}});
+  assert.equal(transferToNewClass.response.status,200,JSON.stringify(transferToNewClass.body));
+  const adminAdjustmentDenied=await call('financeWrite',{action:'saveAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000512',payload:{id:'DC_ADMIN_DENIED',paymentId:'PT003',type:'cycle_transfer',targetClassId:'LOP12B',effectiveDate:'2026-07-07'},reason:'Admin cannot transfer'}},renewedAdminData.idToken);
+  assert.notEqual(adminAdjustmentDenied.response.status,200);
+  const cycleTransfer=await call('financeWrite',{action:'saveAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000513',payload:{id:'DC_TRANSFER_001',paymentId:'PT003',type:'cycle_transfer',targetClassId:'LOP12B',effectiveDate:'2026-07-07'},reason:'Học sinh chuyển sang lớp 12B trước khi cycle bắt đầu'}});
+  assert.equal(cycleTransfer.response.status,200,JSON.stringify(cycleTransfer.body));
+  assert.equal((cycleTransfer.body.result?.data as {targetCycleId:string}).targetCycleId,'cycle-002-r001');
+  const feeAdjustment=await call('financeWrite',{action:'saveAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000514',payload:{id:'DC_FEE_001',paymentId:'PT003',type:'fee_adjustment',direction:'increase',amount:100000,effectiveDate:'2026-07-07'},reason:'Mức phí lớp mới cao hơn 100.000 đồng'}});
+  assert.equal(feeAdjustment.response.status,200,JSON.stringify(feeAdjustment.body));
+  const refundAdjustment=await call('financeWrite',{action:'saveAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000515',payload:{id:'DC_REFUND_001',paymentId:'PT003',type:'refund',amount:100000,effectiveDate:'2026-07-08'},reason:'Hoàn một phần theo quyết định owner'}});
+  assert.equal(refundAdjustment.response.status,200,JSON.stringify(refundAdjustment.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT003')),source=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002')),target=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002-r001')),adjustment=await getDoc(doc(db,'financeAdjustments/DC_TRANSFER_001'));
+    assert.equal(payment.data()?.tuitionCycleId,'cycle-002');assert.equal(payment.data()?.classId,'LOP12A');assert.equal(source.data()?.status,'transferred');assert.equal(target.data()?.classId,'LOP12B');assert.equal(target.data()?.adjustedAmountDue,700000);assert.equal(target.data()?.refundedAmount,100000);assert.equal(adjustment.data()?.paymentSnapshot?.tuitionCycleId,'cycle-002');assert.equal(adjustment.data()?.beforeSnapshot?.classId,'LOP12A');assert.equal(adjustment.data()?.afterSnapshot?.classId,'LOP12B');
+  });
+  const adminReverseDenied=await call('financeWrite',{action:'reverseAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000516',payload:{id:'DAO_ADMIN_DENIED',adjustmentId:'DC_REFUND_001',effectiveDate:'2026-07-09'},reason:'Admin cannot reverse'}},renewedAdminData.idToken);
+  assert.notEqual(adminReverseDenied.response.status,200);
+  const reverseRefund=await call('financeWrite',{action:'reverseAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000517',payload:{id:'DAO_REFUND_001',adjustmentId:'DC_REFUND_001',effectiveDate:'2026-07-09'},reason:'Đảo hoàn tiền nhập nhầm'}});
+  assert.equal(reverseRefund.response.status,200,JSON.stringify(reverseRefund.body));
+  const nonLifoReverse=await call('financeWrite',{action:'reverseAdjustment',command:{requestId:'00000000-0000-4000-8000-000000000518',payload:{id:'DAO_TRANSFER_EARLY',adjustmentId:'DC_TRANSFER_001',effectiveDate:'2026-07-09'},reason:'Must reverse latest active adjustment first'}});
+  assert.notEqual(nonLifoReverse.response.status,200);
+  const financeReconciliation=await call('financeWrite',{action:'reconcileFinance',command:{requestId:'00000000-0000-4000-8000-000000000519',payload:{id:'DSTS_001'},reason:'T06 emulator reconciliation'}});
+  assert.equal(financeReconciliation.response.status,200,JSON.stringify(financeReconciliation.body));
+  const tuitionSnapshotWrite=await call('reportsWrite',{action:'rebuildTuitionMonthlySnapshot',command:{requestId:'00000000-0000-4000-8000-000000000520',payload:{monthKey:'2026-07'},reason:'T06 historical tuition snapshot'}});
+  assert.equal(tuitionSnapshotWrite.response.status,200,JSON.stringify(tuitionSnapshotWrite.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),original=await getDoc(doc(db,'financeAdjustments/DC_REFUND_001')),reversal=await getDoc(doc(db,'financeAdjustments/DAO_REFUND_001')),target=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002-r001')),snapshot=await getDoc(doc(db,'tuitionMonthlySnapshots/2026-07')),reconciliationDoc=await getDoc(doc(db,'financeReconciliations/DSTS_001'));assert.equal(original.data()?.status,'confirmed');assert.equal(reversal.data()?.type,'reversal');assert.equal(reversal.data()?.reversesAdjustmentId,'DC_REFUND_001');assert.equal(target.data()?.refundedAmount,0);assert.equal(snapshot.data()?.domain,'tuition_debt');assert.equal(snapshot.data()?.quality,'exact');assert.ok(snapshot.data()?.rows.every((row:{snapshotVersion:string;targetSessions:number})=>row.snapshotVersion==='tuition-cycle-snapshot-v1'&&row.targetSessions===8));assert.ok(reconciliationDoc.exists());});
   const reportCommand={action:'rebuildMonthlySummaries',command:{requestId:'00000000-0000-4000-8000-000000000601',payload:{monthKey:'2026-07'},reason:'Emulator aggregate'}};const reportWrite=await call('reportsWrite',reportCommand);assert.equal(reportWrite.response.status,200,JSON.stringify(reportWrite.body));assert.equal((reportWrite.body.result?.data as {summaryCount:number}).summaryCount,4);const reportReplay=await call('reportsWrite',reportCommand);assert.deepEqual(reportReplay.body.result?.data,reportWrite.body.result?.data);
   const settingsWrite=await call('reportsWrite',{action:'saveAppSettings',command:{requestId:'00000000-0000-4000-8000-000000000602',payload:{defaultTuition:600000,schoolYear:'2026-2027',tuitionDueDay:15}}});assert.equal(settingsWrite.response.status,200,JSON.stringify(settingsWrite.body));
-  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),financeSummary=await getDoc(doc(db,'monthlySummaries/2026-07-finance')),settings=await getDoc(doc(db,'settings/app'));assert.equal(financeSummary.data()?.paymentCount,0);assert.equal(financeSummary.data()?.expenseTotal,100000);assert.equal(settings.data()?.tuitionDueDay,15);});
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),financeSummary=await getDoc(doc(db,'monthlySummaries/2026-07-finance')),settings=await getDoc(doc(db,'settings/app'));assert.equal(financeSummary.data()?.paymentCount,2);assert.equal(financeSummary.data()?.paymentTotal,1200000);assert.equal(financeSummary.data()?.expenseTotal,300000);assert.equal(financeSummary.data()?.refundTotal,0);assert.equal(financeSummary.data()?.refundReversalCount,1);assert.equal(settings.data()?.tuitionDueDay,15);});
 
   const create = await call('rentalCreateSlot', {
     requestId: '00000000-0000-4000-8000-000000000101',

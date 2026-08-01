@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { DOMAIN_KEYS, SYSTEM_CAPABILITIES_CONTRACT, type DomainKey } from './contracts';
+import { DOMAIN_KEYS, SYSTEM_CAPABILITIES_CONTRACT, type Actor, type DomainKey } from './contracts';
 
 type DomainCapability = {
   state: string;
@@ -33,7 +33,7 @@ export function lockedDomainCapabilities(): Record<DomainKey, DomainCapability> 
   }])) as Record<DomainKey, DomainCapability>;
 }
 
-export async function buildSystemCapabilities(db: Firestore) {
+export async function buildSystemCapabilities(db: Firestore, actor?: Actor) {
   const routing = await db.doc('settings/backendRouting').get();
   const data = routing.exists ? routing.data() || {} : {};
   const configuredDomains = data.domains && typeof data.domains === 'object' ? data.domains as Record<string, Partial<DomainCapability>> : {};
@@ -62,6 +62,7 @@ export async function buildSystemCapabilities(db: Firestore) {
       message: typeof data.message === 'string' ? data.message : undefined,
       expectedEndAt: typeof data.expectedEndAt === 'string' ? data.expectedEndAt : undefined,
     },
+    ...(actor ? { actor: { role: actor.role, capabilities: actor.capabilities } } : {}),
     domains,
   };
 }

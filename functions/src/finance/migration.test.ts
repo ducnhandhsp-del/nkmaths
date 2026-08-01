@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { buildFinanceDeploymentApprovalHash, buildFinanceMigrationPlan, sanitizedFinanceReport, type GasFinanceSnapshot } from './migration';
+import { tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './tuitionCycles';
+
+assert.equal(tuitionCycleIdFromOrdinal(1), 'cycle-001');
+assert.equal(tuitionCycleIdFromOrdinal(12), 'cycle-012');
+assert.equal(tuitionCycleOrdinal('cycle-012'), 12);
+assert.equal(tuitionCycleOrdinal('cycle-000'), null);
 
 const attendanceList = [{ maHS: 'HS001', trangThai: 'Có mặt' }, { maHS: 'HS002', trangThai: 'Có mặt' }];
 const source = {

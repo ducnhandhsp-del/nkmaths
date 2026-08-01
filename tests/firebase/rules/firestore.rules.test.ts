@@ -28,6 +28,9 @@ try {
     await setDoc(doc(db, 'tuitionAccounts/HS001/cycles/cycle-001'), { studentId: 'HS001', status: 'due' });
     await setDoc(doc(db, 'payments/PT001'), { studentId: 'HS001', amount: 600000, status: 'confirmed' });
     await setDoc(doc(db, 'expenses/PC001'), { amount: 100000, status: 'confirmed' });
+    await setDoc(doc(db, 'financeAdjustments/DC001'), { paymentId: 'PT001', type: 'refund', amount: 100000, status: 'confirmed' });
+    await setDoc(doc(db, 'financeReconciliations/DS001'), { status: 'balanced', issueCount: 0 });
+    await setDoc(doc(db, 'tuitionMonthlySnapshots/2026-07'), { domain: 'tuition_debt', monthKey: '2026-07', quality: 'exact' });
     await setDoc(doc(db, 'monthlySummaries/finance_2026-07'), { domain: 'finance', monthKey: '2026-07' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
@@ -84,6 +87,18 @@ try {
   await assertSucceeds(getDocs(query(collection(adminDb, 'expenses'), limit(100))));
   await assertFails(getDocs(collection(adminDb, 'expenses')));
   await assertFails(setDoc(doc(adminDb, 'expenses/PC002'), { amount: 1 }));
+  await assertSucceeds(getDoc(doc(adminDb, 'financeAdjustments/DC001')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'financeAdjustments'), limit(100))));
+  await assertFails(getDocs(collection(adminDb, 'financeAdjustments')));
+  await assertFails(setDoc(doc(adminDb, 'financeAdjustments/DC002'), { amount: 1 }));
+  await assertSucceeds(getDoc(doc(adminDb, 'financeReconciliations/DS001')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'financeReconciliations'), limit(20))));
+  await assertFails(getDocs(query(collection(adminDb, 'financeReconciliations'), limit(21))));
+  await assertFails(setDoc(doc(adminDb, 'financeReconciliations/DS002'), { status: 'balanced' }));
+  await assertSucceeds(getDoc(doc(adminDb, 'tuitionMonthlySnapshots/2026-07')));
+  await assertSucceeds(getDocs(query(collection(adminDb, 'tuitionMonthlySnapshots'), limit(50))));
+  await assertFails(getDocs(query(collection(adminDb, 'tuitionMonthlySnapshots'), limit(51))));
+  await assertFails(setDoc(doc(adminDb, 'tuitionMonthlySnapshots/2026-08'), { domain: 'tuition_debt' }));
   await assertSucceeds(getDoc(doc(adminDb, 'monthlySummaries/finance_2026-07')));
   await assertSucceeds(getDocs(query(collection(adminDb, 'monthlySummaries'), limit(50))));
   await assertFails(getDocs(query(collection(adminDb, 'monthlySummaries'), limit(51))));

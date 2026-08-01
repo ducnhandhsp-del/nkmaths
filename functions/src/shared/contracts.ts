@@ -11,6 +11,7 @@ export type DomainKey = typeof DOMAIN_KEYS[number];
 export type Actor = {
   uid: string;
   role: 'owner' | 'admin';
+  capabilities: import('./permissions').ActionCapability[];
 };
 
 export type ApiEnvelope<T> = {

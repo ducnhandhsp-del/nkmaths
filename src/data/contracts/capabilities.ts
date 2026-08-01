@@ -2,6 +2,21 @@ import { DOMAIN_KEYS, isRecord, parseApiEnvelope, type ApiEnvelope, type DomainK
 
 export const SYSTEM_CAPABILITIES_CONTRACT = 'system-capabilities-v1';
 
+export type ActionCapability =
+  | 'finance.view'
+  | 'finance.create'
+  | 'finance.confirm'
+  | 'finance.void'
+  | 'finance.adjust'
+  | 'finance.transfer'
+  | 'finance.refund'
+  | 'finance.reconcile'
+  | 'reports.view'
+  | 'reports.rebuild'
+  | 'settings.manage'
+  | 'data.migrate'
+  | 'users.manage';
+
 export type DomainCapability = {
   state: DomainState;
   readSource: 'gas' | 'firebase';
@@ -21,6 +36,10 @@ export type SystemCapabilities = {
     globalWriteLocked: boolean;
     message?: string;
     expectedEndAt?: string;
+  };
+  actor?: {
+    role: 'owner' | 'admin';
+    capabilities: ActionCapability[];
   };
   domains: Record<DomainKey, DomainCapability>;
 };
@@ -48,9 +67,18 @@ export function parseSystemCapabilities(value: unknown): SystemCapabilities {
     throw new Error('Capabilities maintenance không hợp lệ.');
   }
   if (!isRecord(value.domains)) throw new Error('Capabilities domains không hợp lệ.');
+  if (value.actor != null) {
+    if (!isRecord(value.actor) || !['owner', 'admin'].includes(String(value.actor.role)) || !Array.isArray(value.actor.capabilities)) {
+      throw new Error('Actor capabilities không hợp lệ.');
+    }
+  }
 
   const domains = Object.fromEntries(DOMAIN_KEYS.map(key => [key, parseDomainCapability(value.domains[key])])) as Record<DomainKey, DomainCapability>;
   return { ...value, contractVersion: SYSTEM_CAPABILITIES_CONTRACT, domains } as SystemCapabilities;
+}
+
+export function hasActionCapability(capabilities: SystemCapabilities | null, capability: ActionCapability): boolean {
+  return capabilities?.actor?.capabilities.includes(capability) === true;
 }
 
 export function parseSystemCapabilitiesEnvelope(raw: unknown): ApiEnvelope<SystemCapabilities> {

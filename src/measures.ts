@@ -133,13 +133,27 @@ export const buildPaidMap = (
 ): Map<string, Set<string>> => {
   const m = new Map<string, Set<string>>();
   payments.forEach(p => {
-    if (Number(p.amount) <= 0) return;
+    if (!isConfirmedPayment(p) || Number(p.amount) <= 0) return;
     if (!m.has(p.studentId)) m.set(p.studentId, new Set());
     const period = getPaymentTuitionPeriod(p, curYr);
     if (!period) return;
     m.get(p.studentId)!.add(periodKey(period));
   });
   return m;
+};
+
+export const isConfirmedPayment = (payment: Payment): boolean => !payment.status || payment.status === 'confirmed';
+export const isConfirmedExpense = (expense: Expense): boolean => !expense.status || expense.status === 'confirmed';
+
+export const tuitionCycleIdFromOrdinal = (ordinal: number): string =>
+  Number.isSafeInteger(ordinal) && ordinal >= 1 && ordinal <= 999
+    ? `cycle-${String(ordinal).padStart(3, '0')}`
+    : '';
+
+export const tuitionCycleOrdinal = (cycleId: unknown): number | null => {
+  const match = /^cycle-(\d{3})(?:-r\d{3})?$/i.exec(String(cycleId || '').trim());
+  const ordinal = match ? Number(match[1]) : 0;
+  return Number.isSafeInteger(ordinal) && ordinal >= 1 ? ordinal : null;
 };
 
 export const getPaymentTuitionPeriod = (payment: Payment, fallbackYear?: number): Period | null => {
@@ -164,7 +178,7 @@ export const getUniquePaidStudentIdsByReceiptPeriod = (payments: Payment[], peri
   payments.forEach(payment => {
     const receiptPeriod = getPaymentReceiptPeriod(payment);
     const studentId = String(payment.studentId || '').trim();
-    if (!studentId || Number(payment.amount) <= 0) return;
+    if (!isConfirmedPayment(payment) || !studentId || Number(payment.amount) <= 0) return;
     if (receiptPeriod?.m === period.m && receiptPeriod?.y === period.y) ids.add(studentId);
   });
   return ids;
@@ -191,7 +205,7 @@ export const calcPaidPct = (paidCount: number, totalActive: number): number =>
 /** Tổng thu trong tháng/năm */
 export const calcMonthlyRevenue = (payments: Payment[], mo: number, yr: number): number =>
   payments.filter(p => {
-    if (Number(p.amount) <= 0) return false;
+    if (!isConfirmedPayment(p) || Number(p.amount) <= 0) return false;
     const period = getPaymentReceiptPeriod(p);
     return period?.m === mo && period?.y === yr;
   }).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
@@ -199,7 +213,7 @@ export const calcMonthlyRevenue = (payments: Payment[], mo: number, yr: number):
 /** Tổng chi trong tháng/năm */
 export const calcMonthlyExpense = (expenses: Expense[], mo: number, yr: number): number =>
   expenses.filter(e => {
-    if (Number(e.amount) <= 0) return false;
+    if (!isConfirmedExpense(e) || (Number(e.amount) <= 0 && e.sourceType !== 'tuition_refund_reversal')) return false;
     const period = parsePeriod(e.date || '');
     return period?.m === mo && period?.y === yr;
   }).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -462,7 +476,7 @@ export const getMonthlyTuitionState = ({
   const inactive = !isStudentActiveInMonth(student, period);
   const billable = !inactive && isStudentBillableInMonth(student, period);
   const periodPayments = payments.filter(payment => {
-    if (payment.studentId !== student.id || Number(payment.amount) <= 0) return false;
+    if (!isConfirmedPayment(payment) || payment.studentId !== student.id || Number(payment.amount) <= 0) return false;
     const paymentPeriod = getPaymentTuitionPeriod(payment);
     return paymentPeriod?.m === period.m && paymentPeriod?.y === period.y;
   });
@@ -549,6 +563,7 @@ export interface TuitionCycleState {
 }
 
 export interface TuitionCycleItem {
+  cycleId: string;
   cycleIndex: number;
   startAttendanceIndex: number;
   endAttendanceIndex: number;
@@ -685,6 +700,7 @@ export const getTuitionAccountState = ({
     }))
     .filter(row => (
       row.payment.studentId === student.id
+      && isConfirmedPayment(row.payment)
       && Number(row.payment.amount) > 0
       && row.receiptTs > 0
       && (!snapshotTs || row.receiptTs <= snapshotTs)
@@ -705,19 +721,48 @@ export const getTuitionAccountState = ({
     }
   }
 
+  const paymentByCycle = new Map<number, typeof orderedPayments[number]>();
+  const legacyPayments: typeof orderedPayments = [];
+  orderedPayments.forEach(item => {
+    const explicitOrdinal = Number(item.payment.effectiveTuitionCycleOrdinal)
+      || tuitionCycleOrdinal(item.payment.effectiveTuitionCycleId)
+      || Number(item.payment.tuitionCycleOrdinal)
+      || tuitionCycleOrdinal(item.payment.tuitionCycleId);
+    if (!explicitOrdinal) {
+      legacyPayments.push(item);
+      return;
+    }
+    if (paymentByCycle.has(explicitOrdinal)) {
+      reviewReasons.push('duplicate_cycle_allocation');
+      return;
+    }
+    paymentByCycle.set(explicitOrdinal, item);
+  });
+  legacyPayments.forEach(item => {
+    let inferredOrdinal = 1;
+    while (paymentByCycle.has(inferredOrdinal)) inferredOrdinal += 1;
+    paymentByCycle.set(inferredOrdinal, item);
+  });
+
   const attendanceCycleIndex = target > 0
     ? Math.max(1, Math.ceil(attendanceCount / target))
     : 1;
-  const cycleCount = Math.max(1, attendanceCycleIndex, orderedPayments.length);
+  const allocatedCycleIndexes = Array.from(paymentByCycle.keys());
+  const cycleCount = Math.max(1, attendanceCycleIndex, ...allocatedCycleIndexes);
   const cycles: TuitionCycleItem[] = Array.from({ length: cycleCount }, (_, offset) => {
     const cycleIndex = offset + 1;
+    const allocatedPayment = paymentByCycle.get(cycleIndex)?.payment;
+    const cycleId = String(allocatedPayment?.effectiveTuitionCycleId || tuitionCycleIdFromOrdinal(cycleIndex));
     const startAttendanceIndex = offset * target + 1;
     const endAttendanceIndex = cycleIndex * target;
     const done = target > 0
       ? Math.max(0, Math.min(target, attendanceCount - offset * target))
       : 0;
-    const payment = orderedPayments[offset]?.payment;
-    const paid = !!payment;
+    const payment = allocatedPayment;
+    const hasAdjustment = !!payment && (Number(payment.adjustmentCount || 0) > 0 || Number(payment.feeAdjustmentAmount || 0) !== 0 || Number(payment.refundedAmount || 0) > 0);
+    const effectiveAmountDue = Math.max(0, baseTuition + Number(payment?.feeAdjustmentAmount || 0));
+    const netPaidAmount = payment ? Math.max(0, Number(payment.amount || 0) - Number(payment.refundedAmount || 0)) : 0;
+    const paid = !!payment && (!hasAdjustment || netPaidAmount >= effectiveAmountDue);
     let status: TuitionStatus;
     if (notStartedAtSnapshot) status = 'not_started';
     else if (target <= 0) status = inactive ? 'inactive' : 'no_schedule';
@@ -727,10 +772,13 @@ export const getTuitionAccountState = ({
     else if (cycleIndex < attendanceCycleIndex) status = 'overdue';
     else if (cycleIndex === attendanceCycleIndex && done >= collectionThreshold) status = 'due';
     else status = 'not_due';
-    const paidAmount = payment ? Number(payment.amount) || 0 : 0;
-    const adjustedPayment = !!payment && baseTuition > 0 && paidAmount !== baseTuition;
-    const outstandingAmount = status === 'due' || status === 'overdue' ? baseTuition : 0;
+    const paidAmount = netPaidAmount;
+    const adjustedPayment = !!payment && (hasAdjustment || (baseTuition > 0 && paidAmount !== baseTuition));
+    const outstandingAmount = status === 'due' || status === 'overdue'
+      ? hasAdjustment ? Math.max(0, effectiveAmountDue - paidAmount) : baseTuition
+      : 0;
     return {
+      cycleId,
       cycleIndex,
       startAttendanceIndex,
       endAttendanceIndex,
@@ -857,7 +905,7 @@ export const getTuitionPeriodState = ({
   const inactive = !isStudentActiveInMonth(student, period);
   const billable = !inactive && isStudentBillableInMonth(student, period);
   const payment = payments.find(p => {
-    if (p.studentId !== student.id || Number(p.amount) <= 0) return false;
+    if (!isConfirmedPayment(p) || p.studentId !== student.id || Number(p.amount) <= 0) return false;
     const paymentPeriod = getPaymentTuitionPeriod(p);
     return paymentPeriod?.m === period.m && paymentPeriod?.y === period.y;
   });
@@ -1053,7 +1101,7 @@ export const buildChartData = (payments: Payment[], expenses: Expense[]): ChartP
     }
     return null;
   };
-  payments.forEach(p => { const amount = Number(p.amount); const k = toKey(p.date); if (amount > 0 && k && cmap[k]) cmap[k].Thu += amount / 1e6; });
-  expenses.forEach(e => { const amount = Number(e.amount); const k = toKey(e.date); if (amount > 0 && k && cmap[k]) cmap[k].Chi += amount / 1e6; });
+  payments.forEach(p => { const amount = Number(p.amount); const k = toKey(p.date); if (isConfirmedPayment(p) && amount > 0 && k && cmap[k]) cmap[k].Thu += amount / 1e6; });
+  expenses.forEach(e => { const amount = Number(e.amount); const k = toKey(e.date); if (isConfirmedExpense(e) && (amount > 0 || e.sourceType === 'tuition_refund_reversal') && k && cmap[k]) cmap[k].Chi += amount / 1e6; });
   return Object.values(cmap);
 };

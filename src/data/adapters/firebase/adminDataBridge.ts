@@ -16,6 +16,7 @@ export type FirebaseAdminCoreSnapshot = {
   logs: Row[];
   py: Row[];
   ex: Row[];
+  fa: Row[];
   leaveRequests: Row[];
   monthlySummaries: Row[];
   appSettings: FirebaseAppSettings | null;
@@ -127,6 +128,8 @@ export function mapFirebasePayment(item: Row): Row {
     MaHS: item.studentId || '',
     MaLop: item.classId || '',
     teacherId: item.teacherId || '',
+    tuitionCycleId: item.tuitionCycleId || '',
+    tuitionCycleOrdinal: Number(item.tuitionCycleOrdinal || 0),
     NgayThu: item.paidDate || '',
     SoTien: Number(item.amount || 0),
     HinhThuc: item.method || '',
@@ -137,6 +140,9 @@ export function mapFirebasePayment(item: Row): Row {
     ThangHP: item.tuitionMonth || 0,
     NamHP: item.tuitionYear || 0,
     status: item.status,
+    templateVersion: item.templateVersion || '',
+    documentSnapshot: item.documentSnapshot || null,
+    createdBy: item.createdBy || '',
     version: Number(item.version || 0),
     CreatedAt: item.createdAt,
     UpdatedAt: item.updatedAt,
@@ -154,9 +160,33 @@ export function mapFirebaseExpense(item: Row): Row {
     NguoiChi: item.spender || item.spenderName || '',
     GhiChu: item.note || '',
     status: item.status,
+    templateVersion: item.templateVersion || '',
+    documentSnapshot: item.documentSnapshot || null,
+    createdBy: item.createdBy || '',
     version: Number(item.version || 0),
     CreatedAt: item.createdAt,
     UpdatedAt: item.updatedAt,
+  };
+}
+
+export function mapFirebaseFinanceAdjustment(item: Row): Row {
+  return {
+    id: item.id,
+    adjustmentNumber: item.adjustmentNumber || item.id,
+    type: item.type || '',
+    originalType: item.originalType || '',
+    reversesAdjustmentId: item.reversesAdjustmentId || '',
+    paymentId: item.paymentId || '',
+    studentId: item.studentId || '',
+    sourceCycleId: item.sourceCycleId || '',
+    targetCycleId: item.targetCycleId || '',
+    amount: Number(item.amount || 0),
+    signedAmount: Number(item.signedAmount || 0),
+    effectiveDate: item.effectiveDate || '',
+    reason: item.reason || '',
+    status: item.status || 'confirmed',
+    createdBy: item.createdBy || '',
+    createdAt: item.createdAt,
   };
 }
 
@@ -165,7 +195,7 @@ export async function loadFirebaseAdminCore(
 ): Promise<FirebaseAdminCoreSnapshot> {
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
-  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, leaveDocs, monthlySummaries, appSettings] =
+  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings] =
     await Promise.all([
       readCollectionPages(db, 'students'),
       readCollectionPages(db, 'teachers'),
@@ -173,6 +203,9 @@ export async function loadFirebaseAdminCore(
       readCollectionPages(db, 'lessonSessions'),
       readCollectionPages(db, 'payments'),
       readCollectionPages(db, 'expenses'),
+      readCollectionPages(db, 'financeAdjustments'),
+      readCollectionPages(db, 'financeReconciliations', 20),
+      readCollectionPages(db, 'tuitionMonthlySnapshots', 50),
       readCollectionPages(db, 'leaveRequests'),
       readCollectionPages(db, 'monthlySummaries', 50),
       readAppSettings(db),
@@ -244,8 +277,63 @@ export async function loadFirebaseAdminCore(
     };
   }));
 
-  const payments = paymentDocs.map(mapFirebasePayment);
-  const expenses = expenseDocs.map(mapFirebaseExpense);
+  const adjustments = adjustmentDocs.map(mapFirebaseFinanceAdjustment);
+  const adjustmentsByPayment = new Map<string, Row[]>();
+  adjustments.filter(item => item.status === 'confirmed').forEach(item => {
+    const items = adjustmentsByPayment.get(String(item.paymentId)) || [];
+    items.push(item);
+    adjustmentsByPayment.set(String(item.paymentId), items);
+  });
+  const payments = paymentDocs.map(item => {
+    const mapped = mapFirebasePayment(item);
+    const linked = (adjustmentsByPayment.get(String(item.id)) || [])
+      .slice()
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+    const reversedIds = new Set(linked.filter(adjustment => adjustment.type === 'reversal').map(adjustment => String(adjustment.reversesAdjustmentId || '')));
+    const active = linked.filter(adjustment => adjustment.type !== 'reversal' && !reversedIds.has(String(adjustment.id)));
+    const latestTransfer = active.filter(adjustment => adjustment.type === 'cycle_transfer').at(-1);
+    const feeAdjustmentAmount = active.filter(adjustment => adjustment.type === 'fee_adjustment').reduce((sum, adjustment) => sum + Number(adjustment.signedAmount || 0), 0);
+    const refundedAmount = active.filter(adjustment => adjustment.type === 'refund').reduce((sum, adjustment) => sum + Number(adjustment.amount || 0), 0);
+    return {
+      ...mapped,
+      effectiveTuitionCycleId: latestTransfer?.targetCycleId || mapped.tuitionCycleId,
+      feeAdjustmentAmount,
+      refundedAmount,
+      adjustmentCount: linked.length,
+      activeAdjustmentCount: active.length,
+    };
+  });
+  const refundExpenses = adjustments.filter(item => item.status === 'confirmed' && item.type === 'refund').map(item => ({
+    id: item.id,
+    MaPhieuChi: item.adjustmentNumber || item.id,
+    NgayChi: item.effectiveDate,
+    SoTien: Number(item.amount || 0),
+    HangMuc: 'Hoàn học phí',
+    NoiDung: `Hoàn tiền phiếu thu ${item.paymentId}`,
+    NguoiChi: '',
+    GhiChu: item.reason || '',
+    status: 'confirmed',
+    sourceType: 'tuition_refund',
+    linkedPaymentId: item.paymentId,
+    createdBy: item.createdBy || '',
+    CreatedAt: item.createdAt,
+  }));
+  const refundReversals = adjustments.filter(item => item.status === 'confirmed' && item.type === 'reversal' && item.originalType === 'refund').map(item => ({
+    id: item.id,
+    MaPhieuChi: item.adjustmentNumber || item.id,
+    NgayChi: item.effectiveDate,
+    SoTien: -Number(item.amount || 0),
+    HangMuc: 'Đảo hoàn học phí',
+    NoiDung: `Đảo hoàn tiền phiếu thu ${item.paymentId}`,
+    NguoiChi: '',
+    GhiChu: item.reason || '',
+    status: 'confirmed',
+    sourceType: 'tuition_refund_reversal',
+    linkedPaymentId: item.paymentId,
+    createdBy: item.createdBy || '',
+    CreatedAt: item.createdAt,
+  }));
+  const expenses = [...expenseDocs.map(mapFirebaseExpense), ...refundExpenses, ...refundReversals];
   const teachers = teacherDocs.map(item => ({
     id: item.id,
     MaGV: item.teacherCode || item.id,
@@ -291,8 +379,9 @@ export async function loadFirebaseAdminCore(
     logs,
     py: payments,
     ex: expenses,
+    fa: adjustments,
     leaveRequests,
-    monthlySummaries,
+    monthlySummaries: [...monthlySummaries, ...tuitionSnapshots],
     appSettings,
     integrity: {
       counts: {
@@ -303,6 +392,7 @@ export async function loadFirebaseAdminCore(
       // Keep inactive/tombstoned identities available for historical-reference
       // validation without exposing them again in the current student roster.
       knownStudentIds: studentDocs.map(item => String(item.id || '').trim()).filter(Boolean),
+      financeReconciliation: reconciliationDocs.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0],
       sourceCounts: {
         students: studentDocs.length,
         classes: classDocs.length,
@@ -310,6 +400,7 @@ export async function loadFirebaseAdminCore(
         lessons: lessonDocs.length,
         payments: paymentDocs.length,
         expenses: expenseDocs.length,
+        financeAdjustments: adjustmentDocs.length,
         monthlySummaries: monthlySummaries.length,
       },
     },

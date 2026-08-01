@@ -15,9 +15,9 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import toast from 'react-hot-toast';
 
-import type { Student, Payment, Expense, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState, CoreIntegritySummary } from './types';
+import type { Student, Payment, Expense, FinanceAdjustment, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState, CoreIntegritySummary } from './types';
 import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText, normalizeClassCode } from './helpers';
-import { buildChartData } from './measures';
+import { buildChartData, isConfirmedExpense, isConfirmedPayment } from './measures';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
@@ -80,6 +80,15 @@ function txPayments(raw: any[], hs: Student[]): Payment[] {
       thangHP:     Number(p.ThangHP || p.thangHP) || 0,
       namHP:       Number(p.NamHP || p.namHP)   || 0,
       maLop:       String(p.MaLop || p.maLop || p.classId || p['Mã Lớp'] || p['Mã lớp'] || p['Ma Lop'] || ''),
+      tuitionCycleId: String(p.tuitionCycleId || p.TuitionCycleId || ''),
+      tuitionCycleOrdinal: Number(p.tuitionCycleOrdinal || p.TuitionCycleOrdinal || 0),
+      effectiveTuitionCycleId: String(p.effectiveTuitionCycleId || p.tuitionCycleId || p.TuitionCycleId || ''),
+      effectiveTuitionCycleOrdinal: Number(p.effectiveTuitionCycleOrdinal || p.tuitionCycleOrdinal || p.TuitionCycleOrdinal || 0),
+      feeAdjustmentAmount: Number(p.feeAdjustmentAmount || 0),
+      refundedAmount: Number(p.refundedAmount || 0),
+      adjustmentCount: Number(p.adjustmentCount || 0),
+      status:      (p.status === 'draft' || p.status === 'voided' ? p.status : 'confirmed') as Payment['status'],
+      createdBy:   String(p.createdBy || ''),
       createdAt:   String(p.createdAt || p.CreatedAt || ''),
       updatedAt:   String(p.updatedAt || p.UpdatedAt || ''),
       version:     Number(p.version || 0),
@@ -102,11 +111,34 @@ function txExpenses(raw: any[]): any[] {
       category:    String(e.HangMuc || e['Hạng mục']     || e.category    || ''),
       amount:      Number(e.SoTien || e['Số tiền']      || e.amount) || 0,
       spender:     String(e.NguoiChi || e['Người chi']    || e.spender || ''),
+      sourceType:  (e.sourceType === 'tuition_refund' || e.sourceType === 'tuition_refund_reversal') ? e.sourceType : 'expense',
+      linkedPaymentId: String(e.linkedPaymentId || ''),
+      status:      (e.status === 'draft' || e.status === 'voided' ? e.status : 'confirmed') as Expense['status'],
+      createdBy:   String(e.createdBy || ''),
       createdAt:   String(e.createdAt || e.CreatedAt || ''),
       updatedAt:   String(e.updatedAt || e.UpdatedAt || ''),
       version:     Number(e.version || 0),
     };
   });
+}
+
+function txAdjustments(raw: any[]): FinanceAdjustment[] {
+  return raw.filter(item => item && item.status !== 'voided').map(item => ({
+    id: String(item.id || ''),
+    adjustmentNumber: String(item.adjustmentNumber || item.id || ''),
+    type: item.type,
+    paymentId: String(item.paymentId || ''),
+    studentId: String(item.studentId || ''),
+    sourceCycleId: String(item.sourceCycleId || ''),
+    targetCycleId: String(item.targetCycleId || ''),
+    amount: Number(item.amount || 0),
+    signedAmount: Number(item.signedAmount || 0),
+    effectiveDate: formatDate(String(item.effectiveDate || '')),
+    reason: String(item.reason || ''),
+    status: 'confirmed',
+    createdBy: String(item.createdBy || ''),
+    createdAt: String(item.createdAt || ''),
+  }));
 }
 
 /**
@@ -254,12 +286,13 @@ function txMaterials(raw: any[]): Material[] {
 ═══════════════════════════════════════════════════════════════════ */
 
 // v4 requires canonical MaLop on every cached class record.
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 6;
 
 type CachePayload = {
   hs: Student[];
   py: Payment[];
   ex: Expense[];
+  fa: FinanceAdjustment[];
   uCls: any[];
   logs: any[];
   teachers?: Teacher[];
@@ -275,6 +308,7 @@ const emptyCachePayload = (): CachePayload => ({
   hs: [],
   py: [],
   ex: [],
+  fa: [],
   uCls: [],
   logs: [],
 });
@@ -304,6 +338,7 @@ const readCacheSnapshot = (
       hs: Array.isArray(parsed.hs) ? parsed.hs : [],
       py: Array.isArray(parsed.py) ? parsed.py : [],
       ex: Array.isArray(parsed.ex) ? parsed.ex : [],
+      fa: Array.isArray(parsed.fa) ? parsed.fa : [],
       uCls: Array.isArray(parsed.uCls) ? parsed.uCls : [],
       logs: Array.isArray(parsed.logs) ? parsed.logs : [],
       teachers: Array.isArray(parsed.teachers) ? parsed.teachers : undefined,
@@ -326,6 +361,7 @@ const buildCachePayload = ({
   hs,
   py,
   ex,
+  fa,
   cls,
   logs,
   teachers,
@@ -339,6 +375,7 @@ const buildCachePayload = ({
   hs: Student[];
   py: Payment[];
   ex: Expense[];
+  fa: FinanceAdjustment[];
   cls: any[];
   logs: any[];
   teachers: Teacher[];
@@ -352,6 +389,7 @@ const buildCachePayload = ({
   hs,
   py,
   ex,
+  fa,
   uCls: cls,
   logs,
   teachers,
@@ -392,6 +430,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   const [uClasses,      setUClasses]      = useState<any[]>(() => initialCache?.uCls || []);
   const [payments,      setPayments]      = useState<Payment[]>(() => initialCache?.py || []);
   const [expenses,      setExpenses]      = useState<any[]>(() => initialCache?.ex || []);
+  const [financeAdjustments, setFinanceAdjustments] = useState<FinanceAdjustment[]>(() => initialCache?.fa || []);
   const [tlogs,         setTlogs]         = useState<any[]>(() => initialCache?.logs || []);
   const [teachers,      setTeachers]      = useState<Teacher[]>(() => initialCache?.teachers || loadLocal<Teacher[]>('ltn-teachers', []));
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>(() => initialCache?.leaveRequests || loadLocal<LeaveRequest[]>('ltn-leaves', []));
@@ -407,8 +446,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
   /* FIX L3: summary là useMemo — tự cập nhật ngay khi payments/expenses thay đổi (kể cả optimistic) */
   const summary = useMemo(() => ({
-    totalRevenue: payments.reduce((s, p) => s + (Number(p.amount) > 0 ? Number(p.amount) : 0), 0),
-    totalExpense: expenses.reduce((s, e: any) => s + (Number(e.amount) > 0 ? Number(e.amount) : 0), 0),
+    totalRevenue: payments.reduce((s, p) => s + (isConfirmedPayment(p) && Number(p.amount) > 0 ? Number(p.amount) : 0), 0),
+    totalExpense: expenses.reduce((s, e: Expense) => s + (isConfirmedExpense(e) && (Number(e.amount) > 0 || e.sourceType === 'tuition_refund_reversal') ? Number(e.amount) : 0), 0),
     chart:        buildChartData(payments, expenses),
   }), [payments, expenses]);
 
@@ -432,6 +471,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     setStudents(cache.hs || []);
     setPayments(cache.py || []);
     setExpenses(cache.ex || []);
+    setFinanceAdjustments(cache.fa || []);
     setUClasses(cache.uCls || []);
     setTlogs(cache.logs || []);
     setIntegrity(cache.integrity);
@@ -494,6 +534,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const rawStudents  = raw.hs  || raw.students    || [];
       const rawPayments  = raw.py  || raw.payments     || [];
       const rawExpenses  = raw.ex  || raw.expenses     || [];
+      const rawAdjustments = raw.fa || raw.financeAdjustments || [];
       const rawLogs      = raw.logs || raw.teachingLogs || [];
       const rawClasses   = raw.uCls || raw.classes     || [];
       const rawTeachers  = raw.tv  || raw.teachers     || [];
@@ -502,6 +543,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const hs   = txStudents(rawStudents, tl);
       const py   = txPayments(rawPayments, hs);
       const ex   = txExpenses(rawExpenses);
+      const fa   = txAdjustments(rawAdjustments);
       const logs = txLogs(rawLogs, tl);
       const cls  = txClasses(rawClasses, tl);
 
@@ -515,6 +557,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       setStudents(hs);
       setPayments(py);
       setExpenses(ex);
+      setFinanceAdjustments(fa);
       setUClasses(cls);
       setTlogs(logs);
       setIntegrity(newIntegrity);
@@ -546,7 +589,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       /* FIX D2: cache gộp tất cả → 1 nguồn thống nhất */
       try {
         localStorage.setItem(cacheKey, JSON.stringify(buildCachePayload({
-          hs, py, ex, cls, logs,
+          hs, py, ex, fa, cls, logs,
           teachers: newTeachers,
           materials: newMaterials,
           leaveRequests: newLeaves,
@@ -668,7 +711,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   }, [backendConfig.profile, loadData]);
 
   return {
-    students, uClasses, payments, expenses, tlogs,
+    students, uClasses, payments, expenses, financeAdjustments, tlogs,
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     liveReady: backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase'),

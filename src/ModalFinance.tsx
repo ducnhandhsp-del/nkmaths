@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
 import toast from 'react-hot-toast';
-import { Save, DollarSign, Printer, TrendingDown, MessageCircle } from 'lucide-react';
-import { fmtVND, formatDate, makeVietQR, BANK_DEFAULT, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
-import { getPaymentTuitionPeriod, getTuitionAccountState } from './measures';
+import html2canvas from 'html2canvas';
+import { Save, DollarSign, Download, TrendingDown, MessageCircle } from 'lucide-react';
+import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
+import { getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary } from './uiSystem';
-import type { Student, Payment, Expense, ClassRecord, TeachingLog } from './types';
+import type { Student, Payment, Expense, ClassRecord, TeachingLog, FinanceAdjustment } from './types';
 
 /* ─── Layout constants (same pattern as DiaryModal) ──────────────── */
 const FS_WRAP: React.CSSProperties = {
@@ -27,6 +28,121 @@ const extractStudentId = (raw: unknown) => {
 };
 
 const classIdOf = (c: ClassRecord | any) => normalizeClassCode(c);
+
+const safeFilePart = (value: unknown, fallback: string) => {
+  const normalized = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+  return normalized.replace(/[<>:"/\\|?*\x00-\x1F]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80) || fallback;
+};
+
+const waitForDocumentAssets = async (node: HTMLElement) => {
+  if (document.fonts?.ready) await document.fonts.ready;
+  const images = Array.from(node.querySelectorAll('img'));
+  await Promise.all(images.map(async image => {
+    if (!image.complete || !image.naturalWidth) await new Promise<void>((resolve, reject) => {
+      image.addEventListener('load', () => resolve(), { once: true });
+      image.addEventListener('error', () => reject(new Error(`Không tải được ảnh ${image.alt || 'trong chứng từ'}.`)), { once: true });
+    });
+    if (typeof image.decode === 'function') await image.decode();
+  }));
+};
+
+const saveDocumentPng = async (node: HTMLElement | null, filename: string) => {
+  if (!node) throw new Error('Không tìm thấy vùng nội dung chứng từ để tạo ảnh.');
+  const previousWidth = node.style.width;
+  const previousMaxWidth = node.style.maxWidth;
+  const exportWidth = Number(node.dataset.financeDocumentWidth || 760);
+  try {
+    node.style.width = `${exportWidth}px`;
+    node.style.maxWidth = 'none';
+    await waitForDocumentAssets(node);
+    const canvas = await html2canvas(node, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false, width: node.scrollWidth, height: node.scrollHeight, windowWidth: node.scrollWidth, windowHeight: node.scrollHeight });
+    if (!canvas.width || !canvas.height) throw new Error('Ảnh chứng từ tạo ra không có nội dung.');
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png', 1));
+    if (!blob?.size) throw new Error('Không thể tạo file PNG hợp lệ.');
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } finally {
+    node.style.width = previousWidth;
+    node.style.maxWidth = previousMaxWidth;
+  }
+};
+
+export const FinanceDocumentTemplate = forwardRef<HTMLDivElement, { children: React.ReactNode; width?: number }>(({ children, width = 760 }, ref) => (
+  <div ref={ref} data-finance-document data-finance-document-width={width} style={{ width: '100%', minWidth: 0, background: '#fff' }}>{children}</div>
+));
+FinanceDocumentTemplate.displayName = 'FinanceDocumentTemplate';
+
+type FinanceDocumentRow = { label: string; value: React.ReactNode };
+
+function FinanceDocumentModal({ kind, centerName, documentNumber, rows, amount, amountLabel, filename, saveLabel, successMessage, errorMessage, onClose }: {
+  kind: 'receipt' | 'expense';
+  centerName: string;
+  documentNumber: string;
+  rows: FinanceDocumentRow[];
+  amount: number;
+  amountLabel: string;
+  filename: string;
+  saveLabel: string;
+  successMessage: string;
+  errorMessage: string;
+  onClose: () => void;
+}) {
+  const documentRef = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const isReceipt = kind === 'receipt';
+  const saveImage = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await saveDocumentPng(documentRef.current, filename);
+      toast.success(successMessage);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : errorMessage);
+    } finally { setExporting(false); }
+  };
+
+  return (
+    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
+      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} />
+      <div className="ltn-finance-document-modal" style={{ position: 'relative' }}>
+        <FinanceDocumentTemplate ref={documentRef} width={400}>
+          <article className={`ltn-finance-document ltn-finance-document-${kind}`}>
+            <header className="ltn-finance-document-header">
+              <div>
+                <div className="ltn-finance-document-type">
+                  <span className="ltn-finance-document-icon">{isReceipt ? <DollarSign size={15}/> : <TrendingDown size={15}/>}</span>
+                  <span>{isReceipt ? 'Phiếu thu' : 'Phiếu chi'}</span>
+                </div>
+                <h2>{centerName}</h2>
+              </div>
+              <div className="ltn-finance-document-number"><span>Số CT</span><strong>{documentNumber || '---'}</strong></div>
+            </header>
+            <div className="ltn-finance-document-body">
+              <div className="ltn-finance-document-rows">
+                {rows.map(item => (
+                  <div className="ltn-finance-document-row" key={item.label}>
+                    <span>{item.label}</span><strong>{item.value}</strong>
+                  </div>
+                ))}
+              </div>
+              <div className="ltn-finance-document-amount">
+                <span>{amountLabel}</span><strong>{fmtVND(amount)}</strong>
+              </div>
+            </div>
+          </article>
+        </FinanceDocumentTemplate>
+        <footer className="ltn-finance-document-actions print:hidden">
+          <Button intent={isReceipt ? 'primary' : 'danger'} fullWidth size="lg" loading={exporting} icon={<Download size={15}/>} onClick={saveImage}>{exporting ? 'Đang tạo ảnh...' : saveLabel}</Button>
+          <button onClick={onClose}>Đóng lại</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
 
 const teacherOf = (c: ClassRecord | any) =>
   fixVietnameseText(c?.['Giáo viên'] || c?.['GiÃ¡o viÃªn'] || c?.GiaoVien || c?.teacherName || '');
@@ -90,6 +206,7 @@ export function PaymentFormModal({
   baseTuition,
   editingPayment,
   initialPayment,
+  canConfirm = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -103,6 +220,7 @@ export function PaymentFormModal({
   baseTuition: number;
   editingPayment?: Payment | null;
   initialPayment?: any | null;
+  canConfirm?: boolean;
 }) {
   const today = localDateStr();
   const curMo = new Date().getMonth() + 1;
@@ -127,6 +245,7 @@ export function PaymentFormModal({
         note: editingPayment.note || '',
         date: toInputDate(editingPayment.date),
         docNum: editingPayment.docNum || '',
+        tuitionCycleId: editingPayment.tuitionCycleId || '',
       });
       setManualPayer(!!editingPayment.payer);
       setManualClass(!!(editingPayment as any).maLop);
@@ -144,6 +263,7 @@ export function PaymentFormModal({
         nguoiNop: initialPayment?.nguoiNop || '',
         note: initialPayment?.note || '',
         docNum: initialPayment?.docNum || '',
+        tuitionCycleId: initialPayment?.tuitionCycleId || '',
       });
       setManualPayer(!!initialPayment?.nguoiNop);
       setManualClass(!!initialPayment?.maLop);
@@ -176,9 +296,24 @@ export function PaymentFormModal({
   ), [baseTuition, classes, payments, selectedStudent, tlogs]);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
+    if (editingPayment) {
+      const cycleIndex = Number(editingPayment.tuitionCycleOrdinal) || tuitionCycleOrdinal(editingPayment.tuitionCycleId) || 0;
+      const cycle = selectedAccount.cycles.find(item => item.cycleIndex === cycleIndex);
+      if (!cycleIndex) return null;
+      return cycle || {
+        cycleId: tuitionCycleIdFromOrdinal(cycleIndex),
+        cycleIndex,
+        done: 0,
+        target: selectedAccount.target,
+        startAttendanceIndex: (cycleIndex - 1) * selectedAccount.target + 1,
+        endAttendanceIndex: cycleIndex * selectedAccount.target,
+      };
+    }
     if (!editingPayment && Number(initialPayment?.cycleIndex) > 0) {
+      const cycleIndex = Number(initialPayment.cycleIndex);
       return {
-        cycleIndex: Number(initialPayment.cycleIndex),
+        cycleId: String(initialPayment.tuitionCycleId || tuitionCycleIdFromOrdinal(cycleIndex)),
+        cycleIndex,
         done: Number(initialPayment.cycleDone) || 0,
         target: Number(initialPayment.cycleTarget) || selectedAccount.target,
         startAttendanceIndex: Number(initialPayment.cycleStartAttendanceIndex) || 1,
@@ -189,6 +324,7 @@ export function PaymentFormModal({
     const cycleIndex = unpaid?.cycleIndex || selectedAccount.paidCycleCount + 1;
     const done = cycleIndex === selectedAccount.currentCycle.cycleIndex ? selectedAccount.currentCycle.done : 0;
     return {
+      cycleId: unpaid?.cycleId || tuitionCycleIdFromOrdinal(cycleIndex),
       cycleIndex,
       done,
       target: selectedAccount.target,
@@ -196,11 +332,13 @@ export function PaymentFormModal({
       endAttendanceIndex: cycleIndex * selectedAccount.target,
     };
   }, [editingPayment, initialPayment, selectedAccount]);
-  const duplicatePayment = useMemo(() => {
-    if (!selectedStudent || editingPayment) return null;
-    const state = getTuitionAccountState({ student: selectedStudent, classes, payments, tlogs, baseTuition });
-    return state.currentCycle.paid ? state.currentCycle.payment || null : null;
-  }, [baseTuition, classes, editingPayment, payments, selectedStudent, tlogs]);
+
+  useEffect(() => {
+    if (!open || !intendedCycle?.cycleId) return;
+    setForm((prev: any) => prev.tuitionCycleId === intendedCycle.cycleId
+      ? prev
+      : { ...prev, tuitionCycleId: intendedCycle.cycleId });
+  }, [intendedCycle?.cycleId, open]);
 
   useEffect(() => {
     if (!open || !selectedStudent) return;
@@ -240,7 +378,8 @@ export function PaymentFormModal({
     if (!form.date) { toast.error('Vui lòng chọn ngày thu'); return; }
     if (!form.soTien || Number(form.soTien) <= 0) { toast.error('Số tiền không hợp lệ'); return; }
     if (!form.thangHP) { toast.error('Vui lòng chọn tháng học phí'); return; }
-    if (duplicatePayment && !window.confirm(`Chu kỳ hiện tại của học sinh ${selectedStudent?.name || maHS} đã có phiếu ${duplicatePayment.docNum || duplicatePayment.id}. Bạn vẫn muốn lưu thêm phiếu cho chu kỳ tiếp theo?`)) return;
+    if (!intendedCycle?.cycleId || !form.tuitionCycleId) { toast.error('Chưa xác định được chu kỳ học phí hợp lệ'); return; }
+    if (form.tuitionCycleId !== intendedCycle.cycleId) { toast.error('Chu kỳ học phí đã thay đổi. Vui lòng mở lại form.'); return; }
     if (!editingPayment && Number(initialPayment?.cycleIndex) > 0) {
       const liveCycle = selectedAccount?.oldestUnpaidCollectibleCycle || selectedAccount?.currentCycle;
       if (!liveCycle || liveCycle.cycleIndex !== Number(initialPayment.cycleIndex)) {
@@ -251,7 +390,7 @@ export function PaymentFormModal({
     const maLop = String(form.maLop || selectedStudent?.classId || '').trim();
     const nguoiThu = String(form.nguoiThu || selectedStudent?.teacher || teacherOf(selectedClass) || '').trim();
     try {
-      await onSave({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, nguoiThu, collector: nguoiThu });
+      await onSave({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, tuitionCycleId: intendedCycle.cycleId, nguoiThu, collector: nguoiThu });
       onClose();
     } catch {
       // Domain layer đã hiển thị lỗi; giữ modal và dữ liệu để người dùng thử lại.
@@ -270,7 +409,7 @@ export function PaymentFormModal({
         <>
           <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
           <Button intent={editingPayment ? 'primary' : 'success'} loading={isSaving} icon={<Save size={14} />} onClick={submit}>
-            {isSaving ? 'Đang lưu...' : editingPayment ? 'Cập nhật phiếu thu' : 'Lưu phiếu thu'}
+            {isSaving ? 'Đang lưu...' : canConfirm ? 'Xác nhận phiếu thu' : 'Lưu phiếu thu nháp'}
           </Button>
         </>
       )}
@@ -278,7 +417,7 @@ export function PaymentFormModal({
       <section className="ltn-quick-card">
         {!editingPayment && intendedCycle && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, padding: '10px 12px', marginBottom: 12, borderRadius: 12, border: '1px solid #c7d2fe', background: '#eef2ff' }}>
-            <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Thanh toán</span><strong style={{ color: '#3730a3', fontSize: 13 }}>Chu kỳ {intendedCycle.cycleIndex}</strong></div>
+            <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Thanh toán</span><strong style={{ color: '#3730a3', fontSize: 13 }}>{intendedCycle.cycleIndex > selectedAccount.currentCycle.cycleIndex ? 'Thu trước ' : ''}Chu kỳ {intendedCycle.cycleIndex}</strong></div>
             <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Phạm vi</span><strong style={{ color: '#3730a3', fontSize: 13 }}>Buổi {intendedCycle.startAttendanceIndex}–{intendedCycle.endAttendanceIndex}</strong></div>
             <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Tiến độ</span><strong style={{ color: '#3730a3', fontSize: 13 }}>{intendedCycle.done}/{intendedCycle.target} buổi</strong></div>
           </div>
@@ -305,7 +444,7 @@ export function PaymentFormModal({
               {tuitionPeriodOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
-          <div className="ltn-quick-field span-4"><label>Số tiền</label><input type="number" value={form.soTien || ''} onChange={e => update('soTien', e.target.value)} placeholder="0" /></div>
+          <div className="ltn-quick-field span-4"><label>Số tiền</label><input type="number" value={form.soTien || ''} readOnly placeholder="0" /></div>
           <div className="ltn-quick-field span-4">
             <label>Hình thức</label>
             <select value={normalizePaymentMethod(form.method || 'Chuyển khoản')} onChange={e => update('method', e.target.value)}>
@@ -339,6 +478,7 @@ export function ExpenseFormModal({
   isSaving,
   onSave,
   editingExpense,
+  canConfirm = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -346,6 +486,7 @@ export function ExpenseFormModal({
   isSaving: boolean;
   onSave: (f: any) => Promise<void>;
   editingExpense?: Expense | null;
+  canConfirm?: boolean;
 }) {
   const today = localDateStr();
   const [form, setForm] = useState<any>({});
@@ -411,7 +552,7 @@ export function ExpenseFormModal({
         <>
           <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
           <Button intent={editingExpense ? 'primary' : 'danger'} loading={isSaving} icon={<Save size={14} />} onClick={submit}>
-            {isSaving ? 'Đang lưu...' : editingExpense ? 'Cập nhật phiếu chi' : 'Lưu phiếu chi'}
+            {isSaving ? 'Đang lưu...' : canConfirm ? 'Xác nhận phiếu chi' : 'Lưu phiếu chi nháp'}
           </Button>
         </>
       )}
@@ -432,6 +573,167 @@ export function ExpenseFormModal({
           </div>
           <div className="ltn-quick-field full"><label>Nội dung chi</label><textarea value={form.description || ''} onChange={e => update('description', e.target.value)} rows={3} placeholder="VD: In đề kiểm tra, mua bút, trả lương..." /></div>
         </div>
+      </section>
+    </FinanceFormShell>
+  );
+}
+
+export function FinanceAdjustmentModal({
+  open,
+  payment,
+  student,
+  classes = [],
+  isSaving,
+  adjustments = [],
+  canReverse = false,
+  onClose,
+  onSave,
+  onReverse,
+}: {
+  open: boolean;
+  payment: Payment | null;
+  student?: Student;
+  classes?: ClassRecord[];
+  isSaving: boolean;
+  adjustments?: FinanceAdjustment[];
+  canReverse?: boolean;
+  onClose: () => void;
+  onSave: (form: any) => Promise<void>;
+  onReverse?: (form: any) => Promise<void>;
+}) {
+  const [form, setForm] = useState<any>({});
+  const [reverseForm, setReverseForm] = useState<any>(null);
+  useEffect(() => {
+    if (!open || !payment) return;
+    setForm({
+      type: 'cycle_transfer',
+      targetClassId: student?.classId || '',
+      direction: 'increase',
+      amount: '',
+      effectiveDate: localDateStr(),
+      reason: '',
+    });
+    setReverseForm(null);
+  }, [open, payment, student?.classId]);
+  if (!open || !payment) return null;
+  const update = (key: string, value: any) => setForm((previous: any) => ({ ...previous, [key]: value }));
+  const refundableAmount = Math.max(0, Number(payment.amount || 0) - Number(payment.refundedAmount || 0));
+  const history = adjustments.filter(item => item.paymentId === payment.id).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || b.id.localeCompare(a.id));
+  const reversedIds = new Set(history.filter(item => item.type === 'reversal').map(item => item.reversesAdjustmentId || ''));
+  const latestActiveId = history.find(item => item.type !== 'reversal' && !reversedIds.has(item.id))?.id;
+  const adjustmentLabel = (item: FinanceAdjustment) => item.type === 'cycle_transfer' ? 'Chuyển cycle' : item.type === 'fee_adjustment' ? 'Điều chỉnh học phí' : item.type === 'refund' ? 'Hoàn tiền' : `Đảo ${item.originalType === 'cycle_transfer' ? 'chuyển cycle' : item.originalType === 'fee_adjustment' ? 'điều chỉnh học phí' : 'hoàn tiền'}`;
+  const submit = async () => {
+    if (!form.effectiveDate) { toast.error('Vui lòng chọn ngày hiệu lực'); return; }
+    if (!String(form.reason || '').trim()) { toast.error('Vui lòng nhập lý do điều chỉnh'); return; }
+    if (form.type === 'cycle_transfer' && !form.targetClassId) { toast.error('Vui lòng chọn lớp đích'); return; }
+    if (form.type !== 'cycle_transfer' && (!Number.isSafeInteger(Number(form.amount)) || Number(form.amount) <= 0)) { toast.error('Số tiền điều chỉnh không hợp lệ'); return; }
+    if (form.type === 'refund' && Number(form.amount) > refundableAmount) { toast.error('Số tiền hoàn vượt quá số tiền còn có thể hoàn'); return; }
+    try {
+      await onSave({ ...form, paymentId: payment.id });
+      onClose();
+    } catch {
+      // Domain layer keeps the modal open and shows the server validation error.
+    }
+  };
+  const submitReverse = async () => {
+    if (!reverseForm || !onReverse) return;
+    if (!String(reverseForm.reason || '').trim()) { toast.error('Vui lòng nhập lý do đảo điều chỉnh'); return; }
+    try {
+      await onReverse(reverseForm);
+      setReverseForm(null);
+    } catch {
+      // Keep the form visible so the owner can correct the server validation issue.
+    }
+  };
+  return (
+    <FinanceFormShell
+      title="Điều chỉnh phiếu thu"
+      icon={<DollarSign size={18} />}
+      tone="income"
+      onClose={onClose}
+      busy={isSaving}
+      width={640}
+      footer={(
+        <>
+          <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
+          <Button intent="primary" loading={isSaving} icon={<Save size={14} />} onClick={submit}>Xác nhận điều chỉnh</Button>
+        </>
+      )}
+    >
+      <section className="ltn-quick-card">
+        <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13, color: '#475569' }}>
+          Phiếu <strong>{payment.docNum || payment.id}</strong> · {payment.studentName} · {fmtVND(payment.amount)}. Phiếu gốc không bị sửa; hệ thống sẽ tạo một chứng từ điều chỉnh mới.
+        </div>
+        <div className="ltn-quick-grid">
+          <div className="ltn-quick-field span-6">
+            <label>Loại điều chỉnh</label>
+            <select value={form.type || 'cycle_transfer'} onChange={event => update('type', event.target.value)}>
+              <option value="cycle_transfer">Chuyển sang cycle của lớp mới</option>
+              <option value="fee_adjustment">Điều chỉnh mức học phí</option>
+              <option value="refund">Hoàn tiền</option>
+            </select>
+          </div>
+          <div className="ltn-quick-field span-6"><label>Ngày hiệu lực</label><input type="date" value={form.effectiveDate || ''} onChange={event => update('effectiveDate', event.target.value)} /></div>
+          {form.type === 'cycle_transfer' && (
+            <div className="ltn-quick-field full">
+              <label>Lớp đích</label>
+              <select value={form.targetClassId || ''} onChange={event => update('targetClassId', event.target.value)}>
+                <option value="">Chọn lớp hiện tại của học sinh</option>
+                {classes.filter(item => item.status !== 'inactive').map(item => {
+                  const classId = normalizeClassCode(item);
+                  return <option key={classId} value={classId}>{fixVietnameseText((item as any).TenLop || (item as any).name || classId)}</option>;
+                })}
+              </select>
+            </div>
+          )}
+          {form.type === 'fee_adjustment' && (
+            <>
+              <div className="ltn-quick-field span-6"><label>Chiều điều chỉnh</label><select value={form.direction || 'increase'} onChange={event => update('direction', event.target.value)}><option value="increase">Tăng phí</option><option value="decrease">Giảm phí</option></select></div>
+              <div className="ltn-quick-field span-6"><label>Số tiền điều chỉnh</label><input type="number" min="1" value={form.amount || ''} onChange={event => update('amount', event.target.value)} /></div>
+            </>
+          )}
+          {form.type === 'refund' && (
+            <div className="ltn-quick-field full"><label>Số tiền hoàn · tối đa {fmtVND(refundableAmount)}</label><input type="number" min="1" max={refundableAmount} value={form.amount || ''} onChange={event => update('amount', event.target.value)} /></div>
+          )}
+          <div className="ltn-quick-field full"><label>Lý do</label><textarea rows={3} value={form.reason || ''} onChange={event => update('reason', event.target.value)} placeholder="Ghi rõ căn cứ chuyển lớp, đổi mức phí hoặc hoàn tiền" /></div>
+        </div>
+      </section>
+      <section className="ltn-quick-card" style={{ marginTop: 14 }}>
+        <div style={{ fontWeight: 900, marginBottom: 10 }}>Lịch sử điều chỉnh ({history.length})</div>
+        {!history.length && <div style={{ color: '#64748b', fontSize: 13 }}>Chưa có chứng từ điều chỉnh.</div>}
+        <div style={{ display: 'grid', gap: 8 }}>
+          {history.map(item => {
+            const isReversed = item.type !== 'reversal' && reversedIds.has(item.id);
+            return (
+              <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', background: isReversed ? '#f8fafc' : '#fff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
+                  <div>
+                    <div style={{ fontWeight: 800 }}>{adjustmentLabel(item)} · {item.adjustmentNumber || item.id}</div>
+                    <div style={{ color: '#64748b', fontSize: 12, marginTop: 3 }}>{formatDate(item.effectiveDate)} · {item.createdBy || 'Hệ thống'}{isReversed ? ' · Đã đảo' : ''}</div>
+                    <div style={{ fontSize: 13, marginTop: 5 }}>{item.reason}</div>
+                    {item.type !== 'cycle_transfer' && <div style={{ fontWeight: 800, marginTop: 4 }}>{fmtVND(Math.abs(Number(item.amount || item.signedAmount || 0)))}</div>}
+                  </div>
+                  {canReverse && item.id === latestActiveId && !reverseForm && (
+                    <Button variant="outline" intent="danger" size="sm" onClick={() => setReverseForm({ adjustmentId: item.id, effectiveDate: localDateStr(), reason: '' })}>Đảo</Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {reverseForm && (
+          <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid #fecaca', background: '#fff7f7' }}>
+            <div style={{ fontWeight: 900, marginBottom: 8 }}>Tạo chứng từ đảo mới</div>
+            <div className="ltn-quick-grid">
+              <div className="ltn-quick-field span-6"><label>Ngày hiệu lực</label><input type="date" value={reverseForm.effectiveDate} onChange={event => setReverseForm((prev: any) => ({ ...prev, effectiveDate: event.target.value }))} /></div>
+              <div className="ltn-quick-field full"><label>Lý do đảo</label><textarea rows={2} value={reverseForm.reason} onChange={event => setReverseForm((prev: any) => ({ ...prev, reason: event.target.value }))} /></div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+              <Button variant="outline" intent="neutral" size="sm" onClick={() => setReverseForm(null)}>Hủy</Button>
+              <Button intent="danger" size="sm" loading={isSaving} onClick={submitReverse}>Xác nhận đảo</Button>
+            </div>
+          </div>
+        )}
       </section>
     </FinanceFormShell>
   );
@@ -588,8 +890,7 @@ export function FABModal({
           </article>
           <footer className="ltn-receipt-foot">
             <Button variant="outline" intent="neutral" onClick={() => setShowReceipt(false)}>Đóng</Button>
-            <Button variant="outline" intent="neutral" icon={<Printer size={15}/>} onClick={() => window.print()}>In biên lai</Button>
-            <Button intent="primary" onClick={() => window.print()}>Tải PDF</Button>
+            <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>Ảnh biên lai chỉ lưu sau khi phiếu được xác nhận.</span>
           </footer>
         </div>
       )}
@@ -757,69 +1058,33 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
   students?: Student[]; classes?: ClassRecord[];
 }) {
   const r = payment;
-  const receiptStudent = students.find(s => s.id === r.studentId);
-  const receiptClass = classes.find(c => normalizeClassCode(c) === normalizeClassCode(r.maLop || receiptStudent?.classId));
-  const collectorName = String((r as any).collector || (r as any).nguoiThu || receiptStudent?.teacher || receiptClass?.GiaoVien || receiptClass?.['Giáo viên'] || centerName).trim() || centerName;
-  const receiptClassId = String(r.maLop || receiptStudent?.classId || classIdOf(receiptClass) || '').trim();
-  const qrUrl = accountNo && accountNo !== BANK_DEFAULT.accountNo
-    ? makeVietQR(bankId, accountNo, r.amount, r.docNum, accountName)
-    : null;
-  return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
-      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} />
-      <div className="ltn-receipt-modal" style={{ position: 'relative' }}>
-        <article className="ltn-receipt-paper" id="inv">
-          <header className="ltn-receipt-top">
-            <div className="ltn-receipt-brand">
-              <div className="ltn-receipt-logo">Σ</div>
-              <div>
-                <h2>{centerName}</h2>
-                <p>Biên lai học phí nội bộ</p>
-              </div>
-            </div>
-            <div className="ltn-receipt-meta">
-              <strong>{r.docNum}</strong>
-            </div>
-          </header>
-          <div className="ltn-receipt-body">
-            <div className="ltn-receipt-grid">
-              <div className="ltn-receipt-info">
-                <div className="ltn-receipt-cell"><span>Học sinh</span><strong>{r.studentName || '---'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Lớp</span><strong>{receiptClassId || '---'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Học phí</span><strong>{fmtVND(r.amount)}</strong></div>
-                <div className="ltn-receipt-cell"><span>Kỳ học phí</span><strong>{r.thangHP ? `Tháng ${r.thangHP}/${r.namHP || ''}` : '---'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Ngày thu</span><strong>{formatDate(r.date)}</strong></div>
-                <div className="ltn-receipt-cell"><span>Hình thức</span><strong>{normalizePaymentMethod(r.method)}</strong></div>
-                <div className="ltn-receipt-cell"><span>Người nộp</span><strong>{r.payer || '---'}</strong></div>
-                <div className="ltn-receipt-cell"><span>Người thu</span><strong>{collectorName}</strong></div>
-              </div>
-              <aside className="ltn-receipt-qr-card">
-                {qrUrl ? (
-                  <img src={qrUrl} alt="VietQR" className="ltn-qr-box" />
-                ) : (
-                  <svg className="ltn-qr-box" viewBox="0 0 120 120" aria-label="QR biên lai học phí">
-                    <rect width="120" height="120" fill="#fff"/>
-                    <rect x="8" y="8" width="28" height="28" fill="#0f172a"/><rect x="14" y="14" width="16" height="16" fill="#fff"/><rect x="18" y="18" width="8" height="8" fill="#0f172a"/>
-                    <rect x="84" y="8" width="28" height="28" fill="#0f172a"/><rect x="90" y="14" width="16" height="16" fill="#fff"/><rect x="94" y="18" width="8" height="8" fill="#0f172a"/>
-                    <rect x="8" y="84" width="28" height="28" fill="#0f172a"/><rect x="14" y="90" width="16" height="16" fill="#fff"/><rect x="18" y="94" width="8" height="8" fill="#0f172a"/>
-                    <rect x="44" y="8" width="8" height="8" fill="#0f172a"/><rect x="60" y="8" width="8" height="8" fill="#0f172a"/><rect x="72" y="16" width="8" height="8" fill="#0f172a"/>
-                    <rect x="44" y="44" width="8" height="8" fill="#0f172a"/><rect x="56" y="44" width="8" height="8" fill="#0f172a"/><rect x="72" y="44" width="16" height="8" fill="#0f172a"/>
-                    <rect x="48" y="68" width="8" height="8" fill="#0f172a"/><rect x="64" y="68" width="8" height="8" fill="#0f172a"/><rect x="84" y="68" width="20" height="8" fill="#0f172a"/>
-                    <rect x="44" y="100" width="8" height="8" fill="#0f172a"/><rect x="60" y="96" width="20" height="8" fill="#0f172a"/><rect x="88" y="100" width="8" height="8" fill="#0f172a"/>
-                  </svg>
-                )}
-              </aside>
-            </div>
-          </div>
-        </article>
-        <footer className="ltn-receipt-foot print:hidden">
-          <Button variant="outline" intent="neutral" onClick={onClose}>Đóng</Button>
-          <Button variant="outline" intent="neutral" icon={<Printer size={15}/>} onClick={() => window.print()}>In biên lai</Button>
-          <Button intent="primary" onClick={() => window.print()}>Tải PDF</Button>
-        </footer>
-      </div>
-    </div>
-  );
+  const snapshot = r.documentSnapshot || {};
+  const collectorName = String(snapshot.collectorName || (r as any).collector || (r as any).nguoiThu || centerName).trim() || centerName;
+  const receiptClassId = String(snapshot.className || snapshot.classId || r.maLop || (r as any).classId || '').trim();
+  const studentName = String(snapshot.studentName || r.studentName || r.studentId || '---');
+  const documentNumber = String(snapshot.documentNumber || r.docNum || r.id);
+  const documentDate = String(snapshot.documentDate || r.date || '');
+  const documentAmount = Number(snapshot.amount ?? r.amount ?? 0);
+  const tuitionMonth = Number(snapshot.tuitionMonth ?? r.thangHP ?? (r as any).ThangHP ?? 0);
+  const tuitionYear = Number(snapshot.tuitionYear ?? r.namHP ?? (r as any).NamHP ?? 0);
+  const payerName = String(snapshot.payerName || r.payer || '---');
+  const method = String(snapshot.method || r.method || '');
+  const rows: FinanceDocumentRow[] = [
+    { label: 'Ngày thu', value: formatDate(documentDate) },
+    { label: 'Học sinh', value: studentName },
+    { label: 'Lớp', value: receiptClassId || '---' },
+    { label: 'Học phí', value: tuitionMonth ? `Tháng ${tuitionMonth}/${tuitionYear || ''}` : '---' },
+    { label: 'Hình thức', value: normalizePaymentMethod(method) },
+    { label: 'Người nộp', value: payerName },
+    { label: 'Người thu', value: collectorName },
+  ];
+  return <FinanceDocumentModal
+    kind="receipt" centerName={centerName} documentNumber={documentNumber} rows={rows}
+    amount={documentAmount} amountLabel="Số tiền thu"
+    filename={`phieu-thu-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(studentName, 'hoc-sinh')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
+    saveLabel="Lưu ảnh biên lai" successMessage="Đã lưu ảnh biên lai PNG."
+    errorMessage="Không thể tạo ảnh biên lai." onClose={onClose}
+  />;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -829,55 +1094,23 @@ export function ExpenseModal({ expense, onClose, centerName }: {
   expense: Expense; onClose: () => void; centerName: string;
 }) {
   const e = expense;
-  const rows = [
-    { l: 'Ngày chi',   v: formatDate(e.date) },
-    { l: 'Nội dung',   v: e.description || '---' },
-    { l: 'Hạng mục',   v: e.category    || '---' },
-    { l: 'Người chi',  v: e.spender     || '---' },
-    { l: 'Số CT',      v: e.docNum      || '---' },
+  const snapshot = e.documentSnapshot || {};
+  const documentNumber = String(snapshot.documentNumber || e.docNum || e.id);
+  const documentDate = String(snapshot.documentDate || e.date || '');
+  const documentAmount = Number(snapshot.amount ?? e.amount ?? 0);
+  const rows: FinanceDocumentRow[] = [
+    { label: 'Ngày chi', value: formatDate(documentDate) },
+    { label: 'Nội dung', value: snapshot.content || e.description || '---' },
+    { label: 'Hạng mục', value: snapshot.category || e.category || '---' },
+    { label: 'Người chi', value: snapshot.spenderName || e.spender || '---' },
   ];
-  return (
-    <div className="ltn-form-modal-overlay" style={FS_WRAP}>
-      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} />
-      <div className="ltn-form-modal-panel" style={{ position: 'relative', background: 'white', width: '100%', maxWidth: 400, borderRadius: 14, boxShadow: '0 8px 40px rgba(0,0,0,0.2)', overflow: 'hidden' }} id="exp-voucher">
-        {/* Header — đỏ để phân biệt với phiếu thu (cam) */}
-        <div style={{ background: 'linear-gradient(135deg,#dc2626,#b91c1c)', padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <TrendingDown size={15} color="white" />
-              </div>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Phiếu chi</span>
-            </div>
-            <p style={{ fontSize: 16, fontWeight: 800, color: 'white', margin: 0 }}>{centerName}</p>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', margin: '0 0 2px' }}>Số CT</p>
-            <p style={{ fontSize: 14, fontWeight: 800, color: 'white', margin: 0 }}>{e.docNum || '---'}</p>
-          </div>
-        </div>
-        {/* Body */}
-        <div style={{ padding: '18px 24px' }}>
-          {rows.map((item, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '9px 0', borderBottom: '1px solid #f1f5f9', gap: 14 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.07em', flexShrink: 0 }}>{item.l}</span>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', textAlign: 'right', maxWidth: 220 }}>{item.v}</span>
-            </div>
-          ))}
-          {/* Tổng tiền — nổi bật màu đỏ */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, padding: '13px 16px', borderRadius: 10, background: 'linear-gradient(135deg,#fff1f2,#fef2f2)', border: '1.5px solid #fecaca' }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#374151', textTransform: 'uppercase' }}>Số tiền chi</span>
-            <span style={{ fontSize: 22, fontWeight: 800, color: '#dc2626' }}>{fmtVND(e.amount)}</span>
-          </div>
-        </div>
-        {/* Footer */}
-        <div style={{ padding: '0 24px 20px', display: 'flex', flexDirection: 'column', gap: 8 }} className="print:hidden">
-          <Button intent="danger" fullWidth size="lg" icon={<Printer size={15} />} onClick={() => window.print()}>In / Xuất PDF</Button>
-          <button onClick={onClose} style={{ width: '100%', padding: 10, background: 'none', border: 'none', color: '#94a3b8', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Đóng lại</button>
-        </div>
-      </div>
-    </div>
-  );
+  return <FinanceDocumentModal
+    kind="expense" centerName={centerName} documentNumber={documentNumber} rows={rows}
+    amount={documentAmount} amountLabel="Số tiền chi"
+    filename={`phieu-chi-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
+    saveLabel="Lưu ảnh phiếu chi" successMessage="Đã lưu ảnh phiếu chi PNG."
+    errorMessage="Không thể tạo ảnh phiếu chi." onClose={onClose}
+  />;
 }
 
 /* ══════════════════════════════════════════════════════════════════

@@ -219,6 +219,17 @@ export interface Payment {
   namHP?:      number;
   maLop?:      string;
   teacherId?:   string;
+  tuitionCycleId?: string;
+  tuitionCycleOrdinal?: number;
+  effectiveTuitionCycleId?: string;
+  effectiveTuitionCycleOrdinal?: number;
+  feeAdjustmentAmount?: number;
+  refundedAmount?: number;
+  adjustmentCount?: number;
+  templateVersion?: string;
+  documentSnapshot?: Record<string, any>;
+  status?:       'draft' | 'confirmed' | 'voided';
+  createdBy?:    string;
   createdAt?:   string;
   updatedAt?:   string;
   version?:     number;
@@ -232,9 +243,45 @@ export interface Expense {
   category:    string;
   amount:      number;
   spender:     string;
+  sourceType?: 'expense' | 'tuition_refund' | 'tuition_refund_reversal';
+  linkedPaymentId?: string;
+  status?:      'draft' | 'confirmed' | 'voided';
+  createdBy?:   string;
   createdAt?:   string;
   updatedAt?:   string;
   version?:     number;
+  templateVersion?: string;
+  documentSnapshot?: Record<string, any>;
+}
+
+export interface FinanceAdjustment {
+  id: string;
+  adjustmentNumber: string;
+  type: 'cycle_transfer' | 'fee_adjustment' | 'refund' | 'reversal';
+  originalType?: 'cycle_transfer' | 'fee_adjustment' | 'refund';
+  reversesAdjustmentId?: string;
+  paymentId: string;
+  studentId: string;
+  sourceCycleId: string;
+  targetCycleId?: string;
+  amount: number;
+  signedAmount: number;
+  effectiveDate: string;
+  reason: string;
+  status: 'confirmed';
+  createdBy?: string;
+  createdAt?: string;
+}
+
+export interface FinanceReconciliationSummary {
+  id: string;
+  status: 'balanced' | 'issues_found';
+  issueCount: number;
+  checkedPaymentCount: number;
+  checkedCycleCount: number;
+  checkedAccountCount: number;
+  createdAt?: string;
+  createdBy?: string;
 }
 
 export interface TeachingLog {
@@ -301,6 +348,7 @@ export interface CoreIntegritySummary {
     inactiveOpenEnrollments: number;
   };
   knownStudentIds?: string[];
+  financeReconciliation?: FinanceReconciliationSummary;
 }
 
 export interface CacheMeta {

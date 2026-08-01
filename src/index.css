@@ -1122,6 +1122,43 @@ body.font-fallback select {
 .ltn-qr-box { width: 220px; height: 220px; border: 0; border-radius: 12px; background: #fff; object-fit: contain; display: block; }
 .ltn-receipt-foot { padding: 14px 18px; border-top: 1px solid #e2e8f0; background: #fff; display: flex; justify-content: flex-end; gap: 10px; }
 
+.ltn-finance-document-modal {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .32);
+}
+.ltn-finance-document { background: #fff; color: #0f172a; }
+.ltn-finance-document-header {
+  padding: 19px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  color: #fff;
+  background: #1e3a8a;
+}
+.ltn-finance-document-expense .ltn-finance-document-header { background: #b91c1c; }
+.ltn-finance-document-type { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.82); }
+.ltn-finance-document-icon { width: 27px; height: 27px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.16); }
+.ltn-finance-document-header h2 { margin: 0; font-size: 16px; line-height: 1.2; font-weight: 850; }
+.ltn-finance-document-number { flex: 0 0 auto; text-align: right; }
+.ltn-finance-document-number span { display: block; margin-bottom: 3px; color: rgba(255,255,255,.68); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.ltn-finance-document-number strong { display: block; font-size: 14px; line-height: 1.2; }
+.ltn-finance-document-body { padding: 15px 22px 19px; }
+.ltn-finance-document-row { padding: 8px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border-bottom: 1px solid #eef2f7; }
+.ltn-finance-document-row > span { flex: 0 0 auto; color: #7c8ba1; font-size: 10px; line-height: 1.45; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.ltn-finance-document-row > strong { max-width: 235px; color: #0f172a; font-size: 13.5px; line-height: 1.4; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.ltn-finance-document-amount { margin-top: 13px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #bfdbfe; border-radius: 10px; background: #eff6ff; }
+.ltn-finance-document-expense .ltn-finance-document-amount { border-color: #fecaca; background: #fff1f2; }
+.ltn-finance-document-amount span { color: #334155; font-size: 11px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+.ltn-finance-document-amount strong { color: #1d4ed8; font-size: 21px; line-height: 1; font-weight: 900; white-space: nowrap; }
+.ltn-finance-document-expense .ltn-finance-document-amount strong { color: #dc2626; }
+.ltn-finance-document-actions { padding: 0 22px 13px; display: grid; gap: 3px; background: #fff; }
+.ltn-finance-document-actions > button:last-child { width: 100%; padding: 8px; border: 0; background: transparent; color: #7c8ba1; font-size: 13px; font-weight: 700; cursor: pointer; }
+
 @media (max-width: 767px) {
   .ltn-quick-modal,
   .ltn-quick-modal.narrow,
@@ -1220,6 +1257,13 @@ body.font-fallback select {
   .ltn-qr-box { width: 136px; height: 136px; }
   .ltn-receipt-foot { padding: 12px 14px calc(12px + var(--safe-bottom)); flex-wrap: wrap; }
   .ltn-receipt-foot button { flex: 1 1 0; }
+  .ltn-document-export-foot { flex-wrap: nowrap; }
+  .ltn-document-export-foot button:first-child { flex: 0 0 28%; }
+  .ltn-document-export-foot button:last-child { flex: 1 1 auto; padding-left: 10px !important; padding-right: 10px !important; }
+  .ltn-finance-document-modal { width: min(400px, calc(100vw - 20px)); max-height: calc(100dvh - 22px); border-radius: 20px 20px 0 0; }
+  .ltn-finance-document-header { padding: 17px 18px; }
+  .ltn-finance-document-body { padding: 13px 18px 16px; }
+  .ltn-finance-document-actions { padding: 0 18px calc(10px + var(--safe-bottom)); }
 }
 
 @media print {

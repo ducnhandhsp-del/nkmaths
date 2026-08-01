@@ -18,6 +18,8 @@ import {
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
   getTuitionAccountState,
+  isConfirmedExpense,
+  isConfirmedPayment,
   summarizeTuitionAccounts,
   isStudentActiveInMonth,
   parsePeriod,
@@ -47,6 +49,8 @@ interface Props {
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   baseTuition: number;
   monthlySummaries?: Array<Record<string, any>>;
+  canRebuildTuitionSnapshot?: boolean;
+  onRebuildTuitionSnapshot?: (monthKey: string) => Promise<any>;
 }
 
 interface MonthlyRevenue {
@@ -96,9 +100,12 @@ export default function ReportsTab({
   isPaid,
   baseTuition,
   monthlySummaries = [],
+  canRebuildTuitionSnapshot = false,
+  onRebuildTuitionSnapshot,
 }: Props) {
   const [filterMo, setFilterMo] = useState(curMo);
   const [filterYr, setFilterYr] = useState(curYr);
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
   const prevCurMoRef = useRef(curMo);
   const prevCurYrRef = useRef(curYr);
   const revenueSectionRef = useRef<HTMLElement | null>(null);
@@ -159,7 +166,7 @@ export default function ReportsTab({
     return { monthKey, metrics };
   }, [filterMo, filterYr, monthlySummaries]);
 
-  const paymentsWithPeriod = useMemo(() => payments.filter(payment => Number(payment.amount) > 0).map(payment => ({
+  const paymentsWithPeriod = useMemo(() => payments.filter(payment => isConfirmedPayment(payment) && Number(payment.amount) > 0).map(payment => ({
     payment,
     period: getPaymentReceiptPeriod(payment),
   })), [payments]);
@@ -187,7 +194,8 @@ export default function ReportsTab({
   );
   const monthRevenue = monthPayments.reduce((sum, row) => sum + (row.payment.amount || 0), 0);
   const monthExpenseCount = expenses.filter(expense => {
-    if (Number(expense.amount) <= 0) return false;
+    if (!isConfirmedExpense(expense)) return false;
+    if (Number(expense.amount) <= 0 && expense.sourceType !== 'tuition_refund_reversal') return false;
     const period = parsePeriod(expense.date || '');
     return period?.m === filterMo && period?.y === filterYr;
   }).length;
@@ -221,8 +229,9 @@ export default function ReportsTab({
     const training = firestoreSummary.metrics('training');
     if (!finance || !operations || !training) return { matched: false, label: 'Thiếu snapshot Firestore' };
     const expenseTotal = expenses.filter(expense => {
+      if (!isConfirmedExpense(expense)) return false;
       const period = parsePeriod(expense.date || '');
-      return Number(expense.amount) > 0 && period?.m === filterMo && period?.y === filterYr;
+      return (Number(expense.amount) > 0 || expense.sourceType === 'tuition_refund_reversal') && period?.m === filterMo && period?.y === filterYr;
     }).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
     const expectedActive = students.filter(student => isStudentActiveInMonth(student, { m: filterMo, y: filterYr })).length;
     const matched = [
@@ -284,11 +293,18 @@ export default function ReportsTab({
     baseTuition,
     asOfTs: reportAsOfTs,
   })), [baseTuition, payments, reportAsOfTs, students, tlogs, uClasses]);
-  const tuitionSummary = useMemo(() => summarizeTuitionAccounts(tuitionCycleStates), [tuitionCycleStates]);
+  const liveTuitionSummary = useMemo(() => summarizeTuitionAccounts(tuitionCycleStates), [tuitionCycleStates]);
+  const tuitionSnapshot = useMemo(() => monthlySummaries.find(row => String(row.monthKey || '') === `${filterYr}-${String(filterMo).padStart(2, '0')}` && row.domain === 'tuition_debt'), [filterMo, filterYr, monthlySummaries]);
+  const tuitionSummary = tuitionSnapshot?.metrics || liveTuitionSummary;
   const tuitionDebtAmount = tuitionSummary.totalOutstandingAmount;
   const overdueTuitionAmount = tuitionSummary.overdueAmount;
   const reviewTuitionStates = tuitionCycleStates.filter(state => state.status === 'needs_review' || state.reviewReasons.length > 0);
-  const tuitionExportRows = tuitionCycleStates
+  const tuitionExportRows = tuitionSnapshot ? (Array.isArray(tuitionSnapshot.rows) ? tuitionSnapshot.rows : []).map((item: any) => [
+      `Đối soát công nợ ${reportSnapshotLabel}`,
+      item.studentId,
+      Number(item.outstandingAmount || 0),
+      `${item.className || item.classId || 'Chưa có snapshot lớp'} | ${item.status} | Cycle ${item.cycleId}`,
+    ]) : tuitionCycleStates
     .filter(state => state.status === 'due' || state.status === 'overdue' || state.status === 'needs_review' || state.reviewReasons.length > 0)
     .map(state => [
       `Đối soát công nợ ${reportSnapshotLabel}`,
@@ -296,6 +312,13 @@ export default function ReportsTab({
       state.totalOutstandingAmount,
       `${state.student.classId || 'Chưa xếp lớp'} | ${state.status} | Chu kỳ ${state.currentCycle.cycleIndex}: ${state.currentCycle.done}/${state.target} buổi | ${state.unpaidCollectibleCycles.length} chu kỳ cần thu`,
     ]);
+
+  const rebuildTuitionSnapshot = async () => {
+    if (!onRebuildTuitionSnapshot || snapshotBusy) return;
+    setSnapshotBusy(true);
+    try { await onRebuildTuitionSnapshot(`${filterYr}-${String(filterMo).padStart(2, '0')}`); }
+    finally { setSnapshotBusy(false); }
+  };
 
   const handleExport = () => {
     exportCSV(
@@ -388,6 +411,7 @@ export default function ReportsTab({
             )}
           </div>
           <div className="report-toolbar-actions">
+            {canRebuildTuitionSnapshot && <Button intent="neutral" variant="outline" size="sm" loading={snapshotBusy} onClick={rebuildTuitionSnapshot}>Chốt công nợ</Button>}
             <Button intent="success" size="sm" icon={<Download size={13} />} onClick={handleExport}>CSV</Button>
             <Button intent="danger" size="sm" icon={<Printer size={13} />} onClick={() => window.print()}>
               In T{filterMo}
@@ -395,6 +419,12 @@ export default function ReportsTab({
           </div>
         </div>
       </PageToolbar>
+
+      {tuitionSnapshot && (
+        <div role="status" style={{ padding: '9px 12px', border: `1px solid ${tuitionSnapshot.quality === 'exact' ? '#a7f3d0' : '#fde68a'}`, borderRadius: 9, background: tuitionSnapshot.quality === 'exact' ? '#ecfdf5' : '#fffbeb', color: tuitionSnapshot.quality === 'exact' ? '#047857' : '#92400e', fontSize: 13, fontWeight: 700 }}>
+          {tuitionSnapshot.quality === 'exact' ? 'Công nợ đang dùng snapshot bất biến đã chốt.' : (tuitionSnapshot.warning || 'Dữ liệu lịch sử chưa đầy đủ; báo cáo ở mức best-effort.')}
+        </div>
+      )}
 
       <ActionableKpiGrid>
         <ActionableKpi

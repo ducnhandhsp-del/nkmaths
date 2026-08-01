@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 
 const PROJECTS = Object.freeze({
   dev: 'ltnk-dev-20260715',
@@ -26,11 +26,15 @@ const HOSTING_RELEASES = Object.freeze({
 
 const ALLOWED_TARGETS = new Set([
   'functions',
+  'firestore:indexes',
+  'firestore:rules',
   'hosting:staging-admin',
   'functions,hosting:staging-admin',
   'hosting:production-admin',
 ]);
 const PRODUCTION_APPROVAL = Object.freeze({
+  'firestore:indexes': 'CONFIRM-PRODUCTION-FIRESTORE-INDEXES-ltnk-prod-20260728',
+  'firestore:rules': 'CONFIRM-PRODUCTION-FIRESTORE-RULES-ltnk-prod-20260728',
   functions: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'hosting:production-admin': 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728',
 });
@@ -139,9 +143,74 @@ function inspectFunctionsArtifact(projectId) {
   if (projectId !== PROJECTS.production && projectId !== PROJECTS.staging && projectId !== PROJECTS.dev) {
     fail(`Functions artifact không khớp project bất biến ${projectId}.`);
   }
-  const entryPath = resolve('functions/lib/index.js');
+  const libPath = resolve('functions/lib');
+  const entryPath = resolve(libPath, 'index.js');
   if (!existsSync(entryPath)) fail(`Thiếu Functions artifact ${entryPath}. Hãy build Functions trước.`);
+  const files = [];
+  const visit = directory => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile()) files.push(path);
+    }
+  };
+  visit(libPath);
+  files.sort((left, right) => left.localeCompare(right));
+  const artifactHash = createHash('sha256');
+  for (const path of files) {
+    artifactHash.update(relative(libPath, path).replaceAll('\\', '/'));
+    artifactHash.update('\0');
+    artifactHash.update(readFileSync(path));
+    artifactHash.update('\0');
+  }
+  return {
+    environment: Object.entries(PROJECTS).find(([, id]) => id === projectId)?.[0] || '',
+    entryPath,
+    fileCount: files.length,
+    bundleSha256: artifactHash.digest('hex'),
+  };
+}
+
+function inspectFirestoreRulesArtifact(projectId) {
+  if (!Object.values(PROJECTS).includes(projectId)) {
+    fail(`Firestore Rules safe deploy chỉ cho phép dev/staging, không khớp project ${projectId}.`);
+  }
+  const entryPath = resolve('firestore.rules');
+  if (!existsSync(entryPath)) fail(`Thiếu Firestore Rules artifact ${entryPath}.`);
   const bytes = readFileSync(entryPath);
+  if (!bytes.toString('utf8').includes("rules_version = '2'")) {
+    fail(`${entryPath} không phải Firestore Rules version 2 hợp lệ.`);
+  }
+  return {
+    environment: Object.entries(PROJECTS).find(([, id]) => id === projectId)?.[0] || '',
+    entryPath,
+    bundleSha256: sha256(bytes),
+  };
+}
+
+function inspectFirestoreIndexesArtifact(projectId) {
+  if (!Object.values(PROJECTS).includes(projectId)) {
+    fail(`Firestore Indexes safe deploy chỉ cho phép dev/staging, không khớp project ${projectId}.`);
+  }
+  const entryPath = resolve('firestore.indexes.json');
+  if (!existsSync(entryPath)) fail(`Thiếu Firestore Indexes artifact ${entryPath}.`);
+  const bytes = readFileSync(entryPath);
+  let manifest;
+  try {
+    manifest = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    fail(`${entryPath} không phải JSON hợp lệ.`);
+  }
+  const overrides = Array.isArray(manifest?.fieldOverrides) ? manifest.fieldOverrides : [];
+  const attendanceStudentIndex = overrides.some(item => (
+    item?.collectionGroup === 'attendance'
+    && item?.fieldPath === 'studentId'
+    && Array.isArray(item.indexes)
+    && item.indexes.some(index => index?.order === 'ASCENDING' && index?.queryScope === 'COLLECTION_GROUP')
+  ));
+  if (!attendanceStudentIndex) {
+    fail(`${entryPath} thiếu COLLECTION_GROUP ASC index bắt buộc cho attendance.studentId.`);
+  }
   return {
     environment: Object.entries(PROJECTS).find(([, id]) => id === projectId)?.[0] || '',
     entryPath,
@@ -238,7 +307,7 @@ async function main() {
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && !['functions', 'hosting:production-admin'].includes(target)) {
+  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'hosting:production-admin'].includes(target)) {
     fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
   const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
@@ -251,7 +320,15 @@ async function main() {
 
   runNodeScript('scripts/firebase-ready/validate-environments.mjs');
   const releaseSource = inspectReleaseSource(environment);
-  const artifact = hostingTarget ? inspectHostingArtifact(hostingTarget, projectId) : target === 'functions' ? inspectFunctionsArtifact(projectId) : null;
+  const artifact = hostingTarget
+    ? inspectHostingArtifact(hostingTarget, projectId)
+    : target === 'functions'
+      ? inspectFunctionsArtifact(projectId)
+      : target === 'firestore:indexes'
+        ? inspectFirestoreIndexesArtifact(projectId)
+      : target === 'firestore:rules'
+        ? inspectFirestoreRulesArtifact(projectId)
+        : null;
   if (verifyOnly && !hostingTarget) {
     fail('--verify-only chỉ áp dụng cho hosting target.');
   }

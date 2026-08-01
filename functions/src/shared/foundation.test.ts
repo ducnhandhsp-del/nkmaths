@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 
 import { lockedDomainCapabilities } from './capabilities';
 import { canonicalJson, normalizeAuditMetadata, payloadHash } from './idempotency';
-import { sanitizeMetadata } from './logging';
+import { safeErrorMetadata, sanitizeMetadata } from './logging';
 import { evaluateDomainWriteAccess, parseWriteCommand } from './mutations';
+import { hasCapability, resolveActorCapabilities } from './permissions';
 
 const locked = lockedDomainCapabilities();
 assert.equal(Object.values(locked).every(domain => !domain.writesEnabled && domain.writeSource === 'locked'), true);
@@ -41,9 +42,27 @@ assert.deepEqual(parseWriteCommand({
 });
 assert.throws(() => parseWriteCommand({ requestId: 'bad', payload: {} }));
 
+const ownerCapabilities = resolveActorCapabilities('owner', []);
+const adminCapabilities = resolveActorCapabilities('admin', ['finance.confirm', 'reports.rebuild', 'unknown']);
+assert.equal(ownerCapabilities.includes('reports.rebuild'), true);
+assert.equal(adminCapabilities.includes('finance.create'), true);
+assert.equal(adminCapabilities.includes('finance.confirm'), true);
+assert.equal(adminCapabilities.includes('reports.rebuild'), false);
+assert.equal(hasCapability({ uid: 'owner', role: 'owner', capabilities: ownerCapabilities }, 'data.migrate'), true);
+assert.equal(hasCapability({ uid: 'admin', role: 'admin', capabilities: adminCapabilities }, 'finance.void'), false);
+
 assert.deepEqual(
   sanitizeMetadata({ requestId: 'safe', phone: '0123456789', adminToken: 'secret', outcome: 'success' }),
   { requestId: 'safe', outcome: 'success' },
 );
+
+const safeIndexError = safeErrorMetadata(Object.assign(
+  new Error('9 FAILED_PRECONDITION: The query requires a COLLECTION_GROUP_ASC index for collection attendance and field studentId.'),
+  { code: 9 },
+));
+assert.equal(safeIndexError.errorReason, 'FIRESTORE_COLLECTION_GROUP_INDEX_MISSING');
+assert.equal(safeIndexError.errorCode, 9);
+assert.equal(typeof safeIndexError.errorFingerprint, 'string');
+assert.equal(JSON.stringify(safeIndexError).includes('studentId'), false);
 
 console.log('firebase functions foundation tests ok');

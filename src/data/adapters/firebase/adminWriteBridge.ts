@@ -24,8 +24,11 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(action==='deleteClass')return callable(config,'trainingWrite','deactivateClass',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(action==='transferStudents')return callable(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
  if(['saveDiary','updateDiary'].includes(action))return callable(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
- if(['savePayment','updatePayment'].includes(action))return callable(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
+ if(['savePayment','updatePayment'].includes(action))return callable(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,tuitionCycleId:body.tuitionCycleId,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
  if(action==='deletePayment')return callable(config,'financeWrite','voidPayment',{id:body.docNum},body.expectedVersion,String(body.reason||'').trim()||'Hủy từ giao diện Admin');
+ if(action==='saveFinanceAdjustment')return callable(config,'financeWrite','saveAdjustment',{id:body.id,adjustmentNumber:body.adjustmentNumber,paymentId:body.paymentId,type:body.type,targetClassId:body.targetClassId,direction:body.direction,amount:body.amount,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());
+ if(action==='reverseFinanceAdjustment')return callable(config,'financeWrite','reverseAdjustment',{id:body.id,adjustmentId:body.adjustmentId,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());
+ if(action==='reconcileFinance')return callable(config,'financeWrite','reconcileFinance',{id:body.id});
  if(['saveExpense','updateExpense'].includes(action))return callable(config,'financeWrite','saveExpense',{...body,id:body.soCT,voucherNumber:body.soCT,expenseDate:body.date,amount:body.amount,content:body.description,description:body.description,spenderName:body.spender,note:body.note},expected(body));
  if(action==='deleteExpense')return callable(config,'financeWrite','voidExpense',{id:body.docNum},body.expectedVersion,String(body.reason||'').trim()||'Hủy từ giao diện Admin');
  throw new Error(`Thao tác ${action} chưa được phép trên Firebase.`);
@@ -36,4 +39,5 @@ export function createScoresWriteBridge(config:FirebaseClientConfig){return asyn
 export function createReportsWriteBridge(config:FirebaseClientConfig){return{
  saveAppSettings:(payload:Row,expectedVersion:number)=>callable(config,'reportsWrite','saveAppSettings',payload,expectedVersion),
  rebuildMonthlySummaries:(monthKey:string)=>callable(config,'reportsWrite','rebuildMonthlySummaries',{monthKey}),
+ rebuildTuitionMonthlySnapshot:(monthKey:string)=>callable(config,'reportsWrite','rebuildTuitionMonthlySnapshot',{monthKey}),
 };}

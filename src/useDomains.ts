@@ -19,7 +19,7 @@ import {
   fetchWithTimeout, formatDate, sanitizeObject, sanitizeAttendance,
   parseCaDayToHours, parseDMY, isStudentActive, buildSchoolYearMonths, isLessonOffLog, normalizeClassCode,
 } from './helpers';
-import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStudents, isStudentActiveInMonth, isStudentBillableInMonth } from './measures';
+import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStudents, isStudentActiveInMonth, isStudentBillableInMonth, tuitionCycleOrdinal } from './measures';
 import { RULES } from './rules';
 import { requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 
@@ -70,6 +70,8 @@ export type SaveScope =
   | 'class'
   | 'payment'
   | 'expense'
+  | 'adjustment'
+  | 'reconciliation'
   | 'lesson'
   | 'teacher'
   | 'material'
@@ -422,7 +424,9 @@ export function useDomains(cfg: DomainConfig) {
         : (form.docNum || `PT-${yy}${mm}${dd}-${maHS.toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`);
       const dateFormatted = formatDate(form.date);
       const description  = `Học phí chu kỳ - kỳ đối soát T${thangHP}/${namHP}`;
-      const clean        = sanitizeObject({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, soTien: Number(form.soTien), date: dateFormatted, description, thangHP, namHP });
+      const tuitionCycleId = String(form.tuitionCycleId || '').trim();
+      if (!tuitionCycleId) throw new Error('⚠️ Chưa xác định chu kỳ học phí!');
+      const clean        = sanitizeObject({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, tuitionCycleId, soTien: Number(form.soTien), date: dateFormatted, description, thangHP, namHP });
 
       const previewPayment: Payment = {
         id: soCT, docNum: soCT, date: dateFormatted,
@@ -430,7 +434,9 @@ export function useDomains(cfg: DomainConfig) {
         studentName: studentForFee?.name || maHS,
         payer: form.nguoiNop || '', method: form.method || 'Chuyển khoản',
         description, amount: Number(form.soTien), note: form.note || '',
-        thangHP, namHP, maLop,
+        thangHP, namHP, maLop, tuitionCycleId,
+        tuitionCycleOrdinal: tuitionCycleOrdinal(tuitionCycleId) || undefined,
+        status: 'draft',
         collector: form.nguoiThu || studentForFee?.teacher || '',
         nguoiThu: form.nguoiThu || studentForFee?.teacher || '',
       } as any;
@@ -440,11 +446,15 @@ export function useDomains(cfg: DomainConfig) {
         setPayments(prev => prev.map(p => p.id === editPayment.id ? previewPayment : p));
       }
 
-      await api({ action: editPayment ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
+      const saved = await api({ action: editPayment ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
+      const savedStatus: Payment['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
+      const savedPayment = { ...previewPayment, status: savedStatus, version: Number(saved?.version || previewPayment.version || 0) };
+      setPayments(prev => prev.map(p => p.id === soCT ? savedPayment : p));
       setEditPayment(null);
-      setVInvoice(previewPayment);
+      setVInvoice(savedStatus === 'confirmed' ? savedPayment : null);
+      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu thu nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu thu.');
       requestReloadAfterSave();
-    }, editPayment ? '✅ Đã cập nhật phiếu thu!' : '✅ Đã ghi phiếu thu!', true)
+    }, undefined, true)
   , [withSave, editPayment, students, api, setPayments, setSilent, loadData]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
@@ -469,6 +479,7 @@ export function useDomains(cfg: DomainConfig) {
         category: form.category || '',
         amount: Number(form.amount),
         spender: form.spender || '',
+        status: 'draft' as const,
       };
       if (!editExpense) {
         setExpenses(prev => [optimistic, ...prev]);
@@ -476,16 +487,72 @@ export function useDomains(cfg: DomainConfig) {
         setExpenses(prev => prev.map((e: any) => e.id === editExpense.id ? optimistic : e));
       }
 
-      await api({
+      const saved = await api({
         action: editExpense ? 'updateExpense' : 'saveExpense',
         timeStamp: t, soCT,
         ...sanitizeObject({ ...form, amount: Number(form.amount), date: dateFormatted }),
         expectedVersion: editExpense?.version,
       });
+      const savedStatus: Expense['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
+      setExpenses(prev => prev.map((e: any) => e.id === soCT ? { ...optimistic, status: savedStatus, version: Number(saved?.version || 0) } : e));
       setEditExpense(null);
+      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu chi nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu chi.');
       requestReloadAfterSave();
-    }, editExpense ? '✅ Đã cập nhật phiếu chi!' : '✅ Đã ghi phiếu chi!', true)
+    }, undefined, true)
   , [withSave, editExpense, api, setExpenses, setSilent, loadData]);
+
+  const handleSaveFinanceAdjustment = useCallback(async (form: any) =>
+    withSave('adjustment', async () => {
+      const paymentId = String(form.paymentId || '').trim();
+      const type = String(form.type || '').trim();
+      const reason = String(form.reason || '').trim();
+      if (!paymentId || !['cycle_transfer', 'fee_adjustment', 'refund'].includes(type)) throw new Error('Điều chỉnh tài chính không hợp lệ.');
+      if (!reason) throw new Error('Vui lòng nhập lý do điều chỉnh.');
+      const stamp = Date.now().toString(36).toUpperCase();
+      await api({
+        action: 'saveFinanceAdjustment',
+        id: String(form.id || `DC-${stamp}`).toUpperCase(),
+        adjustmentNumber: String(form.adjustmentNumber || `DC-${stamp}`).toUpperCase(),
+        paymentId,
+        type,
+        targetClassId: form.targetClassId,
+        direction: form.direction,
+        amount: Number(form.amount || 0),
+        effectiveDate: formatDate(form.effectiveDate),
+        reason,
+      });
+      toast.success(type === 'cycle_transfer' ? 'Đã chuyển khoản thu sang cycle mới.' : type === 'refund' ? 'Đã ghi nhận hoàn tiền.' : 'Đã ghi nhận điều chỉnh học phí.');
+      requestReloadAfterSave();
+    }, undefined, true)
+  , [api, requestReloadAfterSave, withSave]);
+
+  const handleReverseFinanceAdjustment = useCallback(async (form: any) =>
+    withSave('adjustment', async () => {
+      const adjustmentId = String(form.adjustmentId || '').trim();
+      const reason = String(form.reason || '').trim();
+      if (!adjustmentId || !reason) throw new Error('Vui lòng chọn điều chỉnh và nhập lý do đảo.');
+      const stamp = Date.now().toString(36).toUpperCase();
+      await api({
+        action: 'reverseFinanceAdjustment',
+        id: String(form.id || `DAO-${stamp}`).toUpperCase(),
+        adjustmentId,
+        effectiveDate: formatDate(form.effectiveDate),
+        reason,
+      });
+      toast.success('Đã tạo chứng từ đảo điều chỉnh. Phiếu và điều chỉnh gốc được giữ nguyên.');
+      requestReloadAfterSave();
+    }, undefined, true)
+  , [api, requestReloadAfterSave, withSave]);
+
+  const handleReconcileFinance = useCallback(async () => {
+    let result: any;
+    await withSave('reconciliation', async () => {
+      result = await api({ action: 'reconcileFinance', id: `DSTS-${Date.now().toString(36).toUpperCase()}` });
+      toast.success(Number(result?.issueCount || 0) > 0 ? `Đối soát xong: ${result.issueCount} cảnh báo.` : 'Đối soát tài chính cân bằng.');
+      requestReloadAfterSave();
+    }, undefined, true);
+    return result;
+  }, [api, requestReloadAfterSave, withSave]);
 
   /* ════════════════════════════════════════════
      DIARY DOMAIN
@@ -870,7 +937,7 @@ export function useDomains(cfg: DomainConfig) {
     editPayment, setEditPayment,
     editExpense, setEditExpense,
     editDiary,   setEditDiary,
-    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveExpense,
+    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveExpense, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
     handleSaveDiary, handleDelete, handleToggleStudentStatus,
     handleSaveNote, handleSaveFacebook,
     handleSaveTeacher, handleSaveMaterial, handleDeleteMaterial,

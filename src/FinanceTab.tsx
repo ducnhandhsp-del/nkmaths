@@ -19,12 +19,13 @@ import {
   classIdOf,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
+  isConfirmedPayment,
   parsePeriod,
   summarizeTuitionAccounts,
 } from './measures';
 import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
-import type { Payment, Expense, Student, FinanceSub, TeachingLog } from './types';
+import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary } from './types';
 import type { TuitionAccountState, TuitionStatus } from './measures';
 
 interface Props {
@@ -42,10 +43,18 @@ interface Props {
   filtFin: Student[];
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   baseTuition: number; schoolYear: string; tuitionDueDay: number;
+  canCreateDocuments: boolean;
+  canConfirmDocuments: boolean;
+  canVoidDocuments: boolean;
+  canAdjustDocuments: boolean;
+  canReconcile: boolean;
+  reconciliation?: FinanceReconciliationSummary;
+  reconciliationBusy?: boolean;
+  onReconcile: () => Promise<any>;
   onViewInvoice: (p: Payment) => void;
   onViewFinance: (s: Student) => void;
   onShowFAB: (tab?: 'income' | 'expense', draft?: any) => void;
-  onEditPayment: (p: Payment) => void; onDeletePayment: (p: Payment) => void;
+  onEditPayment: (p: Payment) => void; onAdjustPayment: (p: Payment) => void; onDeletePayment: (p: Payment) => void;
   onEditExpense: (e: Expense) => void; onDeleteExpense: (e: Expense) => void;
   onViewExpense: (e: Expense) => void;
 }
@@ -148,7 +157,9 @@ export default function FinanceTab({
   payments, expenses, students, uClasses, tlogs,
   curMo, curYr, qF, setQF, fMo, setFMo, fTch, setFTch, fFC, setFFC, fSt, setFSt,
   pgF, setPgF, baseTuition,
-  onViewInvoice, onViewFinance, onShowFAB, onEditPayment, onDeletePayment, onEditExpense, onDeleteExpense, onViewExpense,
+  canCreateDocuments, canConfirmDocuments, canVoidDocuments, canAdjustDocuments, canReconcile, reconciliation, reconciliationBusy,
+  onReconcile,
+  onViewInvoice, onViewFinance, onShowFAB, onEditPayment, onAdjustPayment, onDeletePayment, onEditExpense, onDeleteExpense, onViewExpense,
 }: Props) {
   const finSub: FinanceSub = financeSubtab === 'debt' || financeSubtab === 'expense' || financeSubtab === 'ledger'
     ? financeSubtab
@@ -270,7 +281,7 @@ export default function FinanceTab({
     const status = cycleState.status;
     const debtAmount = cycleState.totalOutstandingAmount;
     const periodPayments = payments.filter(payment => {
-      if (payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
+      if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
       const period = getPaymentReceiptPeriod(payment);
       return period?.m === selectedDebtMonth.m && period?.y === selectedDebtMonth.y;
     });
@@ -383,6 +394,7 @@ export default function FinanceTab({
       soTien: amount,
       thangHP: curMo,
       namHP: curYr,
+      tuitionCycleId: cycle.cycleId,
       cycleIndex: cycle.cycleIndex,
       cycleDone: cycle.done,
       cycleTarget: cycle.target,
@@ -393,6 +405,7 @@ export default function FinanceTab({
 
   const selectedMonthPayments = useMemo(() => {
     return payments.slice().reverse().filter(p => {
+      if (!isConfirmedPayment(p)) return false;
       const period = getPaymentReceiptPeriod(p);
       if (period?.m !== selectedDebtMonth.m || period?.y !== selectedDebtMonth.y) return false;
       if (fFC && paymentClassId(p, students) !== fFC) return false;
@@ -543,6 +556,9 @@ export default function FinanceTab({
             <p style={{ margin: 0, fontSize: 13, fontWeight: 900, color: st ? '#4f46e5' : '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {capitalizeName(p.studentName) || '—'}
             </p>
+            {p.status === 'draft' && <StatusBadge domain="general" status="draft" label="Chờ xác nhận" tone="warning" />}
+            {p.status === 'voided' && <StatusBadge domain="general" status="voided" label="Đã hủy" tone="danger" />}
+            {Number(p.adjustmentCount || 0) > 0 && <StatusBadge domain="general" status="adjusted" label={`${p.adjustmentCount} điều chỉnh`} tone="info" />}
           </div>
         );
       },
@@ -604,12 +620,13 @@ export default function FinanceTab({
       width: '13%',
       render: (_: unknown, p: Payment) => (
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
-          <Button intent="primary" variant="outline" size="sm" onClick={() => onEditPayment(p)}>Sửa</Button>
-          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeletePayment(p)}>Hủy phiếu</Button>
+          {p.status === 'draft' && canCreateDocuments && <Button intent="primary" variant="outline" size="sm" onClick={() => onEditPayment(p)}>{canConfirmDocuments ? 'Xác nhận' : 'Sửa nháp'}</Button>}
+          {p.status === 'confirmed' && canAdjustDocuments && <Button intent="neutral" variant="outline" size="sm" onClick={() => onAdjustPayment(p)}>Điều chỉnh</Button>}
+          {((p.status === 'draft' && canCreateDocuments) || (p.status === 'confirmed' && canVoidDocuments && !p.adjustmentCount)) && <Button intent="danger" variant="outline" size="sm" onClick={() => onDeletePayment(p)}>Hủy phiếu</Button>}
         </div>
       ),
     },
-  ], [onDeletePayment, onEditPayment, students, uClasses]);
+  ], [canAdjustDocuments, canConfirmDocuments, canCreateDocuments, canVoidDocuments, onAdjustPayment, onDeletePayment, onEditPayment, students, uClasses]);
 
   const expenseColumns = useMemo(() => [
     {
@@ -623,9 +640,13 @@ export default function FinanceTab({
       label: 'Khoản chi',
       width: '28%',
       render: (_: unknown, e: Expense) => (
-        <span style={{ display: 'block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 900, color: '#0f172a' }}>
-          {e.description || '—'}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span style={{ display: 'block', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 900, color: '#0f172a' }}>
+            {e.description || '—'}
+          </span>
+          {e.status === 'draft' && <StatusBadge domain="general" status="draft" label="Chờ xác nhận" tone="warning" />}
+          {e.status === 'voided' && <StatusBadge domain="general" status="voided" label="Đã hủy" tone="danger" />}
+        </div>
       ),
     },
     {
@@ -662,12 +683,12 @@ export default function FinanceTab({
       width: '14%',
       render: (_: unknown, e: Expense) => (
         <div onClick={event => event.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
-          <Button intent="primary" variant="outline" size="sm" onClick={() => onEditExpense(e)}>Sửa</Button>
-          <Button intent="danger" variant="outline" size="sm" onClick={() => onDeleteExpense(e)}>Hủy phiếu</Button>
+          {e.sourceType === 'expense' && e.status === 'draft' && canCreateDocuments && <Button intent="primary" variant="outline" size="sm" onClick={() => onEditExpense(e)}>{canConfirmDocuments ? 'Xác nhận' : 'Sửa nháp'}</Button>}
+          {e.sourceType === 'expense' && ((e.status === 'draft' && canCreateDocuments) || (e.status === 'confirmed' && canVoidDocuments)) && <Button intent="danger" variant="outline" size="sm" onClick={() => onDeleteExpense(e)}>Hủy phiếu</Button>}
         </div>
       ),
     },
-  ], [onDeleteExpense, onEditExpense]);
+  ], [canConfirmDocuments, canCreateDocuments, canVoidDocuments, onDeleteExpense, onEditExpense]);
 
   const financeTabs = (
     <ToolbarTabs
@@ -756,17 +777,26 @@ export default function FinanceTab({
       <PageToolbar
         title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'HỌC PHÍ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>}
         hideActionsOnMobile
-        actions={(
-          <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')}>
-            {finSub === 'expense' ? 'Thêm phiếu chi' : 'Thêm phiếu thu'}
-          </Button>
-        )}
+        actions={(canCreateDocuments || canReconcile) ? (
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canReconcile && <Button intent={Number(reconciliation?.issueCount || 0) > 0 ? 'warning' : 'neutral'} variant="outline" size="sm" loading={reconciliationBusy} onClick={onReconcile}>Đối soát{Number(reconciliation?.issueCount || 0) > 0 ? ` · ${reconciliation?.issueCount} cảnh báo` : ''}</Button>}
+            {canCreateDocuments && <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')}>
+              {finSub === 'expense' ? 'Thêm phiếu chi' : 'Thêm phiếu thu'}
+            </Button>}
+          </div>
+        ) : undefined}
       >
         {financeTabs}
         <div className="finance-toolbar-filters">
           {financeFilterRow}
         </div>
       </PageToolbar>
+
+      {Number(reconciliation?.issueCount || 0) > 0 && (
+        <div role="status" style={{ padding: '9px 12px', border: '1px solid #fde68a', borderRadius: 9, background: '#fffbeb', color: '#92400e', fontSize: 13, fontWeight: 700 }}>
+          Đối soát gần nhất phát hiện {reconciliation?.issueCount} chênh lệch giữa phiếu thu, cycle và tài khoản học phí. Owner cần kiểm tra trước khi chốt báo cáo.
+        </div>
+      )}
 
       {finSub === 'debt' && (
         <ActionableKpiGrid>
@@ -905,7 +935,7 @@ export default function FinanceTab({
                 rowKey={(p) => p.id || p.docNum || `${p.studentId}-${p.date}-${p.amount}`}
                 emptyText={ledgerEmptyText}
                 emptySub={ledgerEmptySub}
-                onRowClick={onViewInvoice}
+                onRowClick={p => p.status === 'draft' ? onEditPayment(p) : onViewInvoice(p)}
                 scrollX={false}
                 density="compact"
                 footer={<Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />}
@@ -929,11 +959,12 @@ export default function FinanceTab({
                     )}
                     note={paymentCollector(p, students, uClasses) || 'Chưa rõ người thu'}
                     tone="success"
-                    onClick={() => onViewInvoice(p)}
+                    onClick={() => p.status === 'draft' ? onEditPayment(p) : onViewInvoice(p)}
                     actions={(
                       <>
-                        <MobileRecordAction title="Sửa phiếu thu" tone="primary" onClick={() => onEditPayment(p)}><Edit3 size={15} /></MobileRecordAction>
-                        <MobileRecordAction title="Hủy phiếu thu" tone="danger" onClick={() => onDeletePayment(p)}><Trash2 size={15} /></MobileRecordAction>
+                        {p.status === 'draft' && canCreateDocuments && <MobileRecordAction title={canConfirmDocuments ? 'Xác nhận phiếu thu' : 'Sửa phiếu thu nháp'} tone="primary" onClick={() => onEditPayment(p)}><Edit3 size={15} /></MobileRecordAction>}
+                        {p.status === 'confirmed' && canAdjustDocuments && <MobileRecordAction title="Điều chỉnh phiếu thu" tone="primary" onClick={() => onAdjustPayment(p)}><Edit3 size={15} /></MobileRecordAction>}
+                        {((p.status === 'draft' && canCreateDocuments) || (p.status === 'confirmed' && canVoidDocuments && !p.adjustmentCount)) && <MobileRecordAction title="Hủy phiếu thu" tone="danger" onClick={() => onDeletePayment(p)}><Trash2 size={15} /></MobileRecordAction>}
                       </>
                     )}
                   />
@@ -953,7 +984,7 @@ export default function FinanceTab({
               rowKey={(e) => e.id || e.docNum || `${e.date}-${e.description}-${e.amount}`}
               emptyText={expenseEmptyText}
               emptySub={expenseEmptySub}
-              onRowClick={onViewExpense}
+              onRowClick={e => e.status === 'draft' ? onEditExpense(e) : onViewExpense(e)}
               scrollX={false}
               density="compact"
               footer={<Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />}
@@ -970,11 +1001,11 @@ export default function FinanceTab({
                   meta={<><DateText value={e.date} /> · {e.category || 'Chưa phân loại'}</>}
                   note={e.spender || 'Chưa rõ người chi'}
                   tone="danger"
-                  onClick={() => onViewExpense(e)}
+                  onClick={() => e.status === 'draft' ? onEditExpense(e) : onViewExpense(e)}
                   actions={(
                     <>
-                      <MobileRecordAction title="Sửa phiếu chi" tone="primary" onClick={() => onEditExpense(e)}><Edit3 size={15} /></MobileRecordAction>
-                      <MobileRecordAction title="Hủy phiếu chi" tone="danger" onClick={() => onDeleteExpense(e)}><Trash2 size={15} /></MobileRecordAction>
+                        {e.sourceType === 'expense' && e.status === 'draft' && canCreateDocuments && <MobileRecordAction title={canConfirmDocuments ? 'Xác nhận phiếu chi' : 'Sửa phiếu chi nháp'} tone="primary" onClick={() => onEditExpense(e)}><Edit3 size={15} /></MobileRecordAction>}
+                        {e.sourceType === 'expense' && ((e.status === 'draft' && canCreateDocuments) || (e.status === 'confirmed' && canVoidDocuments)) && <MobileRecordAction title="Hủy phiếu chi" tone="danger" onClick={() => onDeleteExpense(e)}><Trash2 size={15} /></MobileRecordAction>}
                     </>
                   )}
                 />

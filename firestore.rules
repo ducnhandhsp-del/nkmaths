@@ -120,6 +120,24 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /financeAdjustments/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(100);
+      allow create, update, delete: if false;
+    }
+
+    match /financeReconciliations/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(20);
+      allow create, update, delete: if false;
+    }
+
+    match /tuitionMonthlySnapshots/{documentId} {
+      allow get: if canReadBusinessCollection();
+      allow list: if canReadBusinessCollection() && bounded(50);
+      allow create, update, delete: if false;
+    }
+
     match /rentalSlots/{slotId} {
       allow get: if canReadBusinessCollection();
       allow list: if canReadBusinessCollection() && bounded(20);

@@ -127,6 +127,7 @@ assessments
 tuitionAccounts
 payments
 expenses
+financeAdjustments
 rentalSlots
 rentalPeriods
 rentalPayments
@@ -473,9 +474,17 @@ interface TuitionCycleDocument extends DocumentMeta {
   attendanceSessionIds: string[];
   progress: number;
   amountDue: number;
+  adjustedAmountDue?: number;
   paymentId?: string;
   actualPaidAmount?: number;
-  status: 'not_started' | 'not_due' | 'due' | 'overdue' | 'paid' | 'needs_review' | 'inactive' | 'no_schedule';
+  netAppliedAmount?: number;
+  refundedAmount?: number;
+  feeAdjustmentTotal?: number;
+  status: 'not_started' | 'not_due' | 'due' | 'overdue' | 'paid' | 'transferred' | 'needs_review' | 'inactive' | 'no_schedule';
+  snapshotVersion?: 'tuition-cycle-snapshot-v1';
+  classSnapshot?: Record<string, unknown>;
+  tuitionSnapshot?: Record<string, unknown>;
+  scheduleSnapshot?: Record<string, unknown>;
   calculationVersion: string;
   sourceFingerprint: string;
 }
@@ -490,7 +499,7 @@ interface PaymentDocument extends DocumentMeta {
   receiptNumber: string;
   studentId: string;
   classId?: string;
-  tuitionCycleId?: string;
+  tuitionCycleId: string;
   paidDate: BusinessDate;
   paidAt: Timestamp;
   tuitionMonth?: number;
@@ -499,7 +508,9 @@ interface PaymentDocument extends DocumentMeta {
   method: 'cash' | 'bank';
   payerName?: string;
   collectorName?: string;
-  status: 'confirmed' | 'voided';
+  status: 'draft' | 'confirmed' | 'voided';
+  templateVersion?: string;
+  documentSnapshot?: Record<string, unknown>;
   note?: string;
   voidedAt?: Timestamp;
   voidedBy?: string;
@@ -508,7 +519,7 @@ interface PaymentDocument extends DocumentMeta {
 }
 ```
 
-Không hard delete confirmed payment. Nếu baseline hiện cho edit/delete, migration phải map lịch sử hoặc ghi audit đầy đủ; target model ưu tiên void/adjustment.
+Không hard delete confirmed payment. Nếu baseline hiện cho edit/delete, migration phải map lịch sử hoặc ghi audit đầy đủ; target model ưu tiên void/adjustment. `documentSnapshot` là dữ liệu hiển thị bất biến được chốt cùng chứng từ; renderer không được thay bằng lớp, học phí hoặc thông tin học sinh hiện tại.
 
 ### 11.4 `expenses/{expenseId}`
 
@@ -524,7 +535,9 @@ interface ExpenseDocument extends DocumentMeta {
   classId?: string;
   teacherId?: string;
   method?: 'cash' | 'bank';
-  status: 'confirmed' | 'voided';
+  status: 'draft' | 'confirmed' | 'voided';
+  templateVersion?: string;
+  documentSnapshot?: Record<string, unknown>;
   note?: string;
   voidedAt?: Timestamp;
   voidedBy?: string;
@@ -532,7 +545,46 @@ interface ExpenseDocument extends DocumentMeta {
 }
 ```
 
-### 11.5 Gate F migration invariants
+Phiếu chi mới cũng chốt `documentSnapshot` và `templateVersion`; dữ liệu legacy thiếu snapshot chỉ được hiển thị best-effort từ chính trường đã lưu trên chứng từ.
+
+### 11.5 `financeAdjustments/{adjustmentId}`
+
+Append-only ledger cho các thao tác owner. Chứng từ gốc không bị sửa; cycle hiệu lực được suy ra từ chuỗi adjustment đã xác nhận.
+
+```ts
+interface FinanceAdjustmentDocument extends DocumentMeta {
+  adjustmentNumber: string;
+  type: 'cycle_transfer' | 'fee_adjustment' | 'refund' | 'reversal';
+  originalType?: 'cycle_transfer' | 'fee_adjustment' | 'refund';
+  reversesAdjustmentId?: string;
+  paymentId: string;
+  studentId: string;
+  sourceCycleId: string;
+  targetCycleId?: string;
+  amount: number;
+  signedAmount: number;
+  effectiveDate: BusinessDate;
+  reason: string;
+  status: 'confirmed';
+  paymentSnapshot: Record<string, unknown>;
+  beforeSnapshot: Record<string, unknown>;
+  afterSnapshot: Record<string, unknown>;
+}
+```
+
+Cycle chuyển lớp dùng revision ID `cycle-NNN-rNNN`; ordinal nghiệp vụ vẫn là `NNN`. Refund là dòng tiền ra và phải được cộng vào expense/refund total của báo cáo tháng.
+
+Reversal cũng append-only và chỉ được đảo adjustment đang hiệu lực mới nhất (LIFO). Không xóa hoặc đổi trạng thái adjustment gốc; refund reversal được biểu diễn là dòng chi âm trong read model để bảo toàn dòng tiền ròng.
+
+### 11.6 `financeReconciliations/{reconciliationId}`
+
+Kết quả đối soát bất biến do owner chạy, chứa số lượng payment/cycle/account đã kiểm tra, danh sách issue có mã lỗi và mức độ, cùng actor/timestamp. Client chỉ đọc; Cloud Function có capability `finance.reconcile` mới được tạo.
+
+### 11.7 `tuitionMonthlySnapshots/{monthKey}`
+
+Snapshot công nợ theo `YYYY-MM`, lưu `metrics`, các cycle row, snapshot lớp/phí/lịch đã chốt và `quality: exact | best_effort`. Báo cáo lịch sử ưu tiên collection này, không dựng lại bằng lớp hay học phí hiện tại. Legacy thiếu căn cứ phải có `warning`, không tự suy diễn.
+
+### 11.8 Gate F migration invariants
 
 - Số dòng và tổng tiền VND của phiếu thu/phiếu chi phải khớp tuyệt đối giữa source và target; tiền phải là số nguyên dương.
 - `NgayThu` quyết định doanh thu, `ThangHP/NamHP` chỉ là nhãn đối soát; migration không tạo nợ theo tháng lịch.

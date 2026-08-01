@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { assertDomainMutationAllowed, parseSystemCapabilitiesEnvelope } from '../../../src/data/contracts/capabilities';
+import { assertDomainMutationAllowed, hasActionCapability, parseSystemCapabilitiesEnvelope } from '../../../src/data/contracts/capabilities';
 import { createRepositoryContext } from '../../../src/data/repositories/repositoryFactory';
 import { readFirebaseClientConfig, assertBackendEnvironment, assertStandaloneAdminConfig } from '../../../src/firebase/config';
 import { assertPortalDoesNotPersist, getFirebaseCachePolicy } from '../../../src/firebase/persistence';
@@ -77,6 +77,7 @@ const capabilityData = {
   region: 'asia-southeast1',
   serverTime: new Date().toISOString(),
   maintenance: { globalWriteLocked: true },
+  actor: { role: 'admin', capabilities: ['finance.view', 'finance.create', 'finance.confirm'] },
   domains: Object.fromEntries([
     'training', 'enrollment', 'operations', 'scores', 'finance', 'rental', 'reports', 'portal',
   ].map(key => [key, {
@@ -97,6 +98,8 @@ const envelope = parseSystemCapabilitiesEnvelope({
 });
 assert.equal(envelope.ok, true);
 assert.equal(envelope.data?.domains.rental.writesEnabled, false);
+assert.equal(hasActionCapability(envelope.data, 'finance.confirm'), true);
+assert.equal(hasActionCapability(envelope.data, 'finance.void'), false);
 assert.throws(() => parseSystemCapabilitiesEnvelope({ ...envelope, contractVersion: 'old-contract' }), /chưa dùng contract tương thích/);
 
 console.log('firebase foundation contract tests ok');
