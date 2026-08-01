@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
 import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
-import { Save, DollarSign, Download, TrendingDown, MessageCircle } from 'lucide-react';
+import { Save, DollarSign, Download, TrendingDown, MessageCircle, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
 import { Button, FilterTabs } from './dsComponents';
@@ -141,6 +141,59 @@ function FinanceDocumentModal({ kind, centerName, documentNumber, rows, amount, 
         </footer>
       </div>
     </div>
+  );
+}
+
+function FinanceRecordDetailModal({ kind, title, subtitle, status, rows, amount, previewLabel, onPreview, secondaryLabel, onSecondary, onVoid, onClose }: {
+  kind: 'receipt' | 'expense';
+  title: string;
+  subtitle: string;
+  status: 'draft' | 'confirmed' | 'voided';
+  rows: FinanceDocumentRow[];
+  amount: number;
+  previewLabel: string;
+  onPreview: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  onVoid?: () => void;
+  onClose: () => void;
+}) {
+  const isReceipt = kind === 'receipt';
+  const statusMeta = status === 'draft'
+    ? { label: 'Chờ xác nhận', color: '#b45309', background: '#fffbeb' }
+    : status === 'voided'
+      ? { label: 'Đã hủy', color: '#be123c', background: '#fff1f2' }
+      : { label: 'Đã xác nhận', color: '#047857', background: '#ecfdf5' };
+  return (
+    <DetailModal
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      status={<span className="ltn-finance-record-status" style={{ color: statusMeta.color, background: statusMeta.background }}>{statusMeta.label}</span>}
+      width={680}
+      panelClassName={`ltn-finance-record-detail ltn-finance-record-detail--${kind}`}
+      footer={(
+        <div className="ltn-finance-record-footer">
+          <Button intent={isReceipt ? 'primary' : 'danger'} size="sm" icon={<ReceiptText size={15}/>} onClick={onPreview}>{previewLabel}</Button>
+          {onSecondary && <Button intent="neutral" variant="outline" size="sm" icon={<Pencil size={15}/>} onClick={onSecondary}>{secondaryLabel}</Button>}
+          {onVoid && <button type="button" className="ltn-finance-icon-action ltn-finance-icon-action--danger" aria-label={isReceipt ? 'Hủy phiếu thu' : 'Hủy phiếu chi'} title={isReceipt ? 'Hủy phiếu thu' : 'Hủy phiếu chi'} onClick={onVoid}><Trash2 size={16}/></button>}
+          <Button intent="neutral" variant="outline" size="sm" onClick={onClose}>Đóng</Button>
+        </div>
+      )}
+    >
+      <div className="ltn-finance-record-grid">
+        {rows.map(item => (
+          <div className="ltn-finance-record-field" key={item.label}>
+            <span>{item.label}</span>
+            <strong>{item.value}</strong>
+          </div>
+        ))}
+        <div className={`ltn-finance-record-amount ltn-finance-record-amount--${kind}`}>
+          <span>{isReceipt ? 'Số tiền thu' : 'Số tiền chi'}</span>
+          <strong>{fmtVND(amount)}</strong>
+        </div>
+      </div>
+    </DetailModal>
   );
 }
 
@@ -1052,12 +1105,16 @@ export function FABModal({
 /* ══════════════════════════════════════════════════════════════════
    InvoiceModal – Hiển thị chi tiết phiếu thu (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
-export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, accountName, students = [], classes = [] }: {
+export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, accountName, students = [], classes = [], initialView = 'detail', onEditDraft, onAdjust, onVoid }: {
   payment: Payment; onClose: () => void; centerName: string;
   bankId: string; accountNo: string; accountName: string;
   students?: Student[]; classes?: ClassRecord[];
+  initialView?: 'detail' | 'preview';
+  onEditDraft?: () => void; onAdjust?: () => void; onVoid?: () => void;
 }) {
   const r = payment;
+  const [view, setView] = useState<'detail' | 'preview'>(initialView);
+  useEffect(() => { setView(initialView); }, [initialView, r.id, r.docNum]);
   const snapshot = r.documentSnapshot || {};
   const collectorName = String(snapshot.collectorName || (r as any).collector || (r as any).nguoiThu || centerName).trim() || centerName;
   const receiptClassId = String(snapshot.className || snapshot.classId || r.maLop || (r as any).classId || '').trim();
@@ -1069,7 +1126,7 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
   const tuitionYear = Number(snapshot.tuitionYear ?? r.namHP ?? (r as any).NamHP ?? 0);
   const payerName = String(snapshot.payerName || r.payer || '---');
   const method = String(snapshot.method || r.method || '');
-  const rows: FinanceDocumentRow[] = [
+  const previewRows: FinanceDocumentRow[] = [
     { label: 'Ngày thu', value: formatDate(documentDate) },
     { label: 'Học sinh', value: studentName },
     { label: 'Lớp', value: receiptClassId || '---' },
@@ -1078,49 +1135,104 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
     { label: 'Người nộp', value: payerName },
     { label: 'Người thu', value: collectorName },
   ];
+  const detailRows: FinanceDocumentRow[] = [
+    { label: 'Mã phiếu thu', value: documentNumber || '---' },
+    { label: 'Ngày thu', value: formatDate(documentDate) },
+    { label: 'Học sinh', value: studentName },
+    { label: 'Lớp khi thu', value: receiptClassId || '---' },
+    { label: 'Kỳ học phí', value: tuitionMonth ? `Tháng ${tuitionMonth}/${tuitionYear || ''}` : '---' },
+    { label: 'Hình thức', value: normalizePaymentMethod(method) },
+    { label: 'Người nộp', value: payerName },
+    { label: 'Người thu', value: collectorName },
+    { label: 'Nội dung', value: String(snapshot.content || r.description || r.note || '---') },
+  ];
+  if (view === 'detail') return <FinanceRecordDetailModal
+    kind="receipt"
+    title="Chi tiết phiếu thu"
+    subtitle={documentNumber || 'Chưa có mã chứng từ'}
+    status={r.status || 'confirmed'}
+    rows={detailRows}
+    amount={documentAmount}
+    previewLabel="Xem biên lai"
+    onPreview={() => setView('preview')}
+    secondaryLabel={r.status === 'draft' ? 'Sửa nháp' : 'Điều chỉnh'}
+    onSecondary={r.status === 'draft' ? onEditDraft : onAdjust}
+    onVoid={onVoid}
+    onClose={onClose}
+  />;
   return <FinanceDocumentModal
-    kind="receipt" centerName={centerName} documentNumber={documentNumber} rows={rows}
+    kind="receipt" centerName={centerName} documentNumber={documentNumber} rows={previewRows}
     amount={documentAmount} amountLabel="Số tiền thu"
     filename={`phieu-thu-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(studentName, 'hoc-sinh')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
     saveLabel="Lưu ảnh biên lai" successMessage="Đã lưu ảnh biên lai PNG."
-    errorMessage="Không thể tạo ảnh biên lai." onClose={onClose}
+    errorMessage="Không thể tạo ảnh biên lai."
+    onClose={() => setView('detail')}
   />;
 }
 
 /* ══════════════════════════════════════════════════════════════════
    ExpenseModal – Hiển thị chi tiết phiếu chi + in
 ══════════════════════════════════════════════════════════════════ */
-export function ExpenseModal({ expense, onClose, centerName }: {
+export function ExpenseModal({ expense, onClose, centerName, initialView = 'detail', onEditDraft, onVoid }: {
   expense: Expense; onClose: () => void; centerName: string;
+  initialView?: 'detail' | 'preview';
+  onEditDraft?: () => void; onVoid?: () => void;
 }) {
   const e = expense;
+  const [view, setView] = useState<'detail' | 'preview'>(initialView);
+  useEffect(() => { setView(initialView); }, [initialView, e.id, e.docNum]);
   const snapshot = e.documentSnapshot || {};
   const documentNumber = String(snapshot.documentNumber || e.docNum || e.id);
   const documentDate = String(snapshot.documentDate || e.date || '');
   const documentAmount = Number(snapshot.amount ?? e.amount ?? 0);
-  const rows: FinanceDocumentRow[] = [
+  const previewRows: FinanceDocumentRow[] = [
     { label: 'Ngày chi', value: formatDate(documentDate) },
     { label: 'Nội dung', value: snapshot.content || e.description || '---' },
     { label: 'Hạng mục', value: snapshot.category || e.category || '---' },
     { label: 'Người chi', value: snapshot.spenderName || e.spender || '---' },
   ];
+  const detailRows: FinanceDocumentRow[] = [
+    { label: 'Mã phiếu chi', value: documentNumber || '---' },
+    { label: 'Ngày chi', value: formatDate(documentDate) },
+    { label: 'Nội dung', value: snapshot.content || e.description || '---' },
+    { label: 'Hạng mục', value: snapshot.category || e.category || '---' },
+    { label: 'Người chi', value: snapshot.spenderName || e.spender || '---' },
+    { label: 'Loại chứng từ', value: e.sourceType === 'tuition_refund' ? 'Hoàn học phí' : e.sourceType === 'tuition_refund_reversal' ? 'Hoàn tác hoàn phí' : 'Phiếu chi' },
+  ];
+  if (view === 'detail') return <FinanceRecordDetailModal
+    kind="expense"
+    title="Chi tiết phiếu chi"
+    subtitle={documentNumber || 'Chưa có mã chứng từ'}
+    status={e.status || 'confirmed'}
+    rows={detailRows}
+    amount={documentAmount}
+    previewLabel="Xem phiếu chi"
+    onPreview={() => setView('preview')}
+    secondaryLabel="Sửa nháp"
+    onSecondary={e.status === 'draft' ? onEditDraft : undefined}
+    onVoid={onVoid}
+    onClose={onClose}
+  />;
   return <FinanceDocumentModal
-    kind="expense" centerName={centerName} documentNumber={documentNumber} rows={rows}
+    kind="expense" centerName={centerName} documentNumber={documentNumber} rows={previewRows}
     amount={documentAmount} amountLabel="Số tiền chi"
     filename={`phieu-chi-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
     saveLabel="Lưu ảnh phiếu chi" successMessage="Đã lưu ảnh phiếu chi PNG."
-    errorMessage="Không thể tạo ảnh phiếu chi." onClose={onClose}
+    errorMessage="Không thể tạo ảnh phiếu chi."
+    onClose={() => setView('detail')}
   />;
 }
 
 /* ══════════════════════════════════════════════════════════════════
    FinanceDetailModal – Chi tiết tài chính học sinh (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
-export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuition, onClose }: {
+export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuition, onCollectFee, onViewInvoice, onClose }: {
   student: Student; payments: Payment[]; onClose: () => void;
   classes: ClassRecord[];
   tlogs: TeachingLog[];
   baseTuition: number;
+  onCollectFee?: (draft: Record<string, unknown>) => void;
+  onViewInvoice?: (payment: Payment, view?: 'detail' | 'preview') => void;
 }) {
   const s = student;
   const cycle = useMemo(
@@ -1143,6 +1255,18 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
   const totalPaid = sPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const latestPayment = sPayments[0];
   const contactPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
+  const collectibleCycle = cycle.oldestUnpaidCollectibleCycle;
+  const collectDraft = collectibleCycle ? {
+    maHS: s.id,
+    maLop: s.classId || '',
+    soTien: collectibleCycle.outstandingAmount || baseTuition,
+    tuitionCycleId: collectibleCycle.cycleId,
+    cycleIndex: collectibleCycle.cycleIndex,
+    cycleDone: collectibleCycle.done,
+    cycleTarget: collectibleCycle.target,
+    cycleStartAttendanceIndex: collectibleCycle.startAttendanceIndex,
+    cycleEndAttendanceIndex: collectibleCycle.endAttendanceIndex,
+  } : null;
   const cycleMeta = cycle.status === 'overdue'
     ? { label: 'Quá hạn', color: '#be123c', bg: '#fff1f2' }
     : cycle.status === 'due'
@@ -1165,7 +1289,16 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
       title={s.name}
       subtitle={`${s.id || 'Chưa có mã'} · Lớp ${s.classId || 'Chưa xếp lớp'}`}
       status={<span style={{ fontSize:11,fontWeight:850,color:cycleMeta.color,background:cycleMeta.bg,border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{cycleMeta.label}</span>}
-      actions={contactPhone.length >= 9 ? [{ label:'Mở Zalo phụ huynh', icon:<MessageCircle size={15}/>, onClick:()=>{ window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer'); } }] : []}
+      primaryAction={(
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {collectDraft && onCollectFee
+            ? <Button intent="success" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onCollectFee(collectDraft)}>Thu học phí</Button>
+            : latestPayment && onViewInvoice
+              ? <Button intent="primary" variant="outline" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onViewInvoice(latestPayment, 'preview')}>Biên lai</Button>
+              : null}
+          {contactPhone.length >= 9 && <button type="button" className="ltn-finance-icon-action" aria-label="Mở Zalo phụ huynh" title="Mở Zalo phụ huynh" onClick={() => window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer')}><MessageCircle size={15}/></button>}
+        </div>
+      )}
       width={760}
       summary={(
         <div className="ltn-finance-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>
@@ -1190,7 +1323,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
               <p className="ltn-section-title">Chu kỳ hiện tại</p>
               {latestPayment && <span style={{ fontSize: 12, fontWeight: 900, color: '#059669' }}>Gần nhất: {formatDate(latestPayment.date)}</span>}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
+            <div className="ltn-finance-cycle-grid">
               <div className="ltn-info-cell"><p>Phạm vi chu kỳ</p><p>Buổi {currentCycle.startAttendanceIndex}–{currentCycle.endAttendanceIndex}</p></div>
               <div className="ltn-info-cell"><p>Bắt đầu cần thu</p><p>{cycle.collectionThreshold > 0 ? `${cycle.collectionThreshold}/${cycle.target} buổi` : '—'}</p></div>
               <div className="ltn-info-cell"><p>Phiếu gần nhất</p><p>{cycle.lastPayment ? `${formatDate(cycle.lastPayment.date)} · ${fmtVND(Number(cycle.lastPayment.amount || 0))}` : 'Chưa có'}</p></div>
@@ -1207,7 +1340,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
                 <p style={{ padding: 22, textAlign: 'center', color: '#94a3b8', fontStyle: 'italic', fontSize: 14, margin: 0 }}>Chưa có giao dịch</p>
               ) : (
                 sPayments.map((p, i) => (
-                  <div key={p.id || p.docNum || i} style={{ display: 'grid', gridTemplateColumns: 'minmax(86px,105px) minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '11px 14px', borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa' }}>
+                  <div key={p.id || p.docNum || i} role={onViewInvoice ? 'button' : undefined} tabIndex={onViewInvoice ? 0 : undefined} onClick={() => onViewInvoice?.(p, 'detail')} onKeyDown={event => { if (onViewInvoice && (event.key === 'Enter' || event.key === ' ')) onViewInvoice(p, 'detail'); }} style={{ display: 'grid', gridTemplateColumns: 'minmax(86px,105px) minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '11px 14px', borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa', cursor: onViewInvoice ? 'pointer' : 'default' }}>
                     <div>
                       <p style={{ fontSize: 13, fontWeight: 900, color: '#0f172a', margin: 0 }}>{formatDate(p.date)}</p>
                       <p style={{ fontSize: 11, color: Number(p.amount || 0) !== baseTuition ? '#b45309' : '#64748b', margin: '2px 0 0', fontWeight: 800 }}>{(() => { const period = getPaymentTuitionPeriod(p); const cycleIndex = paymentCycleByKey.get(String(p.id || p.docNum || '').trim()); return `${cycleIndex ? `Chu kỳ ${cycleIndex}` : 'Chưa gán chu kỳ'} · ${period ? `T${period.m}/${period.y}` : 'Kỳ phí —'}${Number(p.amount || 0) !== baseTuition ? ' · Số tiền điều chỉnh' : ''}`; })()}</p>

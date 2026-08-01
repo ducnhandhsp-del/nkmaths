@@ -1327,3 +1327,97 @@ body.font-fallback select {
   border-color: #ef4444;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
 }
+.ltn-finance-icon-action {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ltn-finance-icon-action:hover { background: #f8fafc; color: #334155; }
+.ltn-finance-icon-action--danger { border-color: #fecaca; color: #dc2626; }
+.ltn-finance-icon-action--danger:hover { background: #fef2f2; color: #b91c1c; }
+
+.ltn-finance-record-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+.ltn-finance-record-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.ltn-finance-record-field {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.ltn-finance-record-field > span,
+.ltn-finance-record-amount > span {
+  display: block;
+  margin-bottom: 4px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.ltn-finance-record-field > strong {
+  display: block;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ltn-finance-record-amount {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+.ltn-finance-record-amount > span { margin: 0; color: #334155; }
+.ltn-finance-record-amount > strong { color: #1d4ed8; font-size: 20px; font-weight: 950; white-space: nowrap; }
+.ltn-finance-record-amount--expense { border-color: #fecaca; background: #fff1f2; }
+.ltn-finance-record-amount--expense > strong { color: #dc2626; }
+.ltn-finance-record-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ltn-finance-cycle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ltn-finance-cycle-grid > .ltn-info-cell { grid-column: auto; }
+
+@media (max-width: 639px) {
+  .ltn-finance-record-grid { grid-template-columns: minmax(0, 1fr); }
+  .ltn-finance-record-amount { grid-column: auto; }
+  .ltn-finance-record-footer { flex-wrap: wrap; }
+  .ltn-finance-record-footer > button:not(.ltn-finance-icon-action) { flex: 1 1 calc(50% - 4px); }
+  .ltn-finance-record-footer > .ltn-finance-icon-action { flex: 0 0 44px; width: 44px; height: 44px; }
+  .ltn-finance-cycle-grid { grid-template-columns: minmax(0, 1fr); }
+}

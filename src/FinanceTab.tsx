@@ -13,7 +13,7 @@
  * ✅ [v28.2] Zalo: thêm nút copy message vào clipboard
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { Plus, Check, TrendingDown, TrendingUp, Wallet, MessageCircle, ReceiptText, Edit3, Trash2 } from 'lucide-react';
+import { Plus, Check, TrendingDown, TrendingUp, Wallet, MessageCircle, ReceiptText } from 'lucide-react';
 import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
@@ -44,19 +44,14 @@ interface Props {
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   baseTuition: number; schoolYear: string; tuitionDueDay: number;
   canCreateDocuments: boolean;
-  canConfirmDocuments: boolean;
-  canVoidDocuments: boolean;
-  canAdjustDocuments: boolean;
   canReconcile: boolean;
   reconciliation?: FinanceReconciliationSummary;
   reconciliationBusy?: boolean;
   onReconcile: () => Promise<any>;
-  onViewInvoice: (p: Payment) => void;
+  onViewInvoice: (p: Payment, view?: 'detail' | 'preview') => void;
   onViewFinance: (s: Student) => void;
   onShowFAB: (tab?: 'income' | 'expense', draft?: any) => void;
-  onEditPayment: (p: Payment) => void; onAdjustPayment: (p: Payment) => void; onDeletePayment: (p: Payment) => void;
-  onEditExpense: (e: Expense) => void; onDeleteExpense: (e: Expense) => void;
-  onViewExpense: (e: Expense) => void;
+  onViewExpense: (e: Expense, view?: 'detail' | 'preview') => void;
 }
 
 type DebtStatus = TuitionStatus;
@@ -157,9 +152,9 @@ export default function FinanceTab({
   payments, expenses, students, uClasses, tlogs,
   curMo, curYr, qF, setQF, fMo, setFMo, fTch, setFTch, fFC, setFFC, fSt, setFSt,
   pgF, setPgF, baseTuition,
-  canCreateDocuments, canConfirmDocuments, canVoidDocuments, canAdjustDocuments, canReconcile, reconciliation, reconciliationBusy,
+  canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
   onReconcile,
-  onViewInvoice, onViewFinance, onShowFAB, onEditPayment, onAdjustPayment, onDeletePayment, onEditExpense, onDeleteExpense, onViewExpense,
+  onViewInvoice, onViewFinance, onShowFAB, onViewExpense,
 }: Props) {
   const finSub: FinanceSub = financeSubtab === 'debt' || financeSubtab === 'expense' || financeSubtab === 'ledger'
     ? financeSubtab
@@ -620,13 +615,11 @@ export default function FinanceTab({
       width: '13%',
       render: (_: unknown, p: Payment) => (
         <div onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
-          {p.status === 'draft' && canCreateDocuments && <Button intent="primary" variant="outline" size="sm" onClick={() => onEditPayment(p)}>{canConfirmDocuments ? 'Xác nhận' : 'Sửa nháp'}</Button>}
-          {p.status === 'confirmed' && canAdjustDocuments && <Button intent="neutral" variant="outline" size="sm" onClick={() => onAdjustPayment(p)}>Điều chỉnh</Button>}
-          {((p.status === 'draft' && canCreateDocuments) || (p.status === 'confirmed' && canVoidDocuments && !p.adjustmentCount)) && <Button intent="danger" variant="outline" size="sm" onClick={() => onDeletePayment(p)}>Hủy phiếu</Button>}
+          <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(p, 'preview')}>Biên lai</Button>
         </div>
       ),
     },
-  ], [canAdjustDocuments, canConfirmDocuments, canCreateDocuments, canVoidDocuments, onAdjustPayment, onDeletePayment, onEditPayment, students, uClasses]);
+  ], [onViewInvoice, students, uClasses]);
 
   const expenseColumns = useMemo(() => [
     {
@@ -683,12 +676,11 @@ export default function FinanceTab({
       width: '14%',
       render: (_: unknown, e: Expense) => (
         <div onClick={event => event.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'nowrap' }}>
-          {e.sourceType === 'expense' && e.status === 'draft' && canCreateDocuments && <Button intent="primary" variant="outline" size="sm" onClick={() => onEditExpense(e)}>{canConfirmDocuments ? 'Xác nhận' : 'Sửa nháp'}</Button>}
-          {e.sourceType === 'expense' && ((e.status === 'draft' && canCreateDocuments) || (e.status === 'confirmed' && canVoidDocuments)) && <Button intent="danger" variant="outline" size="sm" onClick={() => onDeleteExpense(e)}>Hủy phiếu</Button>}
+          <Button intent="primary" variant="outline" size="sm" onClick={() => onViewExpense(e, 'preview')}>Phiếu chi</Button>
         </div>
       ),
     },
-  ], [canConfirmDocuments, canCreateDocuments, canVoidDocuments, onDeleteExpense, onEditExpense]);
+  ], [onViewExpense]);
 
   const financeTabs = (
     <ToolbarTabs
@@ -935,7 +927,7 @@ export default function FinanceTab({
                 rowKey={(p) => p.id || p.docNum || `${p.studentId}-${p.date}-${p.amount}`}
                 emptyText={ledgerEmptyText}
                 emptySub={ledgerEmptySub}
-                onRowClick={p => p.status === 'draft' ? onEditPayment(p) : onViewInvoice(p)}
+                onRowClick={p => onViewInvoice(p, 'detail')}
                 scrollX={false}
                 density="compact"
                 footer={<Pager page={pgLedger} total={filteredLedger.length} perPage={LEDGER_IPP} setPage={setPgLedger} showTotal />}
@@ -959,12 +951,10 @@ export default function FinanceTab({
                     )}
                     note={paymentCollector(p, students, uClasses) || 'Chưa rõ người thu'}
                     tone="success"
-                    onClick={() => p.status === 'draft' ? onEditPayment(p) : onViewInvoice(p)}
+                    onClick={() => onViewInvoice(p, 'detail')}
                     actions={(
                       <>
-                        {p.status === 'draft' && canCreateDocuments && <MobileRecordAction title={canConfirmDocuments ? 'Xác nhận phiếu thu' : 'Sửa phiếu thu nháp'} tone="primary" onClick={() => onEditPayment(p)}><Edit3 size={15} /></MobileRecordAction>}
-                        {p.status === 'confirmed' && canAdjustDocuments && <MobileRecordAction title="Điều chỉnh phiếu thu" tone="primary" onClick={() => onAdjustPayment(p)}><Edit3 size={15} /></MobileRecordAction>}
-                        {((p.status === 'draft' && canCreateDocuments) || (p.status === 'confirmed' && canVoidDocuments && !p.adjustmentCount)) && <MobileRecordAction title="Hủy phiếu thu" tone="danger" onClick={() => onDeletePayment(p)}><Trash2 size={15} /></MobileRecordAction>}
+                        <MobileRecordAction title="Biên lai" tone="primary" onClick={() => onViewInvoice(p, 'preview')}><ReceiptText size={15} /></MobileRecordAction>
                       </>
                     )}
                   />
@@ -984,7 +974,7 @@ export default function FinanceTab({
               rowKey={(e) => e.id || e.docNum || `${e.date}-${e.description}-${e.amount}`}
               emptyText={expenseEmptyText}
               emptySub={expenseEmptySub}
-              onRowClick={e => e.status === 'draft' ? onEditExpense(e) : onViewExpense(e)}
+              onRowClick={e => onViewExpense(e, 'detail')}
               scrollX={false}
               density="compact"
               footer={<Pager page={pgExpense} total={filteredExpenses.length} perPage={EXPENSE_IPP} setPage={setPgExpense} showTotal />}
@@ -1001,11 +991,10 @@ export default function FinanceTab({
                   meta={<><DateText value={e.date} /> · {e.category || 'Chưa phân loại'}</>}
                   note={e.spender || 'Chưa rõ người chi'}
                   tone="danger"
-                  onClick={() => e.status === 'draft' ? onEditExpense(e) : onViewExpense(e)}
+                  onClick={() => onViewExpense(e, 'detail')}
                   actions={(
                     <>
-                        {e.sourceType === 'expense' && e.status === 'draft' && canCreateDocuments && <MobileRecordAction title={canConfirmDocuments ? 'Xác nhận phiếu chi' : 'Sửa phiếu chi nháp'} tone="primary" onClick={() => onEditExpense(e)}><Edit3 size={15} /></MobileRecordAction>}
-                        {e.sourceType === 'expense' && ((e.status === 'draft' && canCreateDocuments) || (e.status === 'confirmed' && canVoidDocuments)) && <MobileRecordAction title="Hủy phiếu chi" tone="danger" onClick={() => onDeleteExpense(e)}><Trash2 size={15} /></MobileRecordAction>}
+                        <MobileRecordAction title="Phiếu chi" tone="primary" onClick={() => onViewExpense(e, 'preview')}><ReceiptText size={15} /></MobileRecordAction>
                     </>
                   )}
                 />

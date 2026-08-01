@@ -396,6 +396,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [vDiary,    setVDiary]    = useState<any>(null);
   const [vFinance,  setVFinance]  = useState<Student | null>(null);
   const [vExpense,  setVExpense]  = useState<any>(null);
+  const [invoiceInitialView, setInvoiceInitialView] = useState<'detail' | 'preview'>('detail');
+  const [expenseInitialView, setExpenseInitialView] = useState<'detail' | 'preview'>('detail');
   const [delTarget, setDelTarget] = useState<DeleteTarget | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const lastRouteRef = useRef('');
@@ -764,15 +766,12 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   fSt={d.fSt} setFSt={d.setFSt} pgF={d.pgF} setPgF={d.setPgF}
                   filtFin={d.filtFin} isPaid={d.isPaid}
                   baseTuition={baseTuition} schoolYear={schoolYear} tuitionDueDay={tuitionDueDay}
-                  canCreateDocuments={financeCanCreate}
-                  canConfirmDocuments={financeCanConfirm}
-                  canVoidDocuments={financeCanVoid}
-                  canAdjustDocuments={financeCanAdjust}
-                  canReconcile={financeCanReconcile}
+                   canCreateDocuments={financeCanCreate}
+                   canReconcile={financeCanReconcile}
                   reconciliation={integrity?.financeReconciliation}
                   reconciliationBusy={d.isSaving('reconciliation')}
                   onReconcile={d.handleReconcileFinance}
-                  onViewInvoice={p => d.setVInvoice(p)}
+                   onViewInvoice={(p, view = 'detail') => { setInvoiceInitialView(view); d.setVInvoice(p); }}
                   onViewFinance={s => setVFinance(s)}
                   onShowFAB={(tab: 'income' | 'expense' = 'income', draft?: any) => {
                     d.setEditPayment(null);
@@ -785,12 +784,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                       setShowPayment(true);
                     }
                   }}
-                  onEditPayment={p => { d.setEditPayment(p); d.setEditExpense(null); setPaymentDraft(null); setShowPayment(true); }}
-                  onAdjustPayment={p => setAdjustmentPayment(p)}
-                  onDeletePayment={p => setDelTarget({ type:'payment', id:p.docNum, name:`${p.studentName} (${p.docNum})` })}
-                  onEditExpense={e => { d.setEditExpense(e); d.setEditPayment(null); setShowExpense(true); }}
-                  onDeleteExpense={e => setDelTarget({ type:'expense', id:e.docNum, name:`${e.description} (${e.docNum})` })}
-                  onViewExpense={e => setVExpense(e)}
+                   onViewExpense={(e, view = 'detail') => { setExpenseInitialView(view); setVExpense(e); }}
                 />
               </ErrorBoundary>
             )}
@@ -934,9 +928,29 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
 
       {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setVStudent(null); setScreen('scores'); }} />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
-      {d.vInvoice && <InvoiceModal payment={d.vInvoice} onClose={() => d.setVInvoice(null)} centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses} />}
-      {vExpense   && <ExpenseModal expense={vExpense} onClose={() => setVExpense(null)} centerName={centerName} />}
-      {vFinance   && <FinanceDetailModal student={vFinance} classes={uClasses} payments={payments} tlogs={tlogs} baseTuition={baseTuition} onClose={() => setVFinance(null)} />}
+      {d.vInvoice && <InvoiceModal
+        payment={d.vInvoice}
+        onClose={() => d.setVInvoice(null)}
+        initialView={invoiceInitialView}
+        centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses}
+        onEditDraft={d.vInvoice.status === 'draft' && financeCanCreate ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
+        onAdjust={d.vInvoice.status === 'confirmed' && financeCanAdjust ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setAdjustmentPayment(payment); } : undefined}
+        onVoid={financeCanVoid && (d.vInvoice.status === 'draft' || (d.vInvoice.status === 'confirmed' && !d.vInvoice.adjustmentCount)) ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setDelTarget({ type:'payment', id:payment.docNum, name:`${payment.studentName} (${payment.docNum})` }); } : undefined}
+      />}
+      {vExpense   && <ExpenseModal
+        expense={vExpense}
+        onClose={() => setVExpense(null)}
+        centerName={centerName}
+        initialView={expenseInitialView}
+        onEditDraft={vExpense.sourceType === 'expense' && vExpense.status === 'draft' && financeCanCreate ? () => { const expense = vExpense; setVExpense(null); d.setEditExpense(expense); setShowExpense(true); } : undefined}
+        onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, name:`${expense.description} (${expense.docNum})` }); } : undefined}
+      />}
+      {vFinance   && <FinanceDetailModal
+        student={vFinance} classes={uClasses} payments={payments} tlogs={tlogs} baseTuition={baseTuition}
+        onCollectFee={financeCanCreate ? draft => { setVFinance(null); d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
+        onViewInvoice={(payment, view = 'detail') => { setVFinance(null); setInvoiceInitialView(view); d.setVInvoice(payment); }}
+        onClose={() => setVFinance(null)}
+      />}
       {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={(reason) => { d.handleDelete({ ...delTarget!, reason }); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
     </div>
   );
