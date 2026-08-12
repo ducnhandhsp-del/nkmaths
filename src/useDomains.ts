@@ -553,7 +553,7 @@ export function useDomains(cfg: DomainConfig) {
     let result: any;
     await withSave('reconciliation', async () => {
       result = await api({ action: 'reconcileFinance', id: `DSTS-${Date.now().toString(36).toUpperCase()}` });
-      toast.success(Number(result?.issueCount || 0) > 0 ? `Đối soát xong: ${result.issueCount} cảnh báo.` : 'Đối soát tài chính cân bằng.');
+      toast.success(Number(result?.issueCount || 0) > 0 ? 'Đối soát hoàn tất. Xem chi tiết tại Cài đặt > Cảnh báo kỹ thuật.' : 'Đối soát tài chính đã hoàn tất, không phát hiện sai lệch.');
       requestReloadAfterSave();
     }, undefined, true);
     return result;

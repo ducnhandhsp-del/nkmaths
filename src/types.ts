@@ -235,6 +235,14 @@ export interface Payment {
   version?:     number;
 }
 
+export type TechnicalIssueTarget =
+  | { type: 'student'; id: string }
+  | { type: 'payment'; id: string; view?: 'detail' | 'preview' }
+  | { type: 'class'; id: string }
+  | { type: 'lesson'; id: string }
+  | { type: 'finance-student'; id: string }
+  | { type: 'screen'; screen: Screen; sub?: string };
+
 export interface Expense {
   id:          string;
   date:        string;
@@ -280,8 +288,23 @@ export interface FinanceReconciliationSummary {
   checkedPaymentCount: number;
   checkedCycleCount: number;
   checkedAccountCount: number;
+  criticalCount?: number;
+  highCount?: number;
+  warningCount?: number;
+  issues?: Array<FinanceReconciliationIssue>;
   createdAt?: string;
   createdBy?: string;
+  reconciledAt?: string;
+}
+
+export interface FinanceReconciliationIssue {
+  code: string;
+  severity: 'critical' | 'high' | 'warning' | string;
+  paymentId?: string;
+  studentId?: string;
+  effectiveCycleId?: string;
+  adjustmentId?: string;
+  [key: string]: unknown;
 }
 
 export interface TeachingLog {

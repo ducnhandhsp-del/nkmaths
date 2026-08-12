@@ -146,26 +146,6 @@ export default function ReportsTab({
 
   const isCurrentPeriod = filterMo === curMo && filterYr === curYr;
   const activeStudents = useMemo(() => students.filter(isStudentActive), [students]);
-  const firestoreSummary = useMemo(() => {
-    const monthKey = `${filterYr}-${String(filterMo).padStart(2, '0')}`;
-    const byDomain = new Map<string, Record<string, any>>();
-    monthlySummaries
-      .filter(row => String(row.monthKey || '') === monthKey)
-      .forEach(row => {
-        const domain = String(row.domain || '');
-        const current = byDomain.get(domain);
-        const priority = (value?: Record<string, any>) => value
-          ? (value.source === 'firebase-live' || value.rebuiltAt ? 2 : 1)
-          : 0;
-        if (priority(row) >= priority(current)) byDomain.set(domain, row);
-      });
-    const metrics = (domain: string) => {
-      const row = byDomain.get(domain);
-      return row ? (row.metrics && typeof row.metrics === 'object' ? row.metrics : row) : null;
-    };
-    return { monthKey, metrics };
-  }, [filterMo, filterYr, monthlySummaries]);
-
   const paymentsWithPeriod = useMemo(() => payments.filter(payment => isConfirmedPayment(payment) && Number(payment.amount) > 0).map(payment => ({
     payment,
     period: getPaymentReceiptPeriod(payment),
@@ -222,27 +202,6 @@ export default function ReportsTab({
       rate: total > 0 ? Math.round((present / total) * 100) : null,
     };
   }, [monthTlogs]);
-
-  const firestoreSummaryStatus = useMemo(() => {
-    const finance = firestoreSummary.metrics('finance');
-    const operations = firestoreSummary.metrics('operations');
-    const training = firestoreSummary.metrics('training');
-    if (!finance || !operations || !training) return { matched: false, label: 'Thiếu snapshot Firestore' };
-    const expenseTotal = expenses.filter(expense => {
-      if (!isConfirmedExpense(expense)) return false;
-      const period = parsePeriod(expense.date || '');
-      return (Number(expense.amount) > 0 || expense.sourceType === 'tuition_refund_reversal') && period?.m === filterMo && period?.y === filterYr;
-    }).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-    const expectedActive = students.filter(student => isStudentActiveInMonth(student, { m: filterMo, y: filterYr })).length;
-    const matched = [
-      Number(finance.revenue ?? finance.paymentTotal ?? 0) === monthRevenue,
-      Number(finance.expense ?? finance.expenseTotal ?? 0) === expenseTotal,
-      Number(operations.lessonCount ?? 0) === monthTlogs.length,
-      Number(operations.attendanceTotal ?? 0) === attendanceTotals.total,
-      Number(training.activeStudentCount ?? 0) === expectedActive,
-    ].every(Boolean);
-    return { matched, label: matched ? 'Dữ liệu đã đối soát' : 'Số liệu tổng hợp cần cập nhật' };
-  }, [attendanceTotals.total, expenses, filterMo, filterYr, firestoreSummary, monthRevenue, monthTlogs.length, students]);
 
   const avgStudentsPerMonth = useMemo(() => {
     const total = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -420,12 +379,6 @@ export default function ReportsTab({
         </div>
       </PageToolbar>
 
-      {tuitionSnapshot && (
-        <div role="status" style={{ padding: '9px 12px', border: `1px solid ${tuitionSnapshot.quality === 'exact' ? '#a7f3d0' : '#fde68a'}`, borderRadius: 9, background: tuitionSnapshot.quality === 'exact' ? '#ecfdf5' : '#fffbeb', color: tuitionSnapshot.quality === 'exact' ? '#047857' : '#92400e', fontSize: 13, fontWeight: 700 }}>
-          {tuitionSnapshot.quality === 'exact' ? 'Công nợ đang dùng snapshot bất biến đã chốt.' : (tuitionSnapshot.warning || 'Dữ liệu lịch sử chưa đầy đủ; báo cáo ở mức best-effort.')}
-        </div>
-      )}
-
       <ActionableKpiGrid>
         <ActionableKpi
           icon={TrendingUp}
@@ -468,8 +421,8 @@ export default function ReportsTab({
       <section className="report-section" ref={summarySectionRef}>
         <div className="report-section-head">
           <h3 className="report-section-title">Tóm tắt kỳ T{filterMo}/{filterYr}</h3>
-          <span style={{ fontSize: 12, fontWeight: 800, color: firestoreSummaryStatus.matched ? '#047857' : '#b45309' }}>
-            {firestoreSummaryStatus.label} · {monthPayments.length} phiếu thu · {monthTlogs.length} buổi học
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>
+            {monthPayments.length} phiếu thu · {monthTlogs.length} buổi học
           </span>
         </div>
         <div className="report-summary-grid">

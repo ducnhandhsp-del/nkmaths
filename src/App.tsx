@@ -18,7 +18,7 @@ import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, School, User
 
 import { loadSettings, saveSettings, parseDMY, SCRIPT_URL_DEFAULT, FEE_DEFAULT, CA_DAY_DEFAULT, TEACHER_LIST_DEFAULT, normalizeCaDayOptions, LESSON_OFF_NOTE_TAG } from './helpers';
 import { RULES } from './rules';
-import type { Screen, Student, Payment, DeleteTarget, TrainingSub, OperationsSub, FinanceSub, ReportsSub } from './types';
+import type { Screen, Student, Payment, DeleteTarget, TrainingSub, OperationsSub, FinanceSub, ReportsSub, TechnicalIssueTarget } from './types';
 
 import { Sidebar, MobileHeader, BottomNav, useIsDesktop } from './Layout';
 import { ErrorBoundary, MobileActionFab } from './AppComponents';
@@ -348,7 +348,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const rebuildTuitionMonthlySnapshot = useCallback(async (monthKey: string) => {
     if (!financeCanReconcile || !firebaseReportsWrite) throw new Error(capabilitiesError || 'Bạn không có quyền chốt snapshot công nợ.');
     const result = await firebaseReportsWrite.rebuildTuitionMonthlySnapshot(monthKey);
-    toast.success(result?.quality === 'best_effort' ? 'Đã chốt snapshot best-effort; dữ liệu legacy còn thiếu.' : 'Đã chốt snapshot công nợ.');
+    toast.success(result?.quality === 'best_effort' ? 'Đã chốt snapshot công nợ. Xem chi tiết dữ liệu legacy tại Cài đặt > Cảnh báo kỹ thuật.' : 'Đã chốt snapshot công nợ.');
     await loadData({ mode: 'background', reason: 'mutation' });
     return result;
   }, [capabilitiesError, financeCanReconcile, firebaseReportsWrite, loadData]);
@@ -400,6 +400,44 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [delTarget, setDelTarget] = useState<DeleteTarget | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const lastRouteRef = useRef('');
+
+  const openTechnicalIssueTarget = useCallback((target: TechnicalIssueTarget) => {
+    if (target.type === 'student') {
+      const student = students.find(item => item.id === target.id);
+      if (student) setVStudent(student);
+      else { goTraining('students'); toast.error(`Không tìm thấy học sinh ${target.id}.`); }
+      return;
+    }
+    if (target.type === 'finance-student') {
+      const student = students.find(item => item.id === target.id);
+      if (student) setVFinance(student);
+      else { goFinance('debt'); toast.error(`Không tìm thấy học sinh ${target.id}.`); }
+      return;
+    }
+    if (target.type === 'payment') {
+      const payment = payments.find(item => item.id === target.id || item.docNum === target.id);
+      if (payment) d.setVInvoice(payment, target.view || 'detail');
+      else { goFinance('ledger'); toast.error(`Không tìm thấy phiếu thu ${target.id}.`); }
+      return;
+    }
+    if (target.type === 'lesson') {
+      const lesson = tlogs.find(item => String(item.id || item.maBuoi || '') === target.id);
+      if (lesson) setVDiary(lesson);
+      else { goOperations('lessons'); toast.error(`Không tìm thấy buổi học ${target.id}.`); }
+      return;
+    }
+    if (target.type === 'class') {
+      const classRecord = uClasses.find(item => String(item.id || item.MaLop || item['Mã Lớp'] || '') === target.id);
+      if (classRecord) { goTraining('classes'); d.setEditClass(classRecord); setShowClass(true); }
+      else { goTraining('classes'); toast.error(`Không tìm thấy lớp ${target.id}.`); }
+      return;
+    }
+    if (target.screen === 'finance') goFinance((target.sub as FinanceSub) || 'ledger');
+    else if (target.screen === 'training') goTraining((target.sub as TrainingSub) || 'students');
+    else if (target.screen === 'operations') goOperations((target.sub as OperationsSub) || 'lessons');
+    else if (target.screen === 'reports') goReports((target.sub as ReportsSub) || 'finance');
+    else goScreen(target.screen);
+  }, [d, goFinance, goOperations, goReports, goScreen, goTraining, payments, students, tlogs, uClasses]);
 
   /* ── Ctrl+K ── */
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -833,6 +871,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   firebaseSettingsWritable={firebaseSettingsWritable}
                   onSaveFirebaseSettings={saveFirebaseSettings}
                   students={students} payments={payments} expenses={expenses} tlogs={tlogs} uClasses={uClasses} integrity={integrity}
+                  monthlySummaries={monthlySummaries}
+                  onTechnicalIssueTarget={openTechnicalIssueTarget}
                 />
               </ErrorBoundary>
             )}

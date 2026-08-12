@@ -13,12 +13,12 @@
 import React, { useState, useEffect } from 'react';
 
 import toast from 'react-hot-toast';
-import { RefreshCw, Save, Plus, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap } from 'lucide-react';
+import { RefreshCw, Save, Plus, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap, ExternalLink } from 'lucide-react';
 import { loadSettings, saveSettings, makeVietQR, getCacheSize, fmtVND, formatDate } from './helpers';
 import { useConfirm } from './UIComponents';
 import { Button, Input } from './dsComponents';
 import { DetailModal, ModalForm, useIsMobileViewport } from './uiSystem';
-import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, Student, TeachingLog } from './types';
+import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, Student, TeachingLog, TechnicalIssueTarget } from './types';
 import { buildDataHealthReport } from './measures';
 
 interface Props {
@@ -39,6 +39,8 @@ interface Props {
   firebaseSettingsWritable?: boolean;
   onSaveFirebaseSettings?: (payload: Record<string, unknown>, expectedVersion: number) => Promise<void>;
   students?: Student[]; payments?: Payment[]; expenses?: Expense[]; tlogs?: TeachingLog[]; uClasses?: any[]; integrity?: CoreIntegritySummary;
+  monthlySummaries?: Array<Record<string, any>>;
+  onTechnicalIssueTarget?: (target: TechnicalIssueTarget) => void;
 }
 
 interface ZaloTemplate { id: string; name: string; content: string; }
@@ -189,6 +191,49 @@ function QRModal({ open, onClose, bankId, accountNo, accountName }: {
   );
 }
 
+function TechnicalIssueCard({
+  issue,
+  onOpen,
+}: {
+  issue: ReturnType<typeof buildDataHealthReport>['issues'][number];
+  onOpen?: (target: TechnicalIssueTarget) => void;
+}) {
+  const records = issue.records || [];
+  const tone = issue.tone === 'danger' ? { text: '#991b1b', border: '#fecaca', bg: '#fffafa', count: '#dc2626' } : { text: '#92400e', border: '#fde68a', bg: '#fffbeb', count: '#d97706' };
+  return (
+    <div style={{ border: `1px solid ${tone.border}`, borderRadius: 10, background: tone.bg, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, padding: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ display: 'block', color: tone.text, fontSize: 12 }}>{issue.label}</strong>
+          <span style={{ display: 'block', marginTop: 4, color: '#57534e', fontSize: 11, lineHeight: 1.45 }}>{issue.detail}</span>
+          <span style={{ display: 'block', marginTop: 5, color: '#44403c', fontSize: 11, lineHeight: 1.45 }}><strong>Cần làm:</strong> {issue.remedy}</span>
+        </div>
+        <strong style={{ color: tone.count, fontSize: 17, flexShrink: 0 }}>{issue.count}</strong>
+      </div>
+      {records.length > 0 && (
+        <details style={{ borderTop: `1px solid ${tone.border}`, background: 'rgba(255,255,255,.55)' }}>
+          <summary style={{ padding: '9px 12px', cursor: 'pointer', color: tone.text, fontSize: 11, fontWeight: 850 }}>
+            Xem {records.length} vị trí cần kiểm tra
+          </summary>
+          <div style={{ display: 'grid', gap: 6, padding: '0 12px 12px' }}>
+            {records.map((record, index) => (
+              <div key={`${record.path}-${index}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 9px', border: '1px solid #e7e5e4', borderRadius: 8, background: 'white' }}>
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ display: 'block', color: '#334155', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{record.label}</strong>
+                  <code style={{ display: 'block', marginTop: 3, color: '#78716c', fontSize: 10, overflowWrap: 'anywhere' }}>{record.path}</code>
+                </div>
+                {record.target && onOpen && <button type="button" onClick={() => onOpen(record.target!)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 0, background: 'transparent', color: '#0369a1', fontSize: 11, fontWeight: 850, cursor: 'pointer', flexShrink: 0 }}>
+                  Mở <ExternalLink size={12} />
+                </button>}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /* ─── Template Modal ──────────────────────────────────────────────── */
 function TemplateModal({ open, onClose, initial, onSave }: {
   open: boolean; onClose: () => void; initial?: ZaloTemplate | null; onSave: (t: ZaloTemplate) => void;
@@ -245,7 +290,7 @@ export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
-  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity}: Props) {
+  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity, monthlySummaries = [], onTechnicalIssueTarget}: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [showQR,   setShowQR]   = useState(false);
   const [cacheSize, setCacheSize] = useState('');
@@ -390,8 +435,12 @@ export default function SettingsTab({
           : syncState === 'fresh' ? (isFirebase ? 'Dữ liệu mới từ Firebase' : 'Dữ liệu mới từ Google Sheets')
             : 'Sẵn sàng';
 
-  const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity });
+  const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity, monthlySummaries });
   const healthIssues = dataHealth.issues.filter(issue => issue.count > 0);
+  const technicalIssues = [
+    ...settingIssues.map(issue => ({ key: `settings-${issue.label}`, label: issue.label, count: 1, tone: issue.tone, detail: issue.detail, remedy: 'Mở đúng nhóm cài đặt bên trên và bổ sung giá trị hợp lệ.' })),
+    ...healthIssues,
+  ];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: isMobile ? 84 : 0 }}>
       <style>{`
@@ -416,11 +465,6 @@ export default function SettingsTab({
             </Button>
           </div>
         </div>
-        {settingIssues.length > 0 && (
-          <div style={{ borderTop: '1px solid #fde68a', background: '#fffbeb', padding: '9px 16px', color: '#92400e', fontSize: 12, fontWeight: 750 }}>
-            {settingIssues.map(issue => `${issue.label}: ${issue.detail}`).join(' · ')}
-          </div>
-        )}
       </header>
 
       <SCard icon={DollarSign} title="Học phí & thanh toán" accent="#059669">
@@ -474,13 +518,9 @@ export default function SettingsTab({
         </div>
       </SCard>
 
-      <SCard icon={DatabaseZap} title="Sức khỏe dữ liệu" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
-        {healthIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có cảnh báo dữ liệu cần xử lý.</p> : <div style={{ display: 'grid', gap: 8 }}>
-          {healthIssues.map(issue => <div key={issue.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, padding: 11, border: '1px solid #fde68a', borderRadius: 9, background: '#fffbeb' }}>
-            <div><strong style={{ display: 'block', color: '#92400e', fontSize: 12 }}>{issue.label}</strong><span style={{ display: 'block', marginTop: 3, color: '#78716c', fontSize: 11 }}>{issue.detail.replaceAll('attendanceList', 'danh sách điểm danh')}</span></div>
-            <strong style={{ color: '#d97706', fontSize: 17 }}>{issue.count}</strong>
-          </div>)}
-        </div>}
+      <SCard icon={DatabaseZap} title="Cảnh báo kỹ thuật" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
+        <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>Các cảnh báo kỹ thuật được gom tại đây để không làm gián đoạn màn nghiệp vụ. Mở từng nhóm để xem đường dẫn dữ liệu, trường cần bổ sung và vị trí có thể mở trực tiếp.</p>
+        {technicalIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có cảnh báo kỹ thuật cần xử lý.</p> : <div style={{ display: 'grid', gap: 8 }}>{technicalIssues.map(issue => <TechnicalIssueCard key={issue.key} issue={issue} onOpen={onTechnicalIssueTarget} />)}</div>}
       </SCard>
 
       <details className="settings-advanced" style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: 'white' }}>

@@ -768,7 +768,7 @@ export default function FinanceTab({
         hideActionsOnMobile
         actions={(canCreateDocuments || canReconcile) ? (
           <div style={{ display: 'flex', gap: 8 }}>
-            {canReconcile && <Button intent={Number(reconciliation?.issueCount || 0) > 0 ? 'warning' : 'neutral'} variant="outline" size="sm" loading={reconciliationBusy} onClick={onReconcile}>Đối soát{Number(reconciliation?.issueCount || 0) > 0 ? ` · ${reconciliation?.issueCount} cảnh báo` : ''}</Button>}
+            {canReconcile && <Button intent="neutral" variant="outline" size="sm" loading={reconciliationBusy} onClick={onReconcile}>Đối soát</Button>}
             {canCreateDocuments && <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')}>
               {finSub === 'expense' ? 'Thêm phiếu chi' : 'Thêm phiếu thu'}
             </Button>}
@@ -780,12 +780,6 @@ export default function FinanceTab({
           {financeFilterRow}
         </div>
       </PageToolbar>
-
-      {Number(reconciliation?.issueCount || 0) > 0 && (
-        <div role="status" style={{ padding: '9px 12px', border: '1px solid #fde68a', borderRadius: 9, background: '#fffbeb', color: '#92400e', fontSize: 13, fontWeight: 700 }}>
-          Đối soát gần nhất phát hiện {reconciliation?.issueCount} chênh lệch giữa phiếu thu, cycle và tài khoản học phí. Owner cần kiểm tra trước khi chốt báo cáo.
-        </div>
-      )}
 
       {finSub === 'debt' && (
         <ActionableKpiGrid>

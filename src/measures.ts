@@ -10,7 +10,7 @@
  *   - KPI, aggregation và derived state nghiệp vụ nằm trong file này
  */
 
-import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary } from './types';
+import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary, TechnicalIssueTarget } from './types';
 import { RULES } from './rules';
 import { isLessonOffLog, isStudentActive, normalizeClassCode, parseDMY } from './helpers';
 
@@ -957,6 +957,14 @@ export interface DataHealthIssue {
   count: number;
   tone: DataHealthTone;
   detail: string;
+  remedy: string;
+  records?: DataHealthRecord[];
+}
+
+export interface DataHealthRecord {
+  label: string;
+  path: string;
+  target?: TechnicalIssueTarget;
 }
 
 export interface DataHealthReport {
@@ -971,12 +979,14 @@ export const buildDataHealthReport = ({
   payments,
   tlogs,
   integrity,
+  monthlySummaries = [],
 }: {
   students: Student[];
   classes: Array<Partial<ClassRecord> | Record<string, any>>;
   payments: Payment[];
   tlogs: TeachingLog[];
   integrity?: CoreIntegritySummary;
+  monthlySummaries?: Array<Record<string, any>>;
 }): DataHealthReport => {
   const classIds = new Set(classes.map(classIdOf).filter(Boolean));
   const studentIds = new Set([
@@ -1001,6 +1011,77 @@ export const buildDataHealthReport = ({
   const overlappingEnrollments = Number(integrity?.counts?.overlappingEnrollments || 0);
   const inactiveOpenEnrollments = Number(integrity?.counts?.inactiveOpenEnrollments || 0);
 
+  const studentRecord = (student: Student): DataHealthRecord => ({
+    label: `${student.id} · ${student.name || 'Chưa có tên'}`,
+    path: `students/${student.id}`,
+    target: { type: 'student', id: student.id },
+  });
+  const paymentRecord = (payment: Payment, field: string): DataHealthRecord => ({
+    label: `${payment.docNum || payment.id} · ${payment.studentId || 'Chưa có mã HS'}`,
+    path: `payments/${payment.id || payment.docNum} · thiếu ${field}`,
+    target: { type: 'payment', id: payment.id || payment.docNum, view: 'detail' },
+  });
+  const classRecord = (item: Record<string, any>): DataHealthRecord => {
+    const id = classIdOf(item);
+    return {
+      label: id || 'Lớp không có mã',
+      path: `classes/${id || '(thiếu classId)'}`,
+      target: id ? { type: 'class', id } : { type: 'screen', screen: 'training', sub: 'classes' },
+    };
+  };
+  const lessonRecord = (log: TeachingLog, suffix = ''): DataHealthRecord => ({
+    label: `${log.id || log.maBuoi || 'Buổi không có mã'} · ${log.classId || 'Chưa có lớp'}`,
+    path: `lessonSessions/${log.id || log.maBuoi || '(thiếu id)'}${suffix}`,
+    target: log.id || log.maBuoi ? { type: 'lesson', id: String(log.id || log.maBuoi) } : { type: 'screen', screen: 'operations', sub: 'lessons' },
+  });
+  const issueMeta: Record<string, { label: string; detail: string; remedy: string }> = {
+    PAYMENT_MISSING_CYCLE: { label: 'Phiếu thu thiếu chu kỳ', detail: 'Phiếu thu đã xác nhận nhưng chưa gắn tuitionCycleId hợp lệ.', remedy: 'Bổ sung tuitionCycleId/tuitionCycleOrdinal từ chu kỳ thực tế của học sinh.' },
+    EFFECTIVE_CYCLE_MISSING: { label: 'Thiếu chu kỳ hiệu lực', detail: 'Phiếu thu hoặc điều chỉnh trỏ tới chu kỳ không tồn tại.', remedy: 'Kiểm tra studentId, tuitionCycleId và tạo/bổ sung đúng chu kỳ trước khi đối soát lại.' },
+    CYCLE_PAYMENT_MISMATCH: { label: 'Chu kỳ lệch phiếu thu', detail: 'paymentId trên chu kỳ không khớp phiếu thu đang tham chiếu.', remedy: 'Sửa liên kết paymentId của chu kỳ hoặc tuitionCycleId của phiếu thu.' },
+    ADJUSTED_AMOUNT_MISMATCH: { label: 'Lệch số tiền sau điều chỉnh', detail: 'Số tiền chu kỳ không khớp phiếu thu và các điều chỉnh đã xác nhận.', remedy: 'Kiểm tra amountDue, adjustedAmountDue và các dòng fee_adjustment.' },
+    NET_APPLIED_MISMATCH: { label: 'Lệch số tiền thực thu', detail: 'Số tiền thực phân bổ cho chu kỳ không khớp sau hoàn/điều chỉnh.', remedy: 'Kiểm tra netAppliedAmount, actualPaidAmount và các dòng refund.' },
+    ACCOUNT_OUTSTANDING_MISMATCH: { label: 'Lệch công nợ học sinh', detail: 'Tổng outstandingAmount của tài khoản không khớp các chu kỳ.', remedy: 'Mở hồ sơ học sinh, kiểm tra các chu kỳ và chạy lại đối soát tài chính.' },
+    ADJUSTMENT_NON_LIFO_REVERSAL: { label: 'Đảo điều chỉnh sai thứ tự', detail: 'Dòng reversal không đảo điều chỉnh mới nhất đang hiệu lực.', remedy: 'Kiểm tra adjustmentId/reversesAdjustmentId và tạo reversal đúng thứ tự LIFO.' },
+    REFUND_EXCEEDS_PAYMENT: { label: 'Hoàn tiền vượt phiếu thu', detail: 'Tổng hoàn tiền lớn hơn số tiền phiếu thu.', remedy: 'Kiểm tra amount của phiếu thu và các dòng refund liên quan.' },
+  };
+  const reconciliationRecords = (integrity?.financeReconciliation?.issues || []).map(issue => {
+    const meta = issueMeta[issue.code] || { label: issue.code, detail: 'Đối soát phát hiện một bất thường kỹ thuật.', remedy: 'Mở bản ghi liên quan, bổ sung liên kết còn thiếu rồi chạy lại đối soát.' };
+    const paymentId = String(issue.paymentId || '').trim();
+    const studentId = String(issue.studentId || '').trim();
+    const cycleId = String(issue.effectiveCycleId || '').trim();
+    return {
+      issue,
+      meta,
+      record: {
+        label: paymentId ? `Phiếu ${paymentId}${studentId ? ` · HS ${studentId}` : ''}` : studentId ? `HS ${studentId}` : issue.code,
+        path: paymentId ? `payments/${paymentId}${cycleId ? ` · tuitionAccounts/${studentId}/cycles/${cycleId}` : ''}` : studentId ? `tuitionAccounts/${studentId}${cycleId ? `/cycles/${cycleId}` : ''}` : 'financeReconciliations/(issue không có ID)',
+        target: paymentId
+          ? { type: 'payment', id: paymentId, view: 'detail' } as TechnicalIssueTarget
+          : studentId
+            ? { type: 'finance-student', id: studentId } as TechnicalIssueTarget
+            : { type: 'screen', screen: 'finance', sub: 'ledger' } as TechnicalIssueTarget,
+      },
+    };
+  });
+  const reconciliationIssues = Object.entries(reconciliationRecords.reduce<Record<string, { count: number; records: DataHealthRecord[]; meta: { label: string; detail: string; remedy: string } }>>((groups, item) => {
+    const group = groups[item.issue.code] || { count: 0, records: [], meta: item.meta };
+    group.count += 1;
+    group.records.push(item.record);
+    groups[item.issue.code] = group;
+    return groups;
+  }, {})).map(([code, group]) => ({ key: `finance-${code}`, label: group.meta.label, count: group.count, tone: group.meta.label.includes('vượt') || group.meta.label.includes('thiếu') || group.meta.label.includes('lệch') ? 'danger' as const : 'warning' as const, detail: group.meta.detail, remedy: group.meta.remedy, records: group.records }));
+  const snapshotIssues = monthlySummaries.filter(row => row.domain === 'tuition_debt' && row.quality === 'best_effort');
+  const snapshotRecords = snapshotIssues.flatMap(row => {
+    const monthKey = String(row.monthKey || '(không rõ tháng)');
+    const rows = Array.isArray(row.rows) ? row.rows : [];
+    const incomplete = rows.filter((item: any) => String(item.snapshotProvenance || '').startsWith('exact-cycle') === false || String(item.snapshotVersion || '') !== 'tuition-cycle-snapshot-v1');
+    return (incomplete.length ? incomplete : [{ studentId: '', cycleId: '' }]).map((item: any) => ({
+      label: item.studentId ? `HS ${item.studentId} · chu kỳ ${item.cycleId || 'không rõ'}` : `Snapshot công nợ ${monthKey}`,
+      path: item.studentId ? `tuitionAccounts/${item.studentId}/cycles/${item.cycleId || '(thiếu cycleId)'}` : `tuitionMonthlySnapshots/${monthKey}`,
+      target: item.studentId ? { type: 'finance-student', id: String(item.studentId) } as TechnicalIssueTarget : { type: 'screen', screen: 'reports', sub: 'finance' } as TechnicalIssueTarget,
+    }));
+  });
+
   const issues: DataHealthIssue[] = [
     {
       key: 'missing-class',
@@ -1008,6 +1089,8 @@ export const buildDataHealthReport = ({
       count: missingClass,
       tone: missingClass > 0 ? 'warning' : 'success',
       detail: 'Học sinh đang học nhưng classId trống.',
+      remedy: 'Mở hồ sơ học sinh và bổ sung classId/lớp hiện tại.',
+      records: activeStudents.filter(s => !String(s.classId || '').trim()).map(studentRecord),
     },
     {
       key: 'unknown-class',
@@ -1015,6 +1098,8 @@ export const buildDataHealthReport = ({
       count: unknownClass,
       tone: unknownClass > 0 ? 'danger' : 'success',
       detail: 'classId của học sinh không tồn tại trong danh sách lớp.',
+      remedy: 'Sửa classId của học sinh về một lớp đang tồn tại.',
+      records: activeStudents.filter(s => { const id = String(s.classId || '').trim(); return !!id && !classIds.has(id); }).map(studentRecord),
     },
     {
       key: 'class-no-schedule',
@@ -1022,6 +1107,8 @@ export const buildDataHealthReport = ({
       count: classWithoutSchedule,
       tone: classWithoutSchedule > 0 ? 'warning' : 'success',
       detail: 'Lớp chưa có Buổi 1/Buổi 2/Buổi 3.',
+      remedy: 'Mở lớp và bổ sung lịch học hợp lệ.',
+      records: classes.filter(c => classIdOf(c) && classScheduleSlots(c).length === 0).map(classRecord),
     },
     {
       key: 'payment-no-student',
@@ -1029,6 +1116,8 @@ export const buildDataHealthReport = ({
       count: paymentWithoutStudent,
       tone: paymentWithoutStudent > 0 ? 'danger' : 'success',
       detail: 'Phiếu thu có mã học sinh không tồn tại.',
+      remedy: 'Bổ sung studentId đúng hoặc liên kết phiếu với học sinh hiện có.',
+      records: payments.filter(p => !studentIds.has(String(p.studentId || '').trim())).map(p => paymentRecord(p, 'studentId')),
     },
     {
       key: 'payment-no-period',
@@ -1036,6 +1125,8 @@ export const buildDataHealthReport = ({
       count: paymentWithoutPeriod,
       tone: paymentWithoutPeriod > 0 ? 'warning' : 'success',
       detail: 'Không đọc được tháng/năm học phí từ phiếu thu.',
+      remedy: 'Bổ sung tuitionMonth và tuitionYear; đây là tháng học phí, không phải tháng thu.',
+      records: payments.filter(p => !hasExplicitPaymentTuitionPeriod(p)).map(p => paymentRecord(p, 'tuitionMonth/tuitionYear')),
     },
     {
       key: 'lesson-no-attendance',
@@ -1043,6 +1134,8 @@ export const buildDataHealthReport = ({
       count: lessonWithoutAttendance,
       tone: lessonWithoutAttendance > 0 ? 'warning' : 'success',
       detail: 'Nhật ký buổi học chưa có attendanceList.',
+      remedy: 'Mở buổi học và bổ sung danh sách điểm danh.',
+      records: tlogs.filter(log => !isLessonOffLog(log) && (!Array.isArray(log.attendanceList) || log.attendanceList.length === 0)).map(log => lessonRecord(log, ' · thiếu attendance')),
     },
     {
       key: 'duplicate-lessons',
@@ -1050,6 +1143,7 @@ export const buildDataHealthReport = ({
       count: duplicateLessonGroups,
       tone: duplicateLessonGroups > 0 ? 'danger' : 'success',
       detail: 'Có nhiều mã buổi cho cùng lớp, ngày và giờ học.',
+      remedy: 'Kiểm tra các buổi trùng trong dữ liệu vận hành và giữ lại một bản ghi canonical.',
     },
     {
       key: 'orphan-attendance',
@@ -1057,6 +1151,8 @@ export const buildDataHealthReport = ({
       count: orphanAttendance,
       tone: orphanAttendance > 0 ? 'danger' : 'success',
       detail: 'Điểm danh tham chiếu học sinh không còn trong danh sách.',
+      remedy: 'Bổ sung lại hồ sơ học sinh legacy hoặc kiểm tra maHS trong attendance.',
+      records: tlogs.flatMap(log => (Array.isArray(log.attendanceList) ? log.attendanceList.filter(row => !studentIds.has(String(row.maHS || '').trim())).map(row => lessonRecord(log, ` / attendance/${row.maHS || '(thiếu maHS)'}`)) : [])),
     },
     {
       key: 'overlap-enrollment',
@@ -1064,6 +1160,7 @@ export const buildDataHealthReport = ({
       count: overlappingEnrollments,
       tone: overlappingEnrollments > 0 ? 'danger' : 'success',
       detail: 'Khoảng thời gian lớp cũ và lớp mới đang chồng lên nhau.',
+      remedy: 'Bổ sung NgàyRa cho đăng ký cũ hoặc sửa khoảng thời gian bị chồng.',
     },
     {
       key: 'inactive-open-enrollment',
@@ -1071,7 +1168,10 @@ export const buildDataHealthReport = ({
       count: inactiveOpenEnrollments,
       tone: inactiveOpenEnrollments > 0 ? 'danger' : 'success',
       detail: 'Học sinh đã nghỉ nhưng đăng ký lớp chưa có ngày kết thúc.',
+      remedy: 'Bổ sung endDate/NgàyRa cho enrollment đã kết thúc.',
     },
+    ...reconciliationIssues,
+    ...(snapshotIssues.length ? [{ key: 'legacy-snapshot-incomplete', label: 'Legacy thiếu snapshot đầy đủ', count: snapshotRecords.length, tone: 'warning' as const, detail: 'Snapshot công nợ có chu kỳ không đủ snapshot lớp, phí hoặc lịch; báo cáo chỉ ở mức best-effort.', remedy: 'Bổ sung snapshotVersion, classSnapshot, tuitionSnapshot, scheduleSnapshot và sourceFingerprint cho chu kỳ legacy, sau đó chốt lại snapshot.', records: snapshotRecords }] : []),
   ];
   const totalIssues = issues.reduce((sum, issue) => sum + issue.count, 0);
   const tone: DataHealthTone = issues.some(issue => issue.tone === 'danger')
