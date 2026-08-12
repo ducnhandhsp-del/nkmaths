@@ -425,6 +425,15 @@ const julyCycleLogs = Array.from({ length: 9 }, (_, index) =>
   makeCycleLog(`${String(index + 1).padStart(2, '0')}/07/2026`, `JULY-${index + 1}`),
 );
 
+const classSpecificTuitionAccount = getTuitionAccountState({
+  student: baseStudent,
+  classes: [{ ...twoSlotClass, defaultTuition: 500000 }],
+  payments: [],
+  tlogs: julyCycleLogs,
+  baseTuition: 600000,
+});
+assert.equal(classSpecificTuitionAccount.oldestUnpaidCollectibleCycle?.outstandingAmount, 500000, 'class tuition overrides the global default for debt calculation');
+
 const twentyAttendances = Array.from({ length: 20 }, (_, index) => {
   const day = index + 1;
   const date = day <= 30

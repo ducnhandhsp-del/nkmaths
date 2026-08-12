@@ -326,6 +326,14 @@ export const getClassSessionTarget = (classRecord: Partial<ClassRecord> | Record
   return 0;
 };
 
+export const getClassTuition = (
+  classRecord: Partial<ClassRecord> | Record<string, any> | null | undefined,
+  fallback = 0,
+): number => {
+  const configured = Number(classRecord?.defaultTuition || classRecord?.HocPhiMacDinh || 0);
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : fallback;
+};
+
 export const lessonCountByClassPeriod = (tlogs: TeachingLog[], period: Period): Map<string, number> => {
   const sets = new Map<string, Set<string>>();
   tlogs.forEach(log => {
@@ -681,6 +689,7 @@ export const getTuitionAccountState = ({
   const classId = String(student.classId || '').trim();
   const classRecord = classes.find(c => classIdOf(c) === classId);
   const target = getClassSessionTarget(classRecord);
+  const classTuition = getClassTuition(classRecord, baseTuition);
   const collectionThreshold = target > 0 ? Math.ceil(target / 2) : 0;
   const attendanceToTs = [endedAtSnapshot ? endTs : 0, snapshotTs]
     .filter(ts => ts > 0)
@@ -760,7 +769,7 @@ export const getTuitionAccountState = ({
       : 0;
     const payment = allocatedPayment;
     const hasAdjustment = !!payment && (Number(payment.adjustmentCount || 0) > 0 || Number(payment.feeAdjustmentAmount || 0) !== 0 || Number(payment.refundedAmount || 0) > 0);
-    const effectiveAmountDue = Math.max(0, baseTuition + Number(payment?.feeAdjustmentAmount || 0));
+    const effectiveAmountDue = Math.max(0, classTuition + Number(payment?.feeAdjustmentAmount || 0));
     const netPaidAmount = payment ? Math.max(0, Number(payment.amount || 0) - Number(payment.refundedAmount || 0)) : 0;
     const paid = !!payment && (!hasAdjustment || netPaidAmount >= effectiveAmountDue);
     let status: TuitionStatus;
@@ -773,9 +782,9 @@ export const getTuitionAccountState = ({
     else if (cycleIndex === attendanceCycleIndex && done >= collectionThreshold) status = 'due';
     else status = 'not_due';
     const paidAmount = netPaidAmount;
-    const adjustedPayment = !!payment && (hasAdjustment || (baseTuition > 0 && paidAmount !== baseTuition));
+    const adjustedPayment = !!payment && (hasAdjustment || (classTuition > 0 && paidAmount !== classTuition));
     const outstandingAmount = status === 'due' || status === 'overdue'
-      ? hasAdjustment ? Math.max(0, effectiveAmountDue - paidAmount) : baseTuition
+      ? hasAdjustment ? Math.max(0, effectiveAmountDue - paidAmount) : classTuition
       : 0;
     return {
       cycleId,
@@ -920,7 +929,8 @@ export const getTuitionPeriodState = ({
       sessionDue: sessionProgress.due,
       sessionOverdue: sessionProgress.overdue,
     });
-  const amount = billable ? baseTuition : 0;
+  const classRecord = classes.find(c => classIdOf(c) === String(student.classId || '').trim());
+  const amount = billable ? getClassTuition(classRecord, baseTuition) : 0;
   return {
     student,
     period,

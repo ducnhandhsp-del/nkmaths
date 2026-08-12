@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
-import { getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
+import { getClassTuition, getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary, ZaloMark } from './uiSystem';
 import type { Student, Payment, Expense, ClassRecord, TeachingLog, FinanceAdjustment } from './types';
@@ -347,6 +347,7 @@ export function PaymentFormModal({
       ? getTuitionAccountState({ student: selectedStudent, classes, payments, tlogs, baseTuition })
       : null
   ), [baseTuition, classes, payments, selectedStudent, tlogs]);
+  const classTuition = getClassTuition(selectedClass, baseTuition);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
     if (editingPayment) {
@@ -405,6 +406,13 @@ export function PaymentFormModal({
       ...(!manualCollector && nextCollector ? { nguoiThu: nextCollector } : {}),
     }));
   }, [open, selectedStudent, selectedClass, manualPayer, manualClass, manualCollector]);
+
+  useEffect(() => {
+    if (!open || editingPayment || initialPayment?.soTien || !selectedStudent || !classTuition) return;
+    setForm((prev: any) => Number(prev.soTien) === baseTuition || !prev.soTien
+      ? { ...prev, soTien: classTuition }
+      : prev);
+  }, [baseTuition, classTuition, editingPayment, initialPayment?.soTien, open, selectedStudent]);
 
   if (!open) return null;
 
@@ -1357,7 +1365,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
                   <div key={p.id || p.docNum || i} role={onViewInvoice ? 'button' : undefined} tabIndex={onViewInvoice ? 0 : undefined} onClick={() => onViewInvoice?.(p, 'detail')} onKeyDown={event => { if (onViewInvoice && (event.key === 'Enter' || event.key === ' ')) onViewInvoice(p, 'detail'); }} style={{ display: 'grid', gridTemplateColumns: 'minmax(86px,105px) minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '11px 14px', borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa', cursor: onViewInvoice ? 'pointer' : 'default' }}>
                     <div>
                       <p style={{ fontSize: 13, fontWeight: 900, color: '#0f172a', margin: 0 }}>{formatDate(p.date)}</p>
-                      <p style={{ fontSize: 11, color: Number(p.amount || 0) !== baseTuition ? '#b45309' : '#64748b', margin: '2px 0 0', fontWeight: 800 }}>{(() => { const period = getPaymentTuitionPeriod(p); const cycleIndex = paymentCycleByKey.get(String(p.id || p.docNum || '').trim()); return `${cycleIndex ? `Chu kỳ ${cycleIndex}` : 'Chưa gán chu kỳ'} · ${period ? `T${period.m}/${period.y}` : 'Kỳ phí —'}${Number(p.amount || 0) !== baseTuition ? ' · Số tiền điều chỉnh' : ''}`; })()}</p>
+                      <p style={{ fontSize: 11, color: Number(p.amount || 0) !== getClassTuition(cycle.classRecord, baseTuition) ? '#b45309' : '#64748b', margin: '2px 0 0', fontWeight: 800 }}>{(() => { const period = getPaymentTuitionPeriod(p); const cycleIndex = paymentCycleByKey.get(String(p.id || p.docNum || '').trim()); return `${cycleIndex ? `Chu kỳ ${cycleIndex}` : 'Chưa gán chu kỳ'} · ${period ? `T${period.m}/${period.y}` : 'Kỳ phí —'}${Number(p.amount || 0) !== getClassTuition(cycle.classRecord, baseTuition) ? ' · Số tiền điều chỉnh' : ''}`; })()}</p>
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <p style={{ fontSize: 13, fontWeight: 800, color: '#334155', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || p.docNum || 'Phiếu thu'}</p>

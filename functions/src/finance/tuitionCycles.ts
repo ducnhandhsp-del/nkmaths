@@ -87,8 +87,11 @@ export async function resolvePaymentCycle(
   const target = Number(existingCycleData.target || classTarget(classData.schedule));
   if (![4, 8, 12].includes(target)) throw new HttpsError('failed-precondition', 'Lớp chưa có lịch học hợp lệ để xác định chu kỳ.');
   const threshold = Number(existingCycleData.collectionThreshold || Math.ceil(target / 2));
-  const configuredTuition = Number(settingsSnapshot.get('defaultTuition') || classData.defaultTuition || 0);
-  const amountDue = Number(existingCycleData.amountDue || configuredTuition);
+  const classTuition = Number(classData.defaultTuition || classData.HocPhiMacDinh || 0);
+  const defaultTuition = Number(settingsSnapshot.get('defaultTuition') || 0);
+  const configuredTuition = Number.isSafeInteger(classTuition) && classTuition > 0 ? classTuition : defaultTuition;
+  const existingAmountDue = Number(existingCycleData.amountDue || 0);
+  const amountDue = Number.isSafeInteger(existingAmountDue) && existingAmountDue > 0 ? existingAmountDue : configuredTuition;
   if (!Number.isSafeInteger(amountDue) || amountDue <= 0) throw new HttpsError('failed-precondition', 'Mức học phí của chu kỳ không hợp lệ.');
 
   const [cycleQuery, paymentQuery, attendanceQuery] = await Promise.all([

@@ -17,6 +17,7 @@ import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-reac
 import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
+  getClassTuition,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
   isConfirmedPayment,
@@ -304,7 +305,7 @@ export default function FinanceTab({
       paidAmount: periodPaidAmount,
       periodPayment,
       lastPayment: cycleState.lastPayment,
-      adjustedPayment: !!cycleState.lastPayment && baseTuition > 0 && Number(cycleState.lastPayment.amount || 0) !== baseTuition,
+      adjustedPayment: !!cycleState.lastPayment && getClassTuition(cycleState.classRecord, baseTuition) > 0 && Number(cycleState.lastPayment.amount || 0) !== getClassTuition(cycleState.classRecord, baseTuition),
       isInactive,
       isProblem,
       isWarning,
@@ -381,8 +382,8 @@ export default function FinanceTab({
   ), [debtStatusFilter]);
   const makePaymentDraft = useCallback((row: DebtTableRow) => {
     const s = row.student;
-    const amount = baseTuition;
     const cycle = row.account.oldestUnpaidCollectibleCycle || row.account.currentCycle;
+    const amount = cycle.outstandingAmount || getClassTuition(row.account.classRecord, baseTuition);
     return {
       maHS: s.id,
       maLop: s.classId || '',

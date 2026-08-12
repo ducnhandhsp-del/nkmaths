@@ -126,7 +126,6 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           throw new HttpsError('invalid-argument', 'Tháng/năm học phí không hợp lệ.');
         }
         const paidAmount = amount(payload.amount);
-        if (paidAmount !== cycle.amountDue) throw new HttpsError('failed-precondition', 'Phiếu thu phải bằng đúng số tiền của chu kỳ học phí.');
         const cycleClassId = str(cycle.cycleDocument.classId);
         const requestedClassId = str(payload.classId);
         if (requestedClassId && requestedClassId !== cycleClassId) throw new HttpsError('failed-precondition', 'Lớp trên phiếu không khớp snapshot của chu kỳ.');
