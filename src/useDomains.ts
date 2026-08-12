@@ -398,7 +398,12 @@ export function useDomains(cfg: DomainConfig) {
   /* ════════════════════════════════════════════
      FINANCE DOMAIN
   ════════════════════════════════════════════ */
-  const [vInvoice, setVInvoice] = useState<Payment | null>(null);
+  const [vInvoice, setVInvoiceState] = useState<Payment | null>(null);
+  const [vInvoiceView, setVInvoiceView] = useState<'detail' | 'preview'>('detail');
+  const setVInvoice = useCallback((payment: Payment | null, view: 'detail' | 'preview' = 'detail') => {
+    setVInvoiceView(view);
+    setVInvoiceState(payment);
+  }, []);
 
   const handleSaveFee = useCallback(async (form: any) =>
     withSave('payment', async () => {
@@ -451,11 +456,11 @@ export function useDomains(cfg: DomainConfig) {
       const savedPayment = { ...previewPayment, status: savedStatus, version: Number(saved?.version || previewPayment.version || 0) };
       setPayments(prev => prev.map(p => p.id === soCT ? savedPayment : p));
       setEditPayment(null);
-      setVInvoice(savedStatus === 'confirmed' ? savedPayment : null);
+      setVInvoice(savedStatus === 'confirmed' ? savedPayment : null, savedStatus === 'confirmed' ? 'preview' : 'detail');
       toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu thu nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu thu.');
       requestReloadAfterSave();
     }, undefined, true)
-  , [withSave, editPayment, students, api, setPayments, setSilent, loadData]);
+  , [withSave, editPayment, students, api, setPayments, setSilent, loadData, setVInvoice]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
     withSave('expense', async () => {
@@ -943,7 +948,7 @@ export function useDomains(cfg: DomainConfig) {
     handleSaveTeacher, handleSaveMaterial, handleDeleteMaterial,
     handleApproveLeave, handleRejectLeave,
     bulkStudents, setBulkStudents, handleConfirmBulkTransfer,
-    vInvoice, setVInvoice,
+    vInvoice, vInvoiceView, setVInvoice,
     curMo, curYr, prevMo, prevYr,
     isPaid, paidNow, paidPct, prevPaidNow,
     activeStudents, uniqueBranches,

@@ -396,7 +396,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [vDiary,    setVDiary]    = useState<any>(null);
   const [vFinance,  setVFinance]  = useState<Student | null>(null);
   const [vExpense,  setVExpense]  = useState<any>(null);
-  const [invoiceInitialView, setInvoiceInitialView] = useState<'detail' | 'preview'>('detail');
   const [expenseInitialView, setExpenseInitialView] = useState<'detail' | 'preview'>('detail');
   const [delTarget, setDelTarget] = useState<DeleteTarget | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -770,7 +769,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   reconciliation={integrity?.financeReconciliation}
                   reconciliationBusy={d.isSaving('reconciliation')}
                   onReconcile={d.handleReconcileFinance}
-                   onViewInvoice={(p, view = 'detail') => { setInvoiceInitialView(view); d.setVInvoice(p); }}
+                  onViewInvoice={(p, view = 'detail') => d.setVInvoice(p, view)}
                   onViewFinance={s => setVFinance(s)}
                   onShowFAB={(tab: 'income' | 'expense' = 'income', draft?: any) => {
                     d.setEditPayment(null);
@@ -930,7 +929,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       {d.vInvoice && <InvoiceModal
         payment={d.vInvoice}
         onClose={() => d.setVInvoice(null)}
-        initialView={invoiceInitialView}
+        initialView={d.vInvoiceView}
         centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses}
         onEditDraft={d.vInvoice.status === 'draft' && financeCanCreate ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
         onAdjust={d.vInvoice.status === 'confirmed' && financeCanAdjust ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setAdjustmentPayment(payment); } : undefined}
@@ -947,7 +946,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       {vFinance   && <FinanceDetailModal
         student={vFinance} classes={uClasses} payments={payments} tlogs={tlogs} baseTuition={baseTuition}
         onCollectFee={financeCanCreate ? draft => { setVFinance(null); d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
-        onViewInvoice={(payment, view = 'detail') => { setVFinance(null); setInvoiceInitialView(view); d.setVInvoice(payment); }}
+        onViewInvoice={(payment, view = 'detail') => { setVFinance(null); d.setVInvoice(payment, view); }}
         onClose={() => setVFinance(null)}
       />}
       {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={(reason) => { d.handleDelete({ ...delTarget!, reason }); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
