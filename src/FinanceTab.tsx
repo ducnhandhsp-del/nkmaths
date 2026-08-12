@@ -18,6 +18,7 @@ import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentAct
 import {
   classIdOf,
   getClassTuition,
+  getPaymentTuitionPeriod,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
   isConfirmedPayment,
@@ -261,10 +262,6 @@ export default function FinanceTab({
     return { m: m || curMo, y: y || curYr };
   }, [debtPeriodValue, curMo, curYr]);
   const isCurrentDebtPeriod = selectedDebtMonth.m === curMo && selectedDebtMonth.y === curYr;
-  const debtAsOfTs = useMemo(() => {
-    const endOfSelectedMonth = new Date(selectedDebtMonth.y, selectedDebtMonth.m, 0, 23, 59, 59, 999).getTime();
-    return Math.min(endOfSelectedMonth, Date.now());
-  }, [selectedDebtMonth]);
   const buildDebtRow = useCallback((s: Student): DebtTableRow => {
     const cycleState = getTuitionAccountState({
       student: s,
@@ -272,13 +269,12 @@ export default function FinanceTab({
       payments,
       tlogs,
       baseTuition,
-      asOfTs: debtAsOfTs,
     });
     const status = cycleState.status;
     const debtAmount = cycleState.totalOutstandingAmount;
     const periodPayments = payments.filter(payment => {
       if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
-      const period = getPaymentReceiptPeriod(payment);
+      const period = getPaymentTuitionPeriod(payment, selectedDebtMonth.y);
       return period?.m === selectedDebtMonth.m && period?.y === selectedDebtMonth.y;
     });
     const periodPayment = periodPayments
@@ -311,7 +307,7 @@ export default function FinanceTab({
       isWarning,
       status,
     };
-  }, [baseTuition, debtAsOfTs, payments, selectedDebtMonth, tlogs, uClasses]);
+  }, [baseTuition, payments, selectedDebtMonth, tlogs, uClasses]);
   const financeStudents = useMemo(() => {
     return students.filter(s => {
       if (fFC && s.classId !== fFC) return false;
@@ -873,7 +869,7 @@ export default function FinanceTab({
                   marker={<MobileRecordMarker tone={meta.tone}>{classId}</MobileRecordMarker>}
                   title={capitalizeName(s.name)}
                   right={<MoneyText value={amount} compact tone={periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />}
-                  meta={`Cuối T${selectedDebtMonth.m}/${selectedDebtMonth.y} · ${sessionLabel}`}
+                  meta={`Kỳ HP T${selectedDebtMonth.m}/${selectedDebtMonth.y} · ${sessionLabel}`}
                   note={<StatusBadge domain="tuition" status={periodStatus} label={meta.label} tone={meta.tone} />}
                   tone={meta.tone}
                   muted={row.isInactive}

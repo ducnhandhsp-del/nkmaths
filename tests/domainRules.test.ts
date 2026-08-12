@@ -509,6 +509,23 @@ assert.deepEqual(
 );
 assert.equal(sameMonthTwoReceiptAccount.totalOutstandingAmount, 600000, 'only cycle three remains due after two receipts');
 
+const lateJuneJulyReceipts = getTuitionAccountState({
+  student: cycleStudent,
+  classes: [twoSlotClass],
+  payments: [
+    { ...payments[0], id: 'PT-LATE-JUNE', date: '05/08/2026', thangHP: 6, namHP: 2026, tuitionCycleId: 'cycle-001', tuitionCycleOrdinal: 1 },
+    { ...payments[0], id: 'PT-LATE-JULY', date: '05/08/2026', thangHP: 7, namHP: 2026, tuitionCycleId: 'cycle-002', tuitionCycleOrdinal: 2 },
+  ],
+  tlogs: twentyAttendances.slice(0, 16),
+  baseTuition: 600000,
+});
+assert.deepEqual(
+  lateJuneJulyReceipts.cycles.slice(0, 2).map(cycle => cycle.status),
+  ['paid', 'paid'],
+  'confirmed receipts collected in August still close the June and July tuition cycles',
+);
+assert.equal(lateJuneJulyReceipts.totalOutstandingAmount, 0, 'late receipts do not remain in current tuition debt');
+
 const explicitCycleAccount = getTuitionAccountState({
   student: cycleStudent,
   classes: [twoSlotClass],
