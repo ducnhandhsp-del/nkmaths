@@ -488,16 +488,30 @@ export function PaymentFormModal({
             <input value={selectedStudent?.name || ''} readOnly placeholder="Tự điền theo mã HS" />
           </div>
           <div className="ltn-quick-field span-4">
-            <label>Tháng</label>
-            <select value={tuitionPeriodValue} disabled={!!editingPayment} onChange={e => {
+            <label>Kỳ học phí</label>
+            <select value={tuitionPeriodValue} onChange={e => {
               const [m, y] = e.target.value.split('/').map(Number);
               update('thangHP', m);
               update('namHP', y);
             }}>
               {tuitionPeriodOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+            <span style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11, lineHeight: 1.35 }}>
+              Kỳ học phí độc lập với ngày thu; thu bù T6/T7 trong tháng 8 thì chọn đúng T6/T7 ở đây.
+            </span>
           </div>
-          <div className="ltn-quick-field span-4"><label>Số tiền</label><input type="number" value={form.soTien || ''} readOnly placeholder="0" /></div>
+          <div className="ltn-quick-field span-4">
+            <label>Số tiền</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1000}
+              value={form.soTien ?? ''}
+              onChange={e => update('soTien', e.target.value)}
+              placeholder="0"
+            />
+          </div>
           <div className="ltn-quick-field span-4">
             <label>Hình thức</label>
             <select value={normalizePaymentMethod(form.method || 'Chuyển khoản')} onChange={e => update('method', e.target.value)}>
@@ -1166,7 +1180,7 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
     filename={`phieu-thu-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(studentName, 'hoc-sinh')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
     saveLabel="Lưu ảnh biên lai" successMessage="Đã lưu ảnh biên lai PNG."
     errorMessage="Không thể tạo ảnh biên lai."
-    onClose={() => setView('detail')}
+    onClose={onClose}
   />;
 }
 
@@ -1219,7 +1233,7 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
     filename={`phieu-chi-${safeFilePart(documentNumber, 'chung-tu')}-${safeFilePart(documentDate, 'khong-ngay')}.png`}
     saveLabel="Lưu ảnh phiếu chi" successMessage="Đã lưu ảnh phiếu chi PNG."
     errorMessage="Không thể tạo ảnh phiếu chi."
-    onClose={() => setView('detail')}
+    onClose={onClose}
   />;
 }
 
