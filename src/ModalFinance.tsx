@@ -1382,6 +1382,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
   const totalPaid = sPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const latestPayment = sPayments[0];
   const contactPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
+  const genericPaymentDraft = { maHS: s.id, maLop: s.classId || '' };
   const collectibleCycle = cycle.oldestUnpaidCollectibleCycle;
   const collectDraft = collectibleCycle ? {
     maHS: s.id,
@@ -1418,11 +1419,8 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
       status={<span style={{ fontSize:11,fontWeight:850,color:cycleMeta.color,background:cycleMeta.bg,border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{cycleMeta.label}</span>}
       primaryAction={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {collectDraft && onCollectFee
-            ? <Button intent="success" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onCollectFee(collectDraft)}>Thu học phí</Button>
-            : latestPayment && onViewInvoice
-              ? <Button intent="primary" variant="outline" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onViewInvoice(latestPayment, 'preview')}>Biên lai</Button>
-              : null}
+          {onCollectFee && <Button intent="success" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onCollectFee(collectDraft || genericPaymentDraft)}>{collectDraft ? 'Thu học phí' : 'Thêm phiếu thu'}</Button>}
+          {latestPayment && onViewInvoice && <Button intent="primary" variant="outline" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onViewInvoice(latestPayment, 'preview')}>Biên lai</Button>}
           {contactPhone.length >= 9 && <button type="button" className="ltn-finance-icon-action" aria-label="Mở Zalo phụ huynh" title="Mở Zalo phụ huynh" onClick={() => window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer')}><ZaloMark size={18}/></button>}
         </div>
       )}

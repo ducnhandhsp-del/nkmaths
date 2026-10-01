@@ -540,7 +540,10 @@ export default function FinanceTab({
         return (
           <div className="ltn-mobile-action-row" onClick={e => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             {(debtStatusFilter === 'collected' || periodStatus === 'paid') && receipt ? (
-              <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(receipt)}>Biên lai</Button>
+              <>
+                <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(receipt)}>Biên lai</Button>
+                {canCreateDocuments && <button type="button" aria-label="Thêm phiếu thu" title="Thêm phiếu thu" onClick={() => onShowFAB('income', makePaymentDraft(row))} style={{ width: 34, height: 34, padding: 0, borderRadius: 10, background: '#ecfdf5', border: '1px solid #bbf7d0', color: '#047857', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><ReceiptText size={15} /></button>}
+              </>
             ) : isCurrentDebtPeriod && !row.isInactive && (periodStatus === 'due' || periodStatus === 'overdue') ? (
               <>
                 <button
@@ -917,9 +920,12 @@ export default function FinanceTab({
                   actions={(
                     <>
                       {(debtStatusFilter === 'collected' || periodStatus === 'paid') && receipt ? (
-                        <MobileRecordTextAction title="Biên lai" tone="primary" onClick={() => onViewInvoice(receipt)}>
-                          Biên lai
-                        </MobileRecordTextAction>
+                        <>
+                          <MobileRecordTextAction title="Biên lai" tone="primary" onClick={() => onViewInvoice(receipt)}>
+                            Biên lai
+                          </MobileRecordTextAction>
+                          {canCreateDocuments && <MobileRecordAction title="Thêm phiếu thu" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}><ReceiptText size={15} /></MobileRecordAction>}
+                        </>
                       ) : isCurrentDebtPeriod && !row.isInactive && (periodStatus === 'due' || periodStatus === 'overdue') ? (
                         <>
                           <MobileRecordAction title="Thu phí" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}>
