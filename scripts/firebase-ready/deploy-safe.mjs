@@ -26,6 +26,7 @@ const HOSTING_RELEASES = Object.freeze({
 
 const ALLOWED_TARGETS = new Set([
   'functions',
+  'functions:financeWrite',
   'firestore:indexes',
   'firestore:rules',
   'hosting:staging-admin',
@@ -36,6 +37,7 @@ const PRODUCTION_APPROVAL = Object.freeze({
   'firestore:indexes': 'CONFIRM-PRODUCTION-FIRESTORE-INDEXES-ltnk-prod-20260728',
   'firestore:rules': 'CONFIRM-PRODUCTION-FIRESTORE-RULES-ltnk-prod-20260728',
   functions: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  'functions:financeWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'hosting:production-admin': 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728',
 });
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -307,7 +309,7 @@ async function main() {
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'hosting:production-admin'].includes(target)) {
+  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'hosting:production-admin'].includes(target)) {
     fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
   const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
@@ -322,7 +324,7 @@ async function main() {
   const releaseSource = inspectReleaseSource(environment);
   const artifact = hostingTarget
     ? inspectHostingArtifact(hostingTarget, projectId)
-    : target === 'functions'
+      : target === 'functions' || target.startsWith('functions:')
       ? inspectFunctionsArtifact(projectId)
       : target === 'firestore:indexes'
         ? inspectFirestoreIndexesArtifact(projectId)
