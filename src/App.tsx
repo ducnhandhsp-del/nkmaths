@@ -294,6 +294,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const {
     students, uClasses, payments, expenses, financeAdjustments, tlogs,
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, liveReady,
+    tuitionAgreements, tuitionPeriods,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
@@ -367,6 +368,23 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     lastLoadTimeRef,
     isSavingRef,
   });
+  const savePaymentWithMonthlyPeriod = useCallback(async (form: any) => {
+    let nextForm = form;
+    if (!form.tuitionPeriodId && form.agreementId && form.periodStart) {
+      const existing = tuitionPeriods.find(period => period.studentId === form.maHS && period.periodStart === form.periodStart);
+      const ensured = existing
+        ? { id: existing.id }
+        : await d.handleEnsureTuitionPeriod({
+            studentId: form.maHS,
+            agreementId: form.agreementId,
+            periodStart: form.periodStart,
+          });
+      const periodId = String(existing?.id || ensured?.result?.id || ensured?.id || '').trim();
+      if (!periodId) throw new Error('Không tạo được kỳ học phí theo thỏa thuận.');
+      nextForm = { ...form, tuitionPeriodId: periodId };
+    }
+    return d.handleSaveFee(nextForm);
+  }, [d, tuitionPeriods]);
   const rental = useRoomRental({
     dataAuthority: backendConfig.profile === 'firebase' ? 'firebase' : 'legacy',
     firebaseProjectId: backendConfig.projectId,
@@ -795,7 +813,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   financeSubtab={financeSubtab}
                   setFinanceSubtab={setFinanceSubtab}
                   payments={payments} expenses={expenses}
-                  students={students} uClasses={uClasses} tlogs={tlogs}
+                  students={students} uClasses={uClasses} tlogs={tlogs} tuitionPeriods={tuitionPeriods}
                   curMo={d.curMo} curYr={d.curYr}
                   qF={d.qF} setQF={d.setQF} fMo={d.fMo} setFMo={d.setFMo}
                   fTch={d.fTch} setFTch={d.setFTch} fFC={d.fFC} setFFC={d.setFFC}
@@ -912,7 +930,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         teacherList={teacherList}
         payments={payments}
         tlogs={tlogs}
-        onSave={d.handleSaveFee}
+        tuitionAgreements={tuitionAgreements}
+        tuitionPeriods={tuitionPeriods}
+        onSave={savePaymentWithMonthlyPeriod}
         editingPayment={d.editPayment}
         initialPayment={paymentDraft}
         canConfirm={financeCanConfirm}

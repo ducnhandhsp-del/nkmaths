@@ -1,0 +1,13 @@
+{
+  "contractVersion": "tuition-personal-rate-correction-v1",
+  "mode": "preflight",
+  "projectId": "ltnk-prod-20260728",
+  "basePlanHash": "d5771dfed82c6036f0d47d805593c86dd57000e33b8e88e867c486f9209089e0",
+  "correctionPlanHash": "3831f2a187f0c12f212872dc75956b4843f8d81804318c438da651d395b64385",
+  "personalStudentCount": 18,
+  "agreementUpdateCount": 18,
+  "periodUpdateCount": 71,
+  "writePerformed": false,
+  "generatedAt": "2026-10-01T10:44:57.093Z",
+  "status": "preflight_ready"
+}

@@ -125,7 +125,7 @@ export function useDomains(cfg: DomainConfig) {
   }, [adminToken, authorityWrite, scriptUrl]);
 
   /* ── withSave ── */
-  const withSave = useCallback(async (scope: SaveScope, fn: () => Promise<void>, successMsg?: string, propagateError = false) => {
+  const withSave = useCallback(async (scope: SaveScope, fn: () => Promise<any>, successMsg?: string, propagateError = false) => {
     if (writesLocked) {
       const error = new Error('Firebase dev/staging đang chạy chỉ đọc; thao tác ghi đã bị khóa.');
       toast.error(error.message);
@@ -142,8 +142,9 @@ export function useDomains(cfg: DomainConfig) {
     setSaving(true);
     try {
       isSavingRef.current = true; // chặn auto-reload trong khi save
-      await fn();
+      const result = await fn();
       if (successMsg) toast.success(successMsg);
+      return result;
     } catch (err: any) {
       if (isRequestTimeout(err)) {
         silentRef.current = true;
@@ -392,7 +393,7 @@ export function useDomains(cfg: DomainConfig) {
       });
       setBulkStudents([]);
       requestReloadAfterSave();
-    }, `✅ Đã chuyển ${bulkStudents.length} học sinh!`)
+    }, `✅ Đã chuyển ${bulkStudents.length} học sinh!`, true)
   , [withSave, bulkStudents, api, setStudents, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
@@ -412,7 +413,8 @@ export function useDomains(cfg: DomainConfig) {
       if (!maHS)                              throw new Error('⚠️ Vui lòng nhập mã HS!');
       if (!form.date)                         throw new Error('⚠️ Vui lòng chọn ngày thu!');
       if (!form.soTien || Number(form.soTien) <= 0) throw new Error('⚠️ Số tiền không hợp lệ!');
-      if (!form.thangHP)                      throw new Error('⚠️ Vui lòng chọn tháng học phí!');
+      const tuitionPeriodId = String(form.tuitionPeriodId || '').trim();
+      if (!tuitionPeriodId && !form.thangHP) throw new Error('⚠️ Vui lòng chọn tháng học phí!');
       const thangHP      = Number(form.thangHP);
       const namHP        = Number(form.namHP || new Date().getFullYear());
       const studentForFee = students.find(s => s.id === maHS);
@@ -428,10 +430,12 @@ export function useDomains(cfg: DomainConfig) {
         ? (editPayment.docNum || form.docNum)
         : (form.docNum || `PT-${yy}${mm}${dd}-${maHS.toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`);
       const dateFormatted = formatDate(form.date);
-      const description  = `Học phí chu kỳ - kỳ đối soát T${thangHP}/${namHP}`;
+      const description  = tuitionPeriodId
+        ? `Học phí kỳ ${String(form.periodLabel || `${String(form.periodStart || '').split('-').reverse().join('/')} – ${String(form.periodEndExclusive || '').split('-').reverse().join('/')}`)}`
+        : `Học phí chu kỳ - kỳ đối soát T${thangHP}/${namHP}`;
       const tuitionCycleId = String(form.tuitionCycleId || '').trim();
-      if (!tuitionCycleId) throw new Error('⚠️ Chưa xác định chu kỳ học phí!');
-      const clean        = sanitizeObject({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, tuitionCycleId, soTien: Number(form.soTien), date: dateFormatted, description, thangHP, namHP });
+      if (!tuitionPeriodId && !tuitionCycleId) throw new Error('⚠️ Chưa xác định chu kỳ học phí!');
+      const clean        = sanitizeObject({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, tuitionCycleId, tuitionPeriodId, soTien: Number(form.soTien), date: dateFormatted, description, thangHP, namHP });
 
       const previewPayment: Payment = {
         id: soCT, docNum: soCT, date: dateFormatted,
@@ -440,6 +444,7 @@ export function useDomains(cfg: DomainConfig) {
         payer: form.nguoiNop || '', method: form.method || 'Chuyển khoản',
         description, amount: Number(form.soTien), note: form.note || '',
         thangHP, namHP, maLop, tuitionCycleId,
+        tuitionPeriodId: tuitionPeriodId || undefined,
         tuitionCycleOrdinal: tuitionCycleOrdinal(tuitionCycleId) || undefined,
         status: 'draft',
         collector: form.nguoiThu || studentForFee?.teacher || '',
@@ -461,6 +466,17 @@ export function useDomains(cfg: DomainConfig) {
       requestReloadAfterSave();
     }, undefined, true)
   , [withSave, editPayment, students, api, setPayments, setSilent, loadData, setVInvoice]);
+
+  const saveMonthlyTuition = useCallback((action: string, form: any, reason?: string) =>
+    withSave('adjustment', async () => {
+      const result = await api({ action, ...form, ...(reason ? { reason } : {}) });
+      requestReloadAfterSave();
+      return result;
+    }, undefined, true)
+  , [withSave, api, requestReloadAfterSave]);
+  const handleSaveTuitionAgreement = useCallback((form: any) => saveMonthlyTuition('saveTuitionAgreement', form), [saveMonthlyTuition]);
+  const handleEnsureTuitionPeriod = useCallback((form: any) => saveMonthlyTuition('ensureTuitionPeriod', form), [saveMonthlyTuition]);
+  const handleAdjustTuitionPeriod = useCallback((form: any) => saveMonthlyTuition('adjustTuitionPeriod', form, form.reason), [saveMonthlyTuition]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
     withSave('expense', async () => {
@@ -505,6 +521,17 @@ export function useDomains(cfg: DomainConfig) {
       requestReloadAfterSave();
     }, undefined, true)
   , [withSave, editExpense, api, setExpenses, setSilent, loadData]);
+
+  const handleVoidPaymentForReplacement = useCallback(async (payment: Payment, reason: string) =>
+    withSave('delete', async () => {
+      const paymentId = payment.docNum || payment.id;
+      if (!paymentId) throw new Error('Không xác định được mã phiếu thu.');
+      if (!reason.trim()) throw new Error('Vui lòng nhập lý do sửa sai.');
+      setPayments(prev => prev.filter(item => item.id !== payment.id));
+      await api({ action: 'deletePayment', docNum: paymentId, reason: reason.trim() });
+      requestReloadAfterSave();
+    }, 'Đã hủy phiếu cũ. Hãy kiểm tra và xác nhận phiếu thay thế.', true)
+  , [api, requestReloadAfterSave, setPayments, withSave]);
 
   const handleSaveFinanceAdjustment = useCallback(async (form: any) =>
     withSave('adjustment', async () => {
@@ -942,7 +969,7 @@ export function useDomains(cfg: DomainConfig) {
     editPayment, setEditPayment,
     editExpense, setEditExpense,
     editDiary,   setEditDiary,
-    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveExpense, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
+    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveTuitionAgreement, handleEnsureTuitionPeriod, handleAdjustTuitionPeriod, handleSaveExpense, handleVoidPaymentForReplacement, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
     handleSaveDiary, handleDelete, handleToggleStudentStatus,
     handleSaveNote, handleSaveFacebook,
     handleSaveTeacher, handleSaveMaterial, handleDeleteMaterial,

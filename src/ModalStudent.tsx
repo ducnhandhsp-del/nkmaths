@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, UserCheck, Activity, UserX, ExternalLink } from 'lucide-react';
+import { Save, UserCheck, Activity, UserX, ExternalLink, ArrowRightLeft } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
 import { DetailMetric, DetailModal, FormModalBoundary, ResponsiveDataViews } from './uiSystem';
@@ -153,12 +153,13 @@ export function StudentModal({
   );
 }
 
-export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit, onViewScores }: {
+export function StudentDetailModal({ student, onClose, tlogs, payments, onToggleStatus, onSaveNote, onSaveFacebook, onEdit, onTransfer, onViewScores }: {
   student:Student; onClose:()=>void; tlogs?:any[]; payments?:Payment[];
   onToggleStatus?:(student:Student,endDate?:string)=>Promise<void>;
   onSaveNote?:(student:Student,notes:string)=>Promise<void>;
   onSaveFacebook?:(student:Student,facebookUrl:string)=>Promise<void>;
   onEdit?:(student:Student)=>void;
+  onTransfer?:(student:Student)=>void;
   onViewScores?:(student:Student)=>void;
 }) {
   const [toggling,setToggling]=useState(false);
@@ -264,6 +265,7 @@ export function StudentDetailModal({ student, onClose, tlogs, payments, onToggle
       status={isInactive ? <span style={{ fontSize:11,fontWeight:850,color:'#be123c',background:'#fff1f2',border:'1px solid #fecaca',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>Đã nghỉ</span> : undefined}
       primaryAction={<>
         {onViewScores && <Button intent="neutral" variant="outline" size="sm" onClick={() => onViewScores(student)}>Xem kết quả khảo sát</Button>}
+        {onTransfer && !isInactive && <Button intent="primary" variant="outline" size="sm" icon={<ArrowRightLeft size={14}/>} onClick={() => onTransfer(student)}>Chuyển lớp</Button>}
         {onEdit && <Button intent="primary" variant="outline" size="sm" onClick={() => onEdit(student)}>Sửa hồ sơ</Button>}
         {onToggleStatus && !isInactive && <Button intent="danger" variant="outline" size="sm" icon={<UserX size={14}/>} disabled={toggling} onClick={()=>{ setEndDateInput(new Date().toISOString().split('T')[0]); setShowEndPicker(true); }}>Nghỉ học</Button>}
         {onToggleStatus && isInactive && <Button intent="success" variant="outline" size="sm" icon={<UserCheck size={14}/>} disabled={toggling} onClick={()=>{ void handleToggle(); }}>Cho học lại</Button>}

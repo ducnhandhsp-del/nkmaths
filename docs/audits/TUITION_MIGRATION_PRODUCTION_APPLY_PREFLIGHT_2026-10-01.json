@@ -1,0 +1,26 @@
+{
+  "contractVersion": "tuition-production-apply-v1",
+  "mode": "preflight",
+  "projectId": "ltnk-prod-20260728",
+  "reportPath": "C:\\Users\\Admin\\QUAN_LY_TOAN_NK_FIREBASE\\docs\\audits\\TUITION_MIGRATION_PRODUCTION_DRY_RUN_2026-10-01.json",
+  "manifestPath": "C:\\Users\\Admin\\QUAN_LY_TOAN_NK_FIREBASE\\docs\\audits\\TUITION_MIGRATION_PRODUCTION_REVIEW_MANIFEST_2026-10-01.json",
+  "backupPath": null,
+  "planHash": "d5771dfed82c6036f0d47d805593c86dd57000e33b8e88e867c486f9209089e0",
+  "agreementCount": 93,
+  "periodCount": 323,
+  "paymentMappingCount": 171,
+  "paymentUpdateCount": 171,
+  "existingAgreementCount": 0,
+  "existingPeriodCount": 0,
+  "closedPaidNoCurrentDebtCount": 5,
+  "financialParity": {
+    "count": 172,
+    "total": 105350000,
+    "expectedCount": 172,
+    "expectedTotal": 105350000
+  },
+  "conflicts": [],
+  "writePerformed": false,
+  "generatedAt": "2026-10-01T10:11:46.753Z",
+  "status": "preflight_ready"
+}

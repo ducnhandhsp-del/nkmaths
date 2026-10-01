@@ -1,0 +1,539 @@
+{
+  "contractVersion": "tuition-production-review-manifest-v1",
+  "generatedAt": "2026-10-01T10:11:25.927Z",
+  "sourceReport": "docs/audits/TUITION_MIGRATION_PRODUCTION_DRY_RUN_2026-10-01.json",
+  "projectId": "ltnk-prod-20260728",
+  "asOf": "2026-10-01",
+  "planHash": "d5771dfed82c6036f0d47d805593c86dd57000e33b8e88e867c486f9209089e0",
+  "readOnlyReview": true,
+  "decisions": {
+    "augustT7Receipts": {
+      "status": "approved_candidate_mapping",
+      "count": 33,
+      "paymentIds": [
+        "PT-260801-HS032-CQV8",
+        "PT-260803-HS039-0Q8O",
+        "PT-260803-HS074-XFLT",
+        "PT-260808-HS069-RZQ4",
+        "PT-260809-HS031-E7E4",
+        "PT-260809-HS075-DI88",
+        "PT-260812-HS008-RXY3",
+        "PT-260812-HS012-CICD",
+        "PT-260812-HS020-HAQ4",
+        "PT-260812-HS031-Q54M",
+        "PT-260812-HS049-J9M0",
+        "PT-260812-HS050-BDP6",
+        "PT-260812-HS052-ILRM",
+        "PT-260812-HS054-QXFV",
+        "PT-260812-HS057-3VWJ",
+        "PT-260812-HS058-4TUM",
+        "PT-260812-HS084-1FSF",
+        "PT-260817-HS007-79Z5",
+        "PT-260817-HS009-D87F",
+        "PT-260817-HS011-CQ6J",
+        "PT-260817-HS015-EQRR",
+        "PT-260817-HS018-DJQG",
+        "PT-260817-HS021-O6FM",
+        "PT-260817-HS047-M112",
+        "PT-260817-HS055-MNWF",
+        "PT-260817-HS063-OOSM",
+        "PT-260819-HS053-Q6Q6",
+        "PT-260825-HS017-1414",
+        "PT-260825-HS062-Z3LX",
+        "PT-260830-HS051-HMCA",
+        "PT-260831-HS022-VPMV",
+        "PT-260920-HS056-YT9I",
+        "PT-260920-HS080-O484"
+      ],
+      "rule": "Chỉ chấp nhận candidatePeriodId duy nhất từ metadata T7/2026; chưa ghi tuitionPeriodId."
+    },
+    "classBaseRates": {
+      "status": "approved_base_only",
+      "count": 7,
+      "items": [
+        {
+          "classId": "11A",
+          "className": "11A",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 1,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "12A",
+          "className": "12A",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 7,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "12B",
+          "className": "12B",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 1,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "12C",
+          "className": "12C",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 13,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "6A",
+          "className": "6A",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 1,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "8A",
+          "className": "8A",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 1,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        },
+        {
+          "classId": "9A",
+          "className": "9A",
+          "approvedBaseAmount": 600000,
+          "outlierCount": 1,
+          "decision": "approve_class_base_only",
+          "note": "Không biến outlier thành mức cá nhân; giữ ở legacyCycleOverride cho tới khi có thỏa thuận hiệu lực."
+        }
+      ]
+    },
+    "historical500k": {
+      "status": "approved_preserve_period_override",
+      "count": 18,
+      "rule": "Giữ 500.000đ đúng cycle/kỳ lịch sử có legacy_manual; không kéo thành agreement toàn kỳ."
+    },
+    "closedPaidNoCurrentDebt": {
+      "status": "approved_exclude_from_new_debt",
+      "count": 5,
+      "students": [
+        {
+          "studentId": "HS028",
+          "name": "Nguyễn Thị Ngọc Hân",
+          "reason": "Đã nộp đủ và nghỉ học"
+        },
+        {
+          "studentId": "HS033",
+          "name": "Ngô Gia Kiệt",
+          "reason": "Đã nộp đủ và nghỉ học"
+        },
+        {
+          "studentId": "HS035",
+          "name": "Đinh Ngọc Ánh",
+          "reason": "Đã nộp đủ và nghỉ học"
+        },
+        {
+          "studentId": "HS036",
+          "name": "Nguyễn Thị Nhã Uyên",
+          "reason": "Đã nộp đủ và nghỉ học"
+        },
+        {
+          "studentId": "HS045",
+          "name": "Đặng Nguyễn Nhật Minh",
+          "reason": "Đã nộp đủ và nghỉ học"
+        }
+      ],
+      "rule": "Đã nộp đủ và nghỉ học; giữ phiếu lịch sử, không tạo agreement/kỳ/công nợ mới."
+    },
+    "studentRateOutliers": {
+      "status": "approved_preserve_historical_override",
+      "count": 25,
+      "students": [
+        {
+          "studentId": "HS004",
+          "name": "Đinh Như Cát Tường",
+          "classId": "6A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS007",
+          "name": "Lê Thị Bảo Vy",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS010",
+          "name": "Trần Lê Anh Thy",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 900000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS011",
+          "name": "Trương Hoàng Bảo Ngọc",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 800000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS012",
+          "name": "Bảo Hân",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS014",
+          "name": "Trương Đức Hân",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 1000000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS017",
+          "name": "Võ Minh Thư",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 800000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS021",
+          "name": "Đào Duy Khánh Toàn",
+          "classId": "12B",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 1000000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS046",
+          "name": "Huỳnh Thị Quỳnh Như",
+          "classId": "11A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS047",
+          "name": "Nguyễn Thị Ngọc Hà",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS048",
+          "name": "Nguyễn Phương An",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS049",
+          "name": "Nguyễn Thái Phương Anh",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS050",
+          "name": "Hà Thị Thuỳ Nhiên",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS051",
+          "name": "Hà Thị Thanh Thương",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS052",
+          "name": "Quách Ngọc Quỳnh Anh",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS053",
+          "name": "Bùi Quang Huy",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS054",
+          "name": "Lê Ngọc Bảo Trân",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS055",
+          "name": "Nguyễn Trần Minh Nhân",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS056",
+          "name": "Đào Hoàng Hiệp",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS057",
+          "name": "Lê Anh Khoa",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS058",
+          "name": "Lê Thị Thanh Thảo",
+          "classId": "12A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS059",
+          "name": "Trần Hữu Hoàng Nguyên",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS063",
+          "name": "Đào Thị Khánh Huyền",
+          "classId": "9A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 1000000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS071",
+          "name": "Lâm Thị",
+          "classId": "8A",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 1200000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        },
+        {
+          "studentId": "HS086",
+          "name": "Trần Đức Sơn",
+          "classId": "12C",
+          "expectedAmount": 600000,
+          "observations": [
+            {
+              "amount": 500000,
+              "rawAmount": 600000,
+              "source": "legacy_manual",
+              "cycleId": "cycle-001",
+              "ordinal": 1
+            }
+          ]
+        }
+      ],
+      "rule": "Giữ amount đúng kỳ legacyCycleOverride; không yêu cầu duyệt riêng từng phiếu và không thay đổi agreement lớp."
+    },
+    "missingCoreStudents": {
+      "status": "blocked_missing_owner_input",
+      "count": 0,
+      "students": []
+    }
+  },
+  "applyEligibility": true,
+  "blockers": []
+}

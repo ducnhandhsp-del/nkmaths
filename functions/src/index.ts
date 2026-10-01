@@ -1,4 +1,5 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
@@ -19,6 +20,7 @@ import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './traini
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
 import { runRentalIntegritySweep } from './rental/integrity';
+import { getOnlineExamAccess as readOnlineExamAccess, issueOnlineExamTicket as createOnlineExamTicket } from './onlineExam/service';
 import { captureGasRentalObservation, observeRentalParity } from './rental/observation';
 import {
   collectRentalPeriod,
@@ -39,6 +41,41 @@ const db = getFirestore();
 const emulator = process.env.FUNCTIONS_EMULATOR === 'true';
 const rentalGasScriptUrl = defineSecret('RENTAL_GAS_SCRIPT_URL');
 const rentalGasAdminToken = defineSecret('RENTAL_GAS_ADMIN_TOKEN');
+const onlineExamSsoSecret = defineSecret('ONLINE_EXAM_SSO_SECRET');
+
+const onlineExamCallableOptions = {
+  region: REGION,
+  enforceAppCheck: !emulator,
+  secrets: [onlineExamSsoSecret],
+};
+
+const isOnlineExamStagingRuntime = () => process.env.LTN_FIREBASE_ENV === 'staging' || process.env.GCLOUD_PROJECT === 'ltnk-staging-20260715';
+
+export const getOnlineExamAccess = onCall(onlineExamCallableOptions, async request => {
+  if (!isOnlineExamStagingRuntime()) throw new HttpsError('not-found', 'Tính năng thi trực tuyến chưa được bật.');
+  try {
+    const result = await readOnlineExamAccess(db, getAuth(), request, onlineExamSsoSecret.value());
+    logEvent('online_exam_access', { outcome: result.enabled ? 'enabled' : 'disabled' });
+    return result;
+  } catch (error) {
+    logEvent('online_exam_access', { outcome: 'rejected' });
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'Không kiểm tra được quyền thi trực tuyến.');
+  }
+});
+
+export const issueOnlineExamTicket = onCall(onlineExamCallableOptions, async request => {
+  if (!isOnlineExamStagingRuntime()) throw new HttpsError('not-found', 'Tính năng thi trực tuyến chưa được bật.');
+  try {
+    const result = await createOnlineExamTicket(db, getAuth(), request, onlineExamSsoSecret.value());
+    logEvent('online_exam_ticket', { outcome: 'issued' });
+    return result;
+  } catch (error) {
+    logEvent('online_exam_ticket', { outcome: 'rejected' });
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'Không phát hành được vé thi trực tuyến.');
+  }
+});
 
 export const foundationHealth = onRequest({ region: REGION, cors: false }, (request, response) => {
   if (request.method !== 'GET') {

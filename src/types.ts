@@ -5,7 +5,8 @@ export type Screen =
   | 'training'
   | 'finance'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'online-exam';
 
 export type TrainingSub = 'students' | 'classes' | 'teachers';
 export type FinanceSub = 'ledger' | 'debt' | 'expense';
@@ -221,6 +222,7 @@ export interface Payment {
   teacherId?:   string;
   tuitionCycleId?: string;
   tuitionCycleOrdinal?: number;
+  tuitionPeriodId?: string;
   effectiveTuitionCycleId?: string;
   effectiveTuitionCycleOrdinal?: number;
   feeAdjustmentAmount?: number;
@@ -233,6 +235,40 @@ export interface Payment {
   createdAt?:   string;
   updatedAt?:   string;
   version?:     number;
+}
+
+export interface TuitionAgreementRecord {
+  id: string;
+  studentId: string;
+  enrollmentId?: string;
+  amount: number;
+  label: string;
+  effectiveFrom: string;
+  effectiveUntil?: string;
+  anchorDay: number;
+  status: 'active' | 'closed';
+  version: number;
+}
+
+export interface TuitionPeriodRecord {
+  id: string;
+  studentId: string;
+  agreementId: string;
+  periodStart: string;
+  periodEndExclusive: string;
+  dueDate: string;
+  amountDue: number;
+  originalAmountDue?: number;
+  adjustmentTotal?: number;
+  adjustmentReason?: string;
+  adjustments?: Array<{ amountDelta: number; effectiveDate: string; status?: string; reason?: string }>;
+  amountPaid: number;
+  refundedAmount: number;
+  balance: number;
+  status: 'upcoming' | 'unpaid' | 'partial' | 'paid' | 'overdue' | 'waived' | 'cancelled' | 'reviewRequired';
+  classId?: string;
+  className?: string;
+  version: number;
 }
 
 export type TechnicalIssueTarget =
@@ -388,6 +424,7 @@ export interface DeleteTarget {
   name: string;
   reason?: string;
   lifecycle?: 'class-close' | 'teacher-stop';
+  replacement?: boolean;
 }
 
 export interface Teacher {

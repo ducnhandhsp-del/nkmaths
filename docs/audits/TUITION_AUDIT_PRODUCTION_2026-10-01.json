@@ -1,0 +1,2569 @@
+{
+  "projectId": "ltnk-prod-20260728",
+  "asOf": "2026-10-01",
+  "generatedAt": "2026-10-01T11:12:10.383Z",
+  "readOnly": true,
+  "sourceCounts": {
+    "students": 98,
+    "classes": 10,
+    "agreements": 93,
+    "periods": 323,
+    "cycles": 185,
+    "payments": 172,
+    "appDefaultTuition": 0
+  },
+  "coverage": {
+    "paymentDateMin": "2026-06-24",
+    "paymentDateMax": "2026-10-01",
+    "periodStartMin": "2026-06-03",
+    "periodStartMax": "2026-10-01",
+    "august2026PaymentCount": 61,
+    "august2026ConfirmedPaymentCount": 61
+  },
+  "categories": {
+    "studentsWithPersonalRate": 81,
+    "studentsClassOnly": 12,
+    "studentsCycleOnly": 5,
+    "studentsMixedCycleAndMonthly": 83,
+    "periodsAt600WithDifferentExpectedRate": 0,
+    "periodsAt700WithPersonalAgreement500": 0,
+    "receiptsWithoutTuitionPeriodId": 1,
+    "august2026ReceiptsAllocatedToJuneJulyPeriods": 33,
+    "august2026LegacyReceiptsTaggedJuneJulyWithoutPeriod": 0,
+    "legacyCyclesAt700000": 0,
+    "legacyOutstandingExactly700000": 0,
+    "legacy500000ManualAdjustments": 18
+  },
+  "diagnostics": {
+    "appSettings": {
+      "defaultTuition": 0,
+      "schoolYear": ""
+    },
+    "cycleAmountDistribution": {
+      "500000": 18,
+      "600000": 160,
+      "800000": 2,
+      "900000": 1,
+      "1000000": 3,
+      "1200000": 1
+    },
+    "cyclesAt700": [],
+    "legacyOutstanding700": [],
+    "legacy500ManualAdjustments": [
+      {
+        "studentId": "HS004",
+        "name": "Đinh Như Cát Tường",
+        "classId": "6A",
+        "className": "6A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS007",
+        "name": "Lê Thị Bảo Vy",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS012",
+        "name": "Bảo Hân",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS046",
+        "name": "Huỳnh Thị Quỳnh Như",
+        "classId": "11A",
+        "className": "11A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS047",
+        "name": "Nguyễn Thị Ngọc Hà",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS048",
+        "name": "Nguyễn Phương An",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS049",
+        "name": "Nguyễn Thái Phương Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS050",
+        "name": "Hà Thị Thuỳ Nhiên",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS051",
+        "name": "Hà Thị Thanh Thương",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS052",
+        "name": "Quách Ngọc Quỳnh Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS053",
+        "name": "Bùi Quang Huy",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS054",
+        "name": "Lê Ngọc Bảo Trân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS055",
+        "name": "Nguyễn Trần Minh Nhân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS056",
+        "name": "Đào Hoàng Hiệp",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS057",
+        "name": "Lê Anh Khoa",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS058",
+        "name": "Lê Thị Thanh Thảo",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS059",
+        "name": "Trần Hữu Hoàng Nguyên",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS086",
+        "name": "Trần Đức Sơn",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      }
+    ]
+  },
+  "details": {
+    "studentsWithPersonalRate": [
+      {
+        "studentId": "HS002",
+        "name": "Hoàng Nhã Phương",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS002-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS003",
+        "name": "Võ Nguyễn Bình An",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS003-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS004",
+        "name": "Đinh Như Cát Tường",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS004-2026-06-27",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS005",
+        "name": "Lê Gia Bảo",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS005-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS006",
+        "name": "Gia Huy",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS006-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS007",
+        "name": "Lê Thị Bảo Vy",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS007-2026-06-15",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS008",
+        "name": "Lê Ngọc Khánh An",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS008-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS009",
+        "name": "Phạm Trần Nhật Huy",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS009-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS010",
+        "name": "Trần Lê Anh Thy",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS010-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS011",
+        "name": "Trương Hoàng Bảo Ngọc",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS011-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS012",
+        "name": "Bảo Hân",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS012-2026-06-15",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS014",
+        "name": "Trương Đức Hân",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS014-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS015",
+        "name": "Đặng Khánh Giang",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS015-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS016",
+        "name": "Phan Hoàng Thảo Nguyên",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS016-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS017",
+        "name": "Võ Minh Thư",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS017-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS018",
+        "name": "Ngô Đức Tuấn Hưng",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS018-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS019",
+        "name": "Đoàn Ngọc Hân",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS019-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS020",
+        "name": "Nguyễn Phúc Nguyên",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS020-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS021",
+        "name": "Đào Duy Khánh Toàn",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS021-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS022",
+        "name": "Trần Hữu Tài",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS022-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS024",
+        "name": "Võ Đại Quốc Khánh",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS024-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS025",
+        "name": "Trần Ngọc Khánh Thi",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS025-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS026",
+        "name": "Lê Phước Nhã Uyên",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS026-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS027",
+        "name": "Lâm Châu Uyên Phương",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS027-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS030",
+        "name": "Trần Thị Hương Giang",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS030-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS031",
+        "name": "Ngô Trần Huyền Trang",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS031-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS032",
+        "name": "Lê Bá Bảo Hân",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS032-2026-06-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS034",
+        "name": "Phạm Lê Anh Thư (Nguyệt)",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS034-2026-06-30",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-30",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS037",
+        "name": "Đỗ Hoàng Quỳnh Anh",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS037-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS038",
+        "name": "Phùng Hữu Tiến Đạt",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS038-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS040",
+        "name": "Trần Thanh Nhàn",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS040-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS041",
+        "name": "Đinh Nhi Như Ý",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS041-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS042",
+        "name": "Hoàng Thị Thảo",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS042-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS044",
+        "name": "Hoàng Thị Thảo Tiên",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS044-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS046",
+        "name": "Huỳnh Thị Quỳnh Như",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS046-2026-06-03",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-03",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS047",
+        "name": "Nguyễn Thị Ngọc Hà",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS047-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS048",
+        "name": "Nguyễn Phương An",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS048-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS049",
+        "name": "Nguyễn Thái Phương Anh",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS049-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS050",
+        "name": "Hà Thị Thuỳ Nhiên",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS050-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS051",
+        "name": "Hà Thị Thanh Thương",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS051-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS052",
+        "name": "Quách Ngọc Quỳnh Anh",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS052-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS053",
+        "name": "Bùi Quang Huy",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS053-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS054",
+        "name": "Lê Ngọc Bảo Trân",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS054-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS055",
+        "name": "Nguyễn Trần Minh Nhân",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS055-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS056",
+        "name": "Đào Hoàng Hiệp",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS056-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS057",
+        "name": "Lê Anh Khoa",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS057-2026-06-16",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS058",
+        "name": "Lê Thị Thanh Thảo",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS058-2026-06-04",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-04",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS059",
+        "name": "Trần Hữu Hoàng Nguyên",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS059-2026-06-09",
+            "amount": 500000,
+            "effectiveFrom": "2026-06-09",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS060",
+        "name": "Nguyễn Minh Khôi",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS060-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS061",
+        "name": "Hồ Ngọc Hưng",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS061-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS062",
+        "name": "Đỗ Lê Nguyên Phúc",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS062-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS063",
+        "name": "Đào Thị Khánh Huyền",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS063-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS064",
+        "name": "Ngô Vân Khánh",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS064-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS065",
+        "name": "Lê Tâm Hiếu",
+        "classId": "7A",
+        "className": "7A",
+        "agreements": [
+          {
+            "id": "migration-HS065-2026-07-01",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-01",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS066",
+        "name": "Trương Quốc Hưng",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS066-2026-07-01",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-01",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS068",
+        "name": "Trần Lê Uyên Như",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS068-2026-06-10",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-10",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS069",
+        "name": "Trung Hiếu",
+        "classId": "8A",
+        "className": "8A",
+        "agreements": [
+          {
+            "id": "migration-HS069-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS070",
+        "name": "Minh Hoàng",
+        "classId": "8A",
+        "className": "8A",
+        "agreements": [
+          {
+            "id": "migration-HS070-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS071",
+        "name": "Lâm Thị",
+        "classId": "8A",
+        "className": "8A",
+        "agreements": [
+          {
+            "id": "migration-HS071-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS073",
+        "name": "Đặng Bảo",
+        "classId": "10B",
+        "className": "10B",
+        "agreements": [
+          {
+            "id": "migration-HS073-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS074",
+        "name": "Ngọc Hân",
+        "classId": "10B",
+        "className": "10B",
+        "agreements": [
+          {
+            "id": "migration-HS074-2026-07-01",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-01",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS075",
+        "name": "Võ Hà Khánh Xuân",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS075-2026-06-29",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-29",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS076",
+        "name": "Đoàn Ngọc Ngân",
+        "classId": "10B",
+        "className": "10B",
+        "agreements": [
+          {
+            "id": "migration-HS076-2026-07-01",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-01",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS077",
+        "name": "Lê Trần Tuấn Kiệt",
+        "classId": "7A",
+        "className": "7A",
+        "agreements": [
+          {
+            "id": "migration-HS077-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS078",
+        "name": "Trần Khánh Phong",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS078-2026-07-03",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-03",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS079",
+        "name": "Đoàn Phương Nhi",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS079-2026-07-06",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-06",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS080",
+        "name": "Nguyễn Bá Quân",
+        "classId": "9A",
+        "className": "9A",
+        "agreements": [
+          {
+            "id": "migration-HS080-2026-06-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-06-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS082",
+        "name": "Bảo Vân",
+        "classId": "10B",
+        "className": "10B",
+        "agreements": [
+          {
+            "id": "migration-HS082-2026-07-03",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-03",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS083",
+        "name": "Nguyễn Thị Ngọc Linh",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS083-2026-07-07",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-07",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS084",
+        "name": "Võ Khánh Trang",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS084-2026-07-07",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-07",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS086",
+        "name": "Trần Đức Sơn",
+        "classId": "12C",
+        "className": "12C",
+        "agreements": [
+          {
+            "id": "migration-HS086-2026-07-14",
+            "amount": 500000,
+            "effectiveFrom": "2026-07-14",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS087",
+        "name": "Nguyễn Văn Bảo Nguyên",
+        "classId": "6A",
+        "className": "6A",
+        "agreements": [
+          {
+            "id": "migration-HS087-2026-07-22",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-22",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS088",
+        "name": "Châu Quỳnh Như",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS088-2026-07-28",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-28",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS089",
+        "name": "Nguyễn Minh Quân",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS089-2026-07-31",
+            "amount": 600000,
+            "effectiveFrom": "2026-07-31",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS090",
+        "name": "Bảo Ngọc",
+        "classId": "11A",
+        "className": "11A",
+        "agreements": [
+          {
+            "id": "migration-HS090-2026-08-03",
+            "amount": 600000,
+            "effectiveFrom": "2026-08-03",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS091",
+        "name": "Lê Trung Dũng",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS091-2026-08-15",
+            "amount": 600000,
+            "effectiveFrom": "2026-08-15",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS092",
+        "name": "Mai Thanh Nhật Quang",
+        "classId": "12B",
+        "className": "12B",
+        "agreements": [
+          {
+            "id": "migration-HS092-2026-08-27",
+            "amount": 600000,
+            "effectiveFrom": "2026-08-27",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS093",
+        "name": "Phương Đông",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS093-2026-09-13",
+            "amount": 600000,
+            "effectiveFrom": "2026-09-13",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS097",
+        "name": "Bạn Phương Đông",
+        "classId": "10A",
+        "className": "10A",
+        "agreements": [
+          {
+            "id": "migration-HS097-2026-09-13",
+            "amount": 600000,
+            "effectiveFrom": "2026-09-13",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS099",
+        "name": "Hồng Nhung",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS099-2026-09-16",
+            "amount": 600000,
+            "effectiveFrom": "2026-09-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      },
+      {
+        "studentId": "HS100",
+        "name": "Thanh Huyền",
+        "classId": "12A",
+        "className": "12A",
+        "agreements": [
+          {
+            "id": "migration-HS100-2026-09-16",
+            "amount": 600000,
+            "effectiveFrom": "2026-09-16",
+            "effectiveUntil": "",
+            "status": "active"
+          }
+        ]
+      }
+    ],
+    "studentsClassOnly": [
+      {
+        "studentId": "HS013",
+        "name": "Lê Xuân Ngọc Sương",
+        "classId": "12A",
+        "className": "12A",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS023",
+        "name": "Tôn Nữ Như Huyền",
+        "classId": "12B",
+        "className": "12B",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS039",
+        "name": "Hà Đình Quyền",
+        "classId": "12B",
+        "className": "12B",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS043",
+        "name": "Hoàng Hữu Minh Khang",
+        "classId": "11A",
+        "className": "11A",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS067",
+        "name": "Phạm Lê Thanh Nhàn",
+        "classId": "7A",
+        "className": "7A",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS072",
+        "name": "Ngọc Quyên",
+        "classId": "10B",
+        "className": "10B",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS081",
+        "name": "Minh Tiên",
+        "classId": "12B",
+        "className": "12B",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS085",
+        "name": "Ngân Phạm",
+        "classId": "9A",
+        "className": "9A",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS094",
+        "name": "Thanh Huyền",
+        "classId": "10A",
+        "className": "10A",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS095",
+        "name": "Hồng Nhung",
+        "classId": "12C",
+        "className": "12C",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS096",
+        "name": "Thanh Huyền",
+        "classId": "12C",
+        "className": "12C",
+        "classAmount": 600000
+      },
+      {
+        "studentId": "HS098",
+        "name": "Hồng Nhung",
+        "classId": "12A",
+        "className": "12A",
+        "classAmount": 600000
+      }
+    ],
+    "studentsCycleOnly": [
+      {
+        "studentId": "HS028",
+        "name": "Nguyễn Thị Ngọc Hân",
+        "classId": "",
+        "className": "",
+        "cycleCount": 1,
+        "outstandingCycles": 0
+      },
+      {
+        "studentId": "HS033",
+        "name": "Ngô Gia Kiệt",
+        "classId": "",
+        "className": "",
+        "cycleCount": 1,
+        "outstandingCycles": 0
+      },
+      {
+        "studentId": "HS035",
+        "name": "Đinh Ngọc Ánh",
+        "classId": "",
+        "className": "",
+        "cycleCount": 1,
+        "outstandingCycles": 0
+      },
+      {
+        "studentId": "HS036",
+        "name": "Nguyễn Thị Nhã Uyên",
+        "classId": "",
+        "className": "",
+        "cycleCount": 1,
+        "outstandingCycles": 0
+      },
+      {
+        "studentId": "HS045",
+        "name": "Đặng Nguyễn Nhật Minh",
+        "classId": "",
+        "className": "",
+        "cycleCount": 1,
+        "outstandingCycles": 0
+      }
+    ],
+    "studentsMixedCycleAndMonthly": [
+      {
+        "studentId": "HS002",
+        "name": "Hoàng Nhã Phương",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS003",
+        "name": "Võ Nguyễn Bình An",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS004",
+        "name": "Đinh Như Cát Tường",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS005",
+        "name": "Lê Gia Bảo",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS006",
+        "name": "Gia Huy",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS007",
+        "name": "Lê Thị Bảo Vy",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS008",
+        "name": "Lê Ngọc Khánh An",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS009",
+        "name": "Phạm Trần Nhật Huy",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS010",
+        "name": "Trần Lê Anh Thy",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS011",
+        "name": "Trương Hoàng Bảo Ngọc",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS012",
+        "name": "Bảo Hân",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS013",
+        "name": "Lê Xuân Ngọc Sương",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS014",
+        "name": "Trương Đức Hân",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS015",
+        "name": "Đặng Khánh Giang",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS016",
+        "name": "Phan Hoàng Thảo Nguyên",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS017",
+        "name": "Võ Minh Thư",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS018",
+        "name": "Ngô Đức Tuấn Hưng",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS019",
+        "name": "Đoàn Ngọc Hân",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS020",
+        "name": "Nguyễn Phúc Nguyên",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS021",
+        "name": "Đào Duy Khánh Toàn",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS022",
+        "name": "Trần Hữu Tài",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS023",
+        "name": "Tôn Nữ Như Huyền",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS024",
+        "name": "Võ Đại Quốc Khánh",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS025",
+        "name": "Trần Ngọc Khánh Thi",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS026",
+        "name": "Lê Phước Nhã Uyên",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS027",
+        "name": "Lâm Châu Uyên Phương",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS030",
+        "name": "Trần Thị Hương Giang",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS031",
+        "name": "Ngô Trần Huyền Trang",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS032",
+        "name": "Lê Bá Bảo Hân",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS034",
+        "name": "Phạm Lê Anh Thư (Nguyệt)",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS037",
+        "name": "Đỗ Hoàng Quỳnh Anh",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS038",
+        "name": "Phùng Hữu Tiến Đạt",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS039",
+        "name": "Hà Đình Quyền",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS040",
+        "name": "Trần Thanh Nhàn",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS041",
+        "name": "Đinh Nhi Như Ý",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS042",
+        "name": "Hoàng Thị Thảo",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS043",
+        "name": "Hoàng Hữu Minh Khang",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 2
+      },
+      {
+        "studentId": "HS044",
+        "name": "Hoàng Thị Thảo Tiên",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS046",
+        "name": "Huỳnh Thị Quỳnh Như",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS047",
+        "name": "Nguyễn Thị Ngọc Hà",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS048",
+        "name": "Nguyễn Phương An",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS049",
+        "name": "Nguyễn Thái Phương Anh",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS050",
+        "name": "Hà Thị Thuỳ Nhiên",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS051",
+        "name": "Hà Thị Thanh Thương",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS052",
+        "name": "Quách Ngọc Quỳnh Anh",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS053",
+        "name": "Bùi Quang Huy",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS054",
+        "name": "Lê Ngọc Bảo Trân",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS055",
+        "name": "Nguyễn Trần Minh Nhân",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS056",
+        "name": "Đào Hoàng Hiệp",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS057",
+        "name": "Lê Anh Khoa",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS058",
+        "name": "Lê Thị Thanh Thảo",
+        "classId": "12A",
+        "className": "12A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS059",
+        "name": "Trần Hữu Hoàng Nguyên",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS060",
+        "name": "Nguyễn Minh Khôi",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS061",
+        "name": "Hồ Ngọc Hưng",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS062",
+        "name": "Đỗ Lê Nguyên Phúc",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS063",
+        "name": "Đào Thị Khánh Huyền",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS064",
+        "name": "Ngô Vân Khánh",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS065",
+        "name": "Lê Tâm Hiếu",
+        "classId": "7A",
+        "className": "7A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS066",
+        "name": "Trương Quốc Hưng",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS067",
+        "name": "Phạm Lê Thanh Nhàn",
+        "classId": "7A",
+        "className": "7A",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS068",
+        "name": "Trần Lê Uyên Như",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS069",
+        "name": "Trung Hiếu",
+        "classId": "8A",
+        "className": "8A",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS070",
+        "name": "Minh Hoàng",
+        "classId": "8A",
+        "className": "8A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS071",
+        "name": "Lâm Thị",
+        "classId": "8A",
+        "className": "8A",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS072",
+        "name": "Ngọc Quyên",
+        "classId": "10B",
+        "className": "10B",
+        "cycleCount": 1,
+        "periodCount": 2
+      },
+      {
+        "studentId": "HS073",
+        "name": "Đặng Bảo",
+        "classId": "10B",
+        "className": "10B",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS074",
+        "name": "Ngọc Hân",
+        "classId": "10B",
+        "className": "10B",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS075",
+        "name": "Võ Hà Khánh Xuân",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 1,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS076",
+        "name": "Đoàn Ngọc Ngân",
+        "classId": "10B",
+        "className": "10B",
+        "cycleCount": 2,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS077",
+        "name": "Lê Trần Tuấn Kiệt",
+        "classId": "7A",
+        "className": "7A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS078",
+        "name": "Trần Khánh Phong",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS079",
+        "name": "Đoàn Phương Nhi",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 3,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS080",
+        "name": "Nguyễn Bá Quân",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 3,
+        "periodCount": 4
+      },
+      {
+        "studentId": "HS081",
+        "name": "Minh Tiên",
+        "classId": "12B",
+        "className": "12B",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS082",
+        "name": "Bảo Vân",
+        "classId": "10B",
+        "className": "10B",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS083",
+        "name": "Nguyễn Thị Ngọc Linh",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS084",
+        "name": "Võ Khánh Trang",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS085",
+        "name": "Ngân Phạm",
+        "classId": "9A",
+        "className": "9A",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS086",
+        "name": "Trần Đức Sơn",
+        "classId": "12C",
+        "className": "12C",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS087",
+        "name": "Nguyễn Văn Bảo Nguyên",
+        "classId": "6A",
+        "className": "6A",
+        "cycleCount": 2,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS088",
+        "name": "Châu Quỳnh Như",
+        "classId": "10A",
+        "className": "10A",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS089",
+        "name": "Nguyễn Minh Quân",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 1,
+        "periodCount": 3
+      },
+      {
+        "studentId": "HS090",
+        "name": "Bảo Ngọc",
+        "classId": "11A",
+        "className": "11A",
+        "cycleCount": 1,
+        "periodCount": 2
+      }
+    ],
+    "periodsAt600WithDifferentExpectedRate": [],
+    "periodsAt700WithPersonalAgreement500": [],
+    "receiptsWithoutTuitionPeriodId": [
+      {
+        "studentId": "HS045",
+        "name": "Đặng Nguyễn Nhật Minh",
+        "classId": "",
+        "className": "",
+        "detail": "17/07/2026 · 600.000đ · cycle-001 · PT-260718-HS045-F5RS"
+      }
+    ],
+    "august2026ReceiptsAllocatedToJuneJulyPeriods": [
+      {
+        "studentId": "HS032",
+        "name": "Lê Bá Bảo Hân",
+        "classId": "10A",
+        "className": "10A",
+        "detail": "01/08/2026 · 600.000đ → kỳ 27/07/2026–26/08/2026 · PT-260801-HS032-CQV8"
+      },
+      {
+        "studentId": "HS039",
+        "name": "Hà Đình Quyền",
+        "classId": "12B",
+        "className": "12B",
+        "detail": "03/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260803-HS039-0Q8O"
+      },
+      {
+        "studentId": "HS074",
+        "name": "Ngọc Hân",
+        "classId": "10B",
+        "className": "10B",
+        "detail": "03/08/2026 · 600.000đ → kỳ 01/07/2026–31/07/2026 · PT-260803-HS074-XFLT"
+      },
+      {
+        "studentId": "HS069",
+        "name": "Trung Hiếu",
+        "classId": "8A",
+        "className": "8A",
+        "detail": "08/08/2026 · 600.000đ → kỳ 29/07/2026–28/08/2026 · PT-260808-HS069-RZQ4"
+      },
+      {
+        "studentId": "HS031",
+        "name": "Ngô Trần Huyền Trang",
+        "classId": "10A",
+        "className": "10A",
+        "detail": "06/08/2026 · 600.000đ → kỳ 27/07/2026–26/08/2026 · PT-260809-HS031-E7E4"
+      },
+      {
+        "studentId": "HS075",
+        "name": "Võ Hà Khánh Xuân",
+        "classId": "10A",
+        "className": "10A",
+        "detail": "09/08/2026 · 600.000đ → kỳ 29/07/2026–28/08/2026 · PT-260809-HS075-DI88"
+      },
+      {
+        "studentId": "HS008",
+        "name": "Lê Ngọc Khánh An",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "05/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260812-HS008-RXY3"
+      },
+      {
+        "studentId": "HS012",
+        "name": "Bảo Hân",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "10/08/2026 · 500.000đ → kỳ 15/07/2026–14/08/2026 · PT-260812-HS012-CICD"
+      },
+      {
+        "studentId": "HS020",
+        "name": "Nguyễn Phúc Nguyên",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "05/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260812-HS020-HAQ4"
+      },
+      {
+        "studentId": "HS031",
+        "name": "Ngô Trần Huyền Trang",
+        "classId": "10A",
+        "className": "10A",
+        "detail": "06/08/2026 · 600.000đ → kỳ 27/07/2026–26/08/2026 · PT-260812-HS031-Q54M"
+      },
+      {
+        "studentId": "HS049",
+        "name": "Nguyễn Thái Phương Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "12/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260812-HS049-J9M0"
+      },
+      {
+        "studentId": "HS050",
+        "name": "Hà Thị Thuỳ Nhiên",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "11/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260812-HS050-BDP6"
+      },
+      {
+        "studentId": "HS052",
+        "name": "Quách Ngọc Quỳnh Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "02/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260812-HS052-ILRM"
+      },
+      {
+        "studentId": "HS054",
+        "name": "Lê Ngọc Bảo Trân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "05/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260812-HS054-QXFV"
+      },
+      {
+        "studentId": "HS057",
+        "name": "Lê Anh Khoa",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "12/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260812-HS057-3VWJ"
+      },
+      {
+        "studentId": "HS058",
+        "name": "Lê Thị Thanh Thảo",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "12/08/2026 · 500.000đ → kỳ 04/07/2026–03/08/2026 · PT-260812-HS058-4TUM"
+      },
+      {
+        "studentId": "HS084",
+        "name": "Võ Khánh Trang",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "11/08/2026 · 500.000đ → kỳ 07/07/2026–06/08/2026 · PT-260812-HS084-1FSF"
+      },
+      {
+        "studentId": "HS007",
+        "name": "Lê Thị Bảo Vy",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "17/08/2026 · 500.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS007-79Z5"
+      },
+      {
+        "studentId": "HS009",
+        "name": "Phạm Trần Nhật Huy",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "16/08/2026 · 500.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS009-D87F"
+      },
+      {
+        "studentId": "HS011",
+        "name": "Trương Hoàng Bảo Ngọc",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "17/08/2026 · 800.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS011-CQ6J"
+      },
+      {
+        "studentId": "HS015",
+        "name": "Đặng Khánh Giang",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "17/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS015-EQRR"
+      },
+      {
+        "studentId": "HS018",
+        "name": "Ngô Đức Tuấn Hưng",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "16/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS018-DJQG"
+      },
+      {
+        "studentId": "HS021",
+        "name": "Đào Duy Khánh Toàn",
+        "classId": "12B",
+        "className": "12B",
+        "detail": "16/08/2026 · 1.000.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS021-O6FM"
+      },
+      {
+        "studentId": "HS047",
+        "name": "Nguyễn Thị Ngọc Hà",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "13/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260817-HS047-M112"
+      },
+      {
+        "studentId": "HS055",
+        "name": "Nguyễn Trần Minh Nhân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "13/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260817-HS055-MNWF"
+      },
+      {
+        "studentId": "HS063",
+        "name": "Đào Thị Khánh Huyền",
+        "classId": "9A",
+        "className": "9A",
+        "detail": "16/08/2026 · 1.000.000đ → kỳ 15/07/2026–14/08/2026 · PT-260817-HS063-OOSM"
+      },
+      {
+        "studentId": "HS053",
+        "name": "Bùi Quang Huy",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "18/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260819-HS053-Q6Q6"
+      },
+      {
+        "studentId": "HS017",
+        "name": "Võ Minh Thư",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "23/08/2026 · 500.000đ → kỳ 15/07/2026–14/08/2026 · PT-260825-HS017-1414"
+      },
+      {
+        "studentId": "HS062",
+        "name": "Đỗ Lê Nguyên Phúc",
+        "classId": "9A",
+        "className": "9A",
+        "detail": "19/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260825-HS062-Z3LX"
+      },
+      {
+        "studentId": "HS051",
+        "name": "Hà Thị Thanh Thương",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "30/08/2026 · 500.000đ → kỳ 16/07/2026–15/08/2026 · PT-260830-HS051-HMCA"
+      },
+      {
+        "studentId": "HS022",
+        "name": "Trần Hữu Tài",
+        "classId": "12B",
+        "className": "12B",
+        "detail": "31/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260831-HS022-VPMV"
+      },
+      {
+        "studentId": "HS056",
+        "name": "Đào Hoàng Hiệp",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "16/08/2026 · 250.000đ → kỳ 16/07/2026–15/08/2026 · PT-260920-HS056-YT9I"
+      },
+      {
+        "studentId": "HS080",
+        "name": "Nguyễn Bá Quân",
+        "classId": "9A",
+        "className": "9A",
+        "detail": "10/08/2026 · 600.000đ → kỳ 15/07/2026–14/08/2026 · PT-260920-HS080-O484"
+      }
+    ],
+    "august2026LegacyReceiptsTaggedJuneJulyWithoutPeriod": [],
+    "legacyCyclesAt700000": [],
+    "legacyOutstandingExactly700000": [],
+    "legacy500000ManualAdjustments": [
+      {
+        "studentId": "HS004",
+        "name": "Đinh Như Cát Tường",
+        "classId": "6A",
+        "className": "6A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS007",
+        "name": "Lê Thị Bảo Vy",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS012",
+        "name": "Bảo Hân",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS046",
+        "name": "Huỳnh Thị Quỳnh Như",
+        "classId": "11A",
+        "className": "11A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS047",
+        "name": "Nguyễn Thị Ngọc Hà",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS048",
+        "name": "Nguyễn Phương An",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS049",
+        "name": "Nguyễn Thái Phương Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS050",
+        "name": "Hà Thị Thuỳ Nhiên",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS051",
+        "name": "Hà Thị Thanh Thương",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS052",
+        "name": "Quách Ngọc Quỳnh Anh",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS053",
+        "name": "Bùi Quang Huy",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS054",
+        "name": "Lê Ngọc Bảo Trân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS055",
+        "name": "Nguyễn Trần Minh Nhân",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS056",
+        "name": "Đào Hoàng Hiệp",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS057",
+        "name": "Lê Anh Khoa",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS058",
+        "name": "Lê Thị Thanh Thảo",
+        "classId": "12A",
+        "className": "12A",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS059",
+        "name": "Trần Hữu Hoàng Nguyên",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      },
+      {
+        "studentId": "HS086",
+        "name": "Trần Đức Sơn",
+        "classId": "12C",
+        "className": "12C",
+        "detail": "cycle-001 · mức gốc 600.000đ · mức kỳ 500.000đ · điều chỉnh -100.000đ · legacy_manual"
+      }
+    ]
+  }
+}

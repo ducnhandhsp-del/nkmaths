@@ -709,6 +709,7 @@ export const getTuitionAccountState = ({
     }))
     .filter(row => (
       row.payment.studentId === student.id
+      && !row.payment.tuitionPeriodId
       && isConfirmedPayment(row.payment)
       && Number(row.payment.amount) > 0
       && row.receiptTs > 0
@@ -730,7 +731,7 @@ export const getTuitionAccountState = ({
     }
   }
 
-  const paymentByCycle = new Map<number, typeof orderedPayments[number]>();
+  const paymentByCycle = new Map<number, Array<typeof orderedPayments[number]>>();
   const legacyPayments: typeof orderedPayments = [];
   orderedPayments.forEach(item => {
     const explicitOrdinal = Number(item.payment.effectiveTuitionCycleOrdinal)
@@ -741,16 +742,14 @@ export const getTuitionAccountState = ({
       legacyPayments.push(item);
       return;
     }
-    if (paymentByCycle.has(explicitOrdinal)) {
-      reviewReasons.push('duplicate_cycle_allocation');
-      return;
-    }
-    paymentByCycle.set(explicitOrdinal, item);
+    const allocated = paymentByCycle.get(explicitOrdinal) || [];
+    allocated.push(item);
+    paymentByCycle.set(explicitOrdinal, allocated);
   });
   legacyPayments.forEach(item => {
     let inferredOrdinal = 1;
     while (paymentByCycle.has(inferredOrdinal)) inferredOrdinal += 1;
-    paymentByCycle.set(inferredOrdinal, item);
+    paymentByCycle.set(inferredOrdinal, [item]);
   });
 
   const attendanceCycleIndex = target > 0
@@ -760,18 +759,24 @@ export const getTuitionAccountState = ({
   const cycleCount = Math.max(1, attendanceCycleIndex, ...allocatedCycleIndexes);
   const cycles: TuitionCycleItem[] = Array.from({ length: cycleCount }, (_, offset) => {
     const cycleIndex = offset + 1;
-    const allocatedPayment = paymentByCycle.get(cycleIndex)?.payment;
-    const cycleId = String(allocatedPayment?.effectiveTuitionCycleId || tuitionCycleIdFromOrdinal(cycleIndex));
+    const allocatedPayments = paymentByCycle.get(cycleIndex) || [];
+    const allocatedPayment = allocatedPayments[allocatedPayments.length - 1]?.payment;
+    const cycleId = String(allocatedPayment?.effectiveTuitionCycleId || allocatedPayment?.tuitionCycleId || tuitionCycleIdFromOrdinal(cycleIndex));
     const startAttendanceIndex = offset * target + 1;
     const endAttendanceIndex = cycleIndex * target;
     const done = target > 0
       ? Math.max(0, Math.min(target, attendanceCount - offset * target))
       : 0;
     const payment = allocatedPayment;
-    const hasAdjustment = !!payment && (Number(payment.adjustmentCount || 0) > 0 || Number(payment.feeAdjustmentAmount || 0) !== 0 || Number(payment.refundedAmount || 0) > 0);
-    const effectiveAmountDue = Math.max(0, classTuition + Number(payment?.feeAdjustmentAmount || 0));
-    const netPaidAmount = payment ? Math.max(0, Number(payment.amount || 0) - Number(payment.refundedAmount || 0)) : 0;
-    const paid = !!payment && (!hasAdjustment || netPaidAmount >= effectiveAmountDue);
+    const hasAdjustment = allocatedPayments.some(item => {
+      const itemPayment = item.payment;
+      return Number(itemPayment.adjustmentCount || 0) > 0
+        || Number(itemPayment.feeAdjustmentAmount || 0) !== 0
+        || Number(itemPayment.refundedAmount || 0) > 0;
+    });
+    const effectiveAmountDue = Math.max(0, classTuition + allocatedPayments.reduce((sum, item) => sum + Number(item.payment.feeAdjustmentAmount || 0), 0));
+    const netPaidAmount = allocatedPayments.reduce((sum, item) => sum + Math.max(0, Number(item.payment.amount || 0) - Number(item.payment.refundedAmount || 0)), 0);
+    const paid = allocatedPayments.length > 0 && netPaidAmount >= effectiveAmountDue;
     let status: TuitionStatus;
     if (notStartedAtSnapshot) status = 'not_started';
     else if (target <= 0) status = inactive ? 'inactive' : 'no_schedule';
@@ -779,12 +784,12 @@ export const getTuitionAccountState = ({
     else if (inactiveWithoutEndDate) status = 'inactive';
     else if (inactive && cycleIndex === attendanceCycleIndex && done < target) status = done > 0 ? 'needs_review' : 'inactive';
     else if (cycleIndex < attendanceCycleIndex) status = 'overdue';
-    else if (cycleIndex === attendanceCycleIndex && done >= collectionThreshold) status = 'due';
+    else if (cycleIndex === attendanceCycleIndex) status = 'due';
     else status = 'not_due';
     const paidAmount = netPaidAmount;
-    const adjustedPayment = !!payment && (hasAdjustment || (classTuition > 0 && paidAmount !== classTuition));
+    const adjustedPayment = allocatedPayments.length > 1 || (!!payment && (hasAdjustment || (classTuition > 0 && paidAmount !== classTuition)));
     const outstandingAmount = status === 'due' || status === 'overdue'
-      ? hasAdjustment ? Math.max(0, effectiveAmountDue - paidAmount) : classTuition
+      ? Math.max(0, effectiveAmountDue - paidAmount)
       : 0;
     return {
       cycleId,

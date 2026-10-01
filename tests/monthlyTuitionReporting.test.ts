@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { buildTuitionAsOfReport } from '../src/monthlyTuitionReporting';
+
+const result = buildTuitionAsOfReport({
+  asOfDate: '2026-07-15',
+  students: [
+    { id: 'HS1', name: 'An', status: 'active', startDate: '2026-06-15', endDate: '' } as any,
+    { id: 'HS2', name: 'Bình', status: 'active', startDate: '2026-06-15', endDate: '' } as any,
+  ],
+  agreements: [{ id: 'AGR1', studentId: 'HS1', amount: 2_000_000, label: 'Kèm riêng', effectiveFrom: '2026-06-15', anchorDay: 15, status: 'active', version: 1 }],
+  periods: [{ id: 'period-2026-06-15', studentId: 'HS1', agreementId: 'AGR1', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', dueDate: '2026-07-15', originalAmountDue: 2_000_000, amountDue: 2_000_000, amountPaid: 0, refundedAmount: 0, balance: 2_000_000, status: 'overdue', version: 1 }],
+  payments: [
+    { id: 'p1', studentId: 'HS1', date: '2026-07-15', tuitionPeriodId: 'period-2026-06-15', amount: 1_000_000, status: 'confirmed' } as any,
+    { id: 'p2', studentId: 'HS1', date: '2026-07-16', tuitionPeriodId: 'period-2026-06-15', amount: 400_000, status: 'confirmed' } as any,
+  ],
+  expenses: [],
+});
+
+assert.equal(result.totalDue, 2_000_000);
+assert.equal(result.totalCollected, 1_000_000, 'cash received after the as-of date is excluded');
+assert.equal(result.totalBalance, 1_000_000);
+assert.equal(result.overdueBalance, 1_000_000);
+assert.deepEqual(result.studentsWithoutAgreement.map(student => student.id), ['HS2']);
+
+const beforeAdjustment = buildTuitionAsOfReport({
+  asOfDate: '2026-07-31', students: [{ id: 'HS3', name: 'Chi', status: 'active', startDate: '2026-06-15', endDate: '' } as any],
+  agreements: [{ id: 'AGR3', studentId: 'HS3', amount: 2_000_000, label: 'Kèm riêng', effectiveFrom: '2026-06-15', anchorDay: 15, status: 'active', version: 1 }],
+  periods: [{ id: 'period-2026-06-15', studentId: 'HS3', agreementId: 'AGR3', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', dueDate: '2026-07-15', originalAmountDue: 2_000_000, amountDue: 2_200_000, amountPaid: 0, refundedAmount: 0, balance: 2_200_000, status: 'overdue', version: 2, adjustments: [{ amountDelta: 200_000, effectiveDate: '2026-08-01', status: 'confirmed' }] }],
+  payments: [{ id: 'p3', studentId: 'HS3', date: '2026-07-20', tuitionPeriodId: 'period-2026-06-15', amount: 500_000, status: 'confirmed' } as any],
+  expenses: [{ id: 'r1', date: '2026-08-01', amount: 100_000, sourceType: 'tuition_refund', linkedPaymentId: 'p3', status: 'confirmed' } as any],
+});
+assert.equal(beforeAdjustment.totalDue, 2_000_000, 'future adjustments do not rewrite an earlier as-of report');
+assert.equal(beforeAdjustment.totalBalance, 1_500_000, 'refunds after as-of date are excluded');
+
+const afterRefund = buildTuitionAsOfReport({
+  asOfDate: '2026-08-02', students: [{ id: 'HS3', name: 'Chi', status: 'active', startDate: '2026-06-15', endDate: '' } as any],
+  agreements: [{ id: 'AGR3', studentId: 'HS3', amount: 2_000_000, label: 'Kèm riêng', effectiveFrom: '2026-06-15', anchorDay: 15, status: 'active', version: 1 }],
+  periods: [{ id: 'period-2026-06-15', studentId: 'HS3', agreementId: 'AGR3', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', dueDate: '2026-07-15', originalAmountDue: 2_000_000, amountDue: 2_200_000, amountPaid: 0, refundedAmount: 0, balance: 2_200_000, status: 'overdue', version: 2, adjustments: [{ amountDelta: 200_000, effectiveDate: '2026-08-01', status: 'confirmed' }] }],
+  payments: [{ id: 'p3', studentId: 'HS3', date: '2026-07-20', tuitionPeriodId: 'period-2026-06-15', amount: 500_000, status: 'confirmed' } as any],
+  expenses: [{ id: 'r1', date: '2026-08-01', amount: 100_000, sourceType: 'tuition_refund', linkedPaymentId: 'p3', status: 'confirmed' } as any],
+});
+assert.equal(afterRefund.totalDue, 2_200_000);
+assert.equal(afterRefund.totalBalance, 1_800_000, 'effective adjustment and refund enter the later as-of balance');
+
+const unresolvedPeriod = buildTuitionAsOfReport({
+  asOfDate: '2026-09-01', students: [{ id: 'HS4', name: 'Dung', status: 'active', startDate: '20/08/2026', endDate: '25/08/2026' } as any],
+  agreements: [{ id: 'AGR4', studentId: 'HS4', amount: 2_000_000, label: 'Kèm riêng', effectiveFrom: '2026-08-20', anchorDay: 20, status: 'active', version: 1 }],
+  periods: [
+    { id: 'before-enrollment', studentId: 'HS4', agreementId: 'AGR4', periodStart: '2026-08-01', periodEndExclusive: '2026-09-01', dueDate: '2026-09-01', amountDue: 2_000_000, amountPaid: 0, refundedAmount: 0, balance: 2_000_000, status: 'unpaid', version: 1 },
+    { id: 'review-required', studentId: 'HS4', agreementId: 'AGR4', periodStart: '2026-08-20', periodEndExclusive: '2026-09-20', dueDate: '2026-09-20', amountDue: 2_000_000, amountPaid: 0, refundedAmount: 0, balance: 2_000_000, status: 'reviewRequired', version: 1 },
+  ], payments: [], expenses: [],
+});
+assert.equal(unresolvedPeriod.totalBalance, 0, 'out-of-enrollment and unresolved periods are not counted as collectible debt');
+assert.equal(unresolvedPeriod.reviewBalance, 4_000_000);
+assert.equal(unresolvedPeriod.reviewPeriodCount, 2);
+
+const repeatedPeriodId = buildTuitionAsOfReport({
+  asOfDate: '2026-07-20', students: [
+    { id: 'HS-A', name: 'A', status: 'active', startDate: '2026-06-15', endDate: '' } as any,
+    { id: 'HS-B', name: 'B', status: 'active', startDate: '2026-06-15', endDate: '' } as any,
+  ], agreements: [], periods: [
+    { id: 'period-2026-06-15', studentId: 'HS-A', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', amountDue: 2_000_000, status: 'overdue' } as any,
+    { id: 'period-2026-06-15', studentId: 'HS-B', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', amountDue: 2_000_000, status: 'overdue' } as any,
+  ], payments: [
+    { id: 'pa', studentId: 'HS-A', date: '2026-07-16', tuitionPeriodId: 'period-2026-06-15', amount: 500_000, status: 'confirmed' } as any,
+  ], expenses: [],
+});
+assert.equal(repeatedPeriodId.rows.find(row => row.studentId === 'HS-A')?.balance, 1_500_000);
+assert.equal(repeatedPeriodId.rows.find(row => row.studentId === 'HS-B')?.balance, 2_000_000, 'same period document id for another student must not inherit this receipt');
+const legacyAdjustment = buildTuitionAsOfReport({
+  asOfDate: '2026-07-20', students: [{ id: 'HS-C', name: 'C', status: 'active', startDate: '2026-06-15', endDate: '' } as any],
+  agreements: [], payments: [], expenses: [],
+  periods: [{ id: 'period-2026-06-15', studentId: 'HS-C', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', amountDue: 2_000_000, adjustmentReason: 'Legacy correction', status: 'overdue' } as any],
+});
+assert.equal(legacyAdjustment.totalBalance, 0, 'legacy balance with no effective-date adjustment history needs review');
+assert.equal(legacyAdjustment.reviewPeriodCount, 1);
+console.log('monthly tuition as-of reporting tests passed');

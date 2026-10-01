@@ -1,0 +1,91 @@
+{
+  "contractVersion": "firebase-routing-control-v1",
+  "environment": "production",
+  "project": "ltnk-prod-20260728",
+  "mode": "status",
+  "dryRun": false,
+  "reason": "",
+  "before": {
+    "globalWriteLocked": false,
+    "readyMode": "standalone",
+    "domains": {
+      "training": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "enrollment": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "operations": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "scores": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "finance": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "reports": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "rental": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      }
+    }
+  },
+  "after": {
+    "globalWriteLocked": false,
+    "readyMode": "standalone",
+    "domains": {
+      "training": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "enrollment": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "operations": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "scores": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "finance": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "reports": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "rental": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      }
+    }
+  },
+  "verified": true
+}

@@ -29,10 +29,11 @@ function classTarget(schedule: unknown): number {
   return 0;
 }
 
-function cycleStatus(ordinal: number, attendanceOrdinal: number, progress: number, threshold: number): string {
+function cycleStatus(ordinal: number, attendanceOrdinal: number): string {
   if (ordinal < attendanceOrdinal) return 'overdue';
   if (ordinal > attendanceOrdinal) return 'not_due';
-  return progress >= threshold ? 'due' : 'not_due';
+  // Buổi học chỉ dùng để tham khảo tiến độ. Việc thu không bị khóa bởi ngưỡng 4/6 buổi.
+  return 'due';
 }
 
 function isConfirmed(data: DocumentData): boolean {
@@ -105,6 +106,7 @@ export async function resolvePaymentCycle(
     const itemOrdinal = tuitionCycleOrdinal(item.id);
     if (itemOrdinal && (item.data.status === 'paid' || item.data.paymentId)) paidOrdinals.add(itemOrdinal);
   });
+  const paidTotals = new Map<number, number>();
   const legacyConfirmedPayments = paymentQuery.docs
     .map(item => item.data())
     .filter(isConfirmed)
@@ -113,12 +115,21 @@ export async function resolvePaymentCycle(
   legacyConfirmedPayments.forEach(payment => {
     const explicitOrdinal = tuitionCycleOrdinal(payment.tuitionCycleId);
     if (explicitOrdinal) {
-      paidOrdinals.add(explicitOrdinal);
+      paidTotals.set(explicitOrdinal, (paidTotals.get(explicitOrdinal) || 0) + Number(payment.amount || 0));
       return;
     }
     let inferred = 1;
     while (paidOrdinals.has(inferred)) inferred += 1;
     paidOrdinals.add(inferred);
+  });
+  const amountDueForOrdinal = (cycleOrdinal: number) => {
+    const existing = existingCycles.find(item => tuitionCycleOrdinal(item.id) === cycleOrdinal);
+    const existingDue = Number(existing?.data.amountDue || 0);
+    return Number.isSafeInteger(existingDue) && existingDue > 0 ? existingDue : amountDue;
+  };
+  paidTotals.forEach((total, cycleOrdinal) => {
+    if (total >= amountDueForOrdinal(cycleOrdinal)) paidOrdinals.add(cycleOrdinal);
+    else paidOrdinals.delete(cycleOrdinal);
   });
 
   const presentAttendances = attendanceQuery.docs.filter(item => item.get('status') === 'present');
@@ -138,7 +149,9 @@ export async function resolvePaymentCycle(
   const attendanceOrdinal = Math.max(1, Math.ceil(attendanceCount / target));
   let oldestUnpaidOrdinal = 1;
   while (paidOrdinals.has(oldestUnpaidOrdinal)) oldestUnpaidOrdinal += 1;
-  if (ordinal !== oldestUnpaidOrdinal) {
+  const requestedCycleHasPayment = paidTotals.has(ordinal)
+    || existingCycles.some(item => tuitionCycleOrdinal(item.id) === ordinal && (item.data.paymentId || item.data.actualPaidAmount));
+  if (ordinal !== oldestUnpaidOrdinal && !requestedCycleHasPayment) {
     throw new HttpsError('failed-precondition', `Phải thanh toán chu kỳ chưa thu sớm nhất (${oldestUnpaidOrdinal}).`);
   }
   if (ordinal > attendanceOrdinal + 1) {
@@ -151,7 +164,7 @@ export async function resolvePaymentCycle(
   const startAttendanceIndex = (ordinal - 1) * target + 1;
   const endAttendanceIndex = ordinal * target;
   const progress = Math.max(0, Math.min(target, attendanceCount - (ordinal - 1) * target));
-  const statusBeforePayment = str(existingCycleData.status) || cycleStatus(ordinal, attendanceOrdinal, progress, threshold);
+  const statusBeforePayment = str(existingCycleData.status) || cycleStatus(ordinal, attendanceOrdinal);
   const schedule = Array.isArray(classData.schedule) ? classData.schedule : [];
   const classDisplaySnapshot = existingCycleData.classSnapshot && typeof existingCycleData.classSnapshot === 'object'
     ? existingCycleData.classSnapshot

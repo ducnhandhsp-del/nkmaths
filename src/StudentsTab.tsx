@@ -2,7 +2,7 @@
  * StudentsTab.tsx - man hinh quan ly du lieu hoc sinh goc.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { ArrowRightLeft, UserPlus } from 'lucide-react';
 import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
@@ -220,8 +220,20 @@ export default function StudentsTab({
       headerStyle: { paddingLeft: 8, paddingRight: 8 },
       render: (_: unknown, student: Student) => {
         const zaloPhone = digitsOnlyPhone(student.parentPhone || student.studentPhone);
+        const canTransfer = isStudentActive(student);
         return (
           <div onClick={e => e.stopPropagation()} className="student-action-strip">
+            {canTransfer && (
+              <button
+                type="button"
+                title="Chuyển lớp"
+                aria-label={`Chuyển lớp ${capitalizeName(student.name)}`}
+                className="student-action-icon student-action-icon--transfer"
+                onClick={() => onBulkTransfer([student])}
+              >
+                <ArrowRightLeft size={16} />
+              </button>
+            )}
             {zaloPhone.length >= 9 ? (
               <a
                 href={`https://zalo.me/${zaloPhone}`}
@@ -240,7 +252,7 @@ export default function StudentsTab({
         );
       },
     },
-  ], [tuitionStateByStudent]);
+  ], [onBulkTransfer, tuitionStateByStudent]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
@@ -257,6 +269,7 @@ export default function StudentsTab({
         .student-action-icon:active{transform:translateY(0)}
         .student-action-icon--zalo{background:#eef6ff;border:1px solid #bfdbfe;color:#0068ff}
         .student-action-icon--receipt{background:#ecfdf5;border:1px solid #bbf7d0;color:#047857}
+        .student-action-icon--transfer{background:#f5f3ff;border:1px solid #ddd6fe;color:#6d28d9}
         .student-action-icon--empty{background:#f8fafc;border:1px solid #e2e8f0;color:#cbd5e1;cursor:default}
         .student-action-icon--empty:hover{box-shadow:none;transform:none}
         .student-mobile-actions .student-action-icon{width:34px;height:34px;flex-basis:34px}
@@ -345,6 +358,11 @@ export default function StudentsTab({
                 onClick={() => onViewStudent(s)}
                 actions={(
                   <>
+                    {!inactive && (
+                      <MobileRecordAction title={`Chuyển lớp ${capitalizeName(s.name)}`} tone="primary" onClick={() => onBulkTransfer([s])}>
+                        <ArrowRightLeft size={16} />
+                      </MobileRecordAction>
+                    )}
                     {zaloPhone.length >= 9 && (
                       <MobileRecordAction
                         href={`https://zalo.me/${zaloPhone}`}

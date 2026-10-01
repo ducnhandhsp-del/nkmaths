@@ -27,6 +27,7 @@ import {
   summarizeTuitionAccounts,
 } from '../src/measures';
 import type { Expense, Payment, Student, TeachingLog } from '../src/types';
+import { addMonthsAtAnchor, agreementPeriodAt, getTuitionPeriodStatus, periodLabel, referenceAttendanceCount } from '../src/monthlyTuition';
 
 const baseStudent: Student = {
   id: 'HS001',
@@ -48,6 +49,23 @@ const baseStudent: Student = {
   endDate: '',
   status: 'active',
 };
+
+assert.equal(addMonthsAtAnchor('2026-01-31', 1), '2026-02-28', 'month-end anchor clamps in February');
+assert.equal(addMonthsAtAnchor('2026-01-31', 2), '2026-03-31', 'month-end anchor returns to day 31');
+assert.equal(addMonthsAtAnchor('2024-01-31', 1), '2024-02-29', 'leap-year February preserves a day-31 anchor');
+assert.deepEqual(
+  agreementPeriodAt({ id: 'AGR1', studentId: 'HS001', amount: 2_000_000, label: 'Kèm', effectiveFrom: '2026-06-15', anchorDay: 15, status: 'active', version: 1 }, '2026-07-15'),
+  { start: '2026-07-15', endExclusive: '2026-08-15', ordinal: 2 },
+  'a receipt on the boundary date belongs to the next service period only when explicitly selected',
+);
+assert.equal(periodLabel({ periodStart: '2026-06-15', periodEndExclusive: '2026-07-15' }), '15/06/2026–14/07/2026', 'period label displays the inclusive final service date');
+assert.equal(getTuitionPeriodStatus({ id: 'period-1', studentId: 'HS001', agreementId: 'AGR1', periodStart: '2026-06-15', periodEndExclusive: '2026-07-15', dueDate: '2026-07-15', amountDue: 2_000_000, amountPaid: 500_000, refundedAmount: 0, balance: 1_500_000, status: 'partial', version: 1 }, new Date('2026-07-01T12:00:00')),
+  'partial', 'partial amount paid remains visible as partial before period end');
+assert.deepEqual(referenceAttendanceCount(
+  { periodStart: '2026-06-15', periodEndExclusive: '2026-07-15' } as any,
+  [{ date: '2026-06-20', attendanceList: [{ maHS: 'HS001', trangThai: 'Có mặt' }] }, { date: '2026-07-15', attendanceList: [{ maHS: 'HS001', trangThai: 'Vắng' }] }],
+  'HS001',
+), { present: 1, absent: 0, excused: 0 }, 'reference attendance uses the half-open service interval');
 
 assert.equal(fmtVND(undefined), '0đ', 'undefined money falls back to zero');
 assert.equal(fmtVND(null), '0đ', 'null money falls back to zero');
@@ -379,7 +397,7 @@ const cyclePaid = getTuitionCycleState({
   tlogs: cycleLogs,
   baseTuition: 600000,
 });
-assert.equal(cyclePaid.status, 'not_due', 'payment closes cycle one while attendance nine remains in cycle two');
+assert.equal(cyclePaid.status, 'due', 'an early payment closes cycle one while the current cycle is immediately collectible');
 assert.deepEqual(cyclePaid.sessionProgress, { done: 1, target: 8, due: false, overdue: false }, 'payment date does not reset fixed attendance progress');
 const cycleAfterNextLesson = getTuitionCycleState({
   student: cycleStudent,
@@ -388,7 +406,7 @@ const cycleAfterNextLesson = getTuitionCycleState({
   tlogs: [...cycleLogs, { ...cycleLogs[0], maBuoi: 'CYCLE-10', rawDate: '10/06/2026', date: '10/06/2026', originalDate: '10/06/2026', caDay: '15h30', originalCaDay: '15h30' }],
   baseTuition: 600000,
 });
-assert.equal(cycleAfterNextLesson.status, 'not_due', 'new cycle is not due after one lesson');
+assert.equal(cycleAfterNextLesson.status, 'due', 'the paid cycle remains closed while the next cycle is immediately collectible');
 assert.deepEqual(cycleAfterNextLesson.sessionProgress, { done: 2, target: 8, due: false, overdue: false }, 'tenth attendance advances fixed cycle two to 2/8');
 
 const makeCycleLog = (date: string, id: string, options: {
@@ -613,7 +631,7 @@ assert.equal(getTuitionCycleState({
   payments: [],
   tlogs: Array.from({ length: 3 }, (_, index) => makeCycleLog(`${String(index + 15).padStart(2, '0')}/06/2026`, `BEFORE-COLLECTION-${index + 1}`)),
   baseTuition: 600000,
-}).status, 'not_due', 'B: three of eight attendances remain not due');
+}).status, 'due', 'B: collection is available before the reference session count');
 const halfCycleCollectionState = getTuitionCycleState({
   student: baseStudent,
   classes: [twoSlotClass],
@@ -621,8 +639,8 @@ const halfCycleCollectionState = getTuitionCycleState({
   tlogs: Array.from({ length: 4 }, (_, index) => makeCycleLog(`${String(index + 15).padStart(2, '0')}/06/2026`, `COLLECTION-${index + 1}`)),
   baseTuition: 600000,
 });
-assert.equal(halfCycleCollectionState.collectionThreshold, 4, 'B: collection starts at half of an eight-session cycle');
-assert.equal(halfCycleCollectionState.status, 'due', 'B: fourth attendance starts collection');
+assert.equal(halfCycleCollectionState.collectionThreshold, 4, 'B: the half-cycle count remains a reference value');
+assert.equal(halfCycleCollectionState.status, 'due', 'B: collection is available throughout the current cycle');
 assert.equal(getTuitionCycleState({
   student: baseStudent,
   classes: [twoSlotClass],
@@ -655,11 +673,24 @@ const adjustedPaymentState = getTuitionCycleState({
   tlogs: [],
   baseTuition: 600000,
 });
-assert.equal(adjustedPaymentState.status, 'paid', 'D: any positive payment closes one cycle in the MVP');
-assert.equal(adjustedPaymentState.amount, 300000, 'D: paid state exposes the actual receipt amount');
+assert.equal(adjustedPaymentState.status, 'due', 'D: a partial receipt leaves the cycle collectible');
+assert.equal(adjustedPaymentState.amount, 300000, 'D: remaining debt is reduced by the receipt amount');
 assert.equal(adjustedPaymentState.paidAmount, 300000, 'D: actual paid amount is available to admin and portal');
 assert.equal(adjustedPaymentState.adjustedPayment, true, 'D: non-standard amount is marked for UI review');
-assert.equal(adjustedPaymentState.outstandingAmount, 0, 'D: adjusted payment does not create automatic remaining debt');
+assert.equal(adjustedPaymentState.outstandingAmount, 300000, 'D: partial payment exposes the remaining debt');
+const splitCycleState = getTuitionAccountState({
+  student: baseStudent,
+  classes: [twoSlotClass],
+  payments: [
+    { ...payments[0], id: 'SPLIT-1', tuitionCycleId: 'cycle-001', amount: 200000 },
+    { ...payments[0], id: 'SPLIT-2', tuitionCycleId: 'cycle-001', amount: 400000 },
+  ],
+  tlogs: [],
+  baseTuition: 600000,
+});
+assert.equal(splitCycleState.cycles[0].paidAmount, 600000, 'D: receipts for one cycle are aggregated');
+assert.equal(splitCycleState.cycles[0].status, 'paid', 'D: split receipts close the cycle at the due amount');
+assert.equal(splitCycleState.reviewReasons.includes('duplicate_cycle_allocation'), false, 'D: multiple receipts are no longer treated as duplicate data');
 
 const crossClassExtra = makeCycleLog('01/07/2026', 'EXTRA-1', { classId: '10B', lessonType: 'extra', attendanceType: 'extra' });
 const crossClassState = getTuitionCycleState({
@@ -724,7 +755,7 @@ assert.equal(getTuitionCycleState({
   payments: historicalPayments,
   tlogs: historicalLogs,
   baseTuition: 600000,
-}).status, 'not_due', 'phase 3: the later receipt pays cycle one while attendance nine opens cycle two');
+}).status, 'due', 'phase 3: the later receipt pays cycle one while the current cycle remains collectible');
 assert.equal(getTuitionCycleState({
   student: { ...baseStudent, status: 'inactive', endDate: '20/07/2026' },
   classes: [twoSlotClass],

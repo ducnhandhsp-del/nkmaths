@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node lib/reports/monthEnd.test.js && node lib/shared/foundation.test.js && node lib/shared/migrationSupersede.test.js && node lib/rental/domain.test.js && node lib/rental/migrationPlan.test.js && node lib/rental/recovery.test.js && node lib/rental/integrity.test.js && node lib/rental/observation.test.js && node lib/training/contracts.test.js && node lib/training/studentMigration.test.js && node lib/training/rosterMigration.test.js && node lib/operations/migration.test.js && node lib/scores/migration.test.js && node lib/finance/migration.test.js && node lib/reports/migration.test.js"
+    "test": "npm run build && node lib/reports/monthEnd.test.js && node lib/shared/foundation.test.js && node lib/shared/migrationSupersede.test.js && node lib/rental/domain.test.js && node lib/rental/migrationPlan.test.js && node lib/rental/recovery.test.js && node lib/rental/integrity.test.js && node lib/rental/observation.test.js && node lib/training/contracts.test.js && node lib/training/studentMigration.test.js && node lib/training/rosterMigration.test.js && node lib/operations/migration.test.js && node lib/scores/migration.test.js && node lib/finance/migration.test.js && node lib/finance/monthlyTuitionCutover.test.js && node lib/reports/migration.test.js"
   },
   "dependencies": {
     "firebase-admin": "13.10.0",

@@ -29,12 +29,14 @@ import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
 import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary } from './types';
 import type { TuitionAccountState, TuitionStatus } from './measures';
+import { getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
 
 interface Props {
   financeSubtab?: FinanceSub;
   setFinanceSubtab?: (sub: FinanceSub) => void;
   payments: Payment[]; expenses: Expense[];
   students: Student[]; uClasses: any[]; tlogs: TeachingLog[];
+  tuitionPeriods?: any[];
   curMo: number; curYr: number;
   qF: string; setQF: (v: string) => void;
   fMo: string; setFMo: (v: string) => void;
@@ -80,6 +82,7 @@ interface DebtTableRow {
   isProblem: boolean;
   isWarning: boolean;
   status: DebtStatus;
+  monthlyPeriod?: any;
 }
 
 const IPP = 25;
@@ -151,7 +154,7 @@ function paymentCollector(p: Payment, students: Student[], classes: any[]): stri
 export default function FinanceTab({
   financeSubtab,
   setFinanceSubtab,
-  payments, expenses, students, uClasses, tlogs,
+  payments, expenses, students, uClasses, tlogs, tuitionPeriods = [],
   curMo, curYr, qF, setQF, fMo, setFMo, fTch, setFTch, fFC, setFFC, fSt, setFSt,
   pgF, setPgF, baseTuition,
   canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
@@ -270,17 +273,45 @@ export default function FinanceTab({
       tlogs,
       baseTuition,
     });
-    const status = cycleState.status;
-    const debtAmount = cycleState.totalOutstandingAmount;
+    const studentPeriods = tuitionPeriods
+      .filter(period => String(period.studentId || '') === s.id && String(period.status || '') !== 'cancelled')
+      .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || '')));
+    const monthlyStates = studentPeriods.map(period => ({ period, status: getTuitionPeriodStatus(period) }));
+    const monthlyCollectible = monthlyStates.filter(item => (
+      (item.status === 'unpaid' || item.status === 'partial' || item.status === 'overdue' || item.status === 'reviewRequired')
+      && Number(item.period.balance ?? 0) > 0
+    ));
+    const monthlyPeriod = monthlyCollectible[0]?.period || studentPeriods.at(-1);
+    const hasMonthlyModel = studentPeriods.length > 0;
+    const monthlyStatus: TuitionStatus = monthlyStates.some(item => item.status === 'reviewRequired')
+      ? 'needs_review'
+      : monthlyStates.some(item => item.status === 'overdue')
+        ? 'overdue'
+        : monthlyCollectible.length > 0
+          ? 'due'
+          : studentPeriods.length > 0 && studentPeriods.every(item => getTuitionPeriodStatus(item) === 'paid')
+            ? 'paid'
+            : 'not_due';
+    const status = hasMonthlyModel ? monthlyStatus : cycleState.status;
+    const debtAmount = hasMonthlyModel
+      ? monthlyCollectible.reduce((sum, item) => sum + Math.max(0, Number(item.period.balance || 0)), 0)
+      : cycleState.totalOutstandingAmount;
     const periodPayments = payments.filter(payment => {
       if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
       const period = getPaymentTuitionPeriod(payment, selectedDebtMonth.y);
       return period?.m === selectedDebtMonth.m && period?.y === selectedDebtMonth.y;
     });
-    const periodPayment = periodPayments
+    const legacyPeriodPayment = periodPayments
       .slice()
       .sort((a, b) => parseDMY(b.date || '') - parseDMY(a.date || ''))[0];
-    const periodPaidAmount = periodPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const monthlyPaymentIds = new Set(studentPeriods.map(period => period.id));
+    const monthlyPayments = payments.filter(payment => isConfirmedPayment(payment) && payment.studentId === s.id && monthlyPaymentIds.has(String(payment.tuitionPeriodId || '')));
+    const periodPayment = hasMonthlyModel
+      ? monthlyPayments.slice().sort((a, b) => parseDMY(b.date || '') - parseDMY(a.date || ''))[0]
+      : legacyPeriodPayment;
+    const periodPaidAmount = hasMonthlyModel
+      ? studentPeriods.reduce((sum, period) => sum + Number(period.amountPaid || 0), 0)
+      : periodPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     const isInactive = status === 'inactive';
     const isProblem = status === 'overdue';
     const isWarning = status === 'due' || status === 'needs_review';
@@ -291,11 +322,11 @@ export default function FinanceTab({
       target: cycleState.target,
       done: cycleState.currentCycle.done,
       currentCycleIndex: cycleState.currentCycle.cycleIndex,
-      unpaidCycleCount: cycleState.unpaidCollectibleCycles.length,
-      dueCycleCount: cycleState.dueCycles.length,
-      overdueCycleCount: cycleState.overdueCycles.length,
-      dueAmount: cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
-      overdueAmount: cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
+      unpaidCycleCount: hasMonthlyModel ? monthlyCollectible.length : cycleState.unpaidCollectibleCycles.length,
+      dueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').length : cycleState.dueCycles.length,
+      overdueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').length : cycleState.overdueCycles.length,
+      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + Number(item.period.balance || 0), 0) : cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
+      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + Number(item.period.balance || 0), 0) : cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
       hasReview: cycleState.reviewReasons.length > 0 || status === 'needs_review',
       debtAmount,
       paidAmount: periodPaidAmount,
@@ -306,8 +337,9 @@ export default function FinanceTab({
       isProblem,
       isWarning,
       status,
+      monthlyPeriod,
     };
-  }, [baseTuition, payments, selectedDebtMonth, tlogs, uClasses]);
+  }, [baseTuition, payments, selectedDebtMonth, tlogs, tuitionPeriods, uClasses]);
   const financeStudents = useMemo(() => {
     return students.filter(s => {
       if (fFC && s.classId !== fFC) return false;
@@ -378,6 +410,20 @@ export default function FinanceTab({
   ), [debtStatusFilter]);
   const makePaymentDraft = useCallback((row: DebtTableRow) => {
     const s = row.student;
+    if (row.monthlyPeriod?.id) {
+      return {
+        maHS: s.id,
+        maLop: s.classId || '',
+        soTien: Math.max(0, Number(row.monthlyPeriod.balance || 0)),
+        tuitionPeriodId: row.monthlyPeriod.id,
+        agreementId: row.monthlyPeriod.agreementId,
+        periodStart: row.monthlyPeriod.periodStart,
+        periodEndExclusive: row.monthlyPeriod.periodEndExclusive,
+        periodLabel: periodLabel(row.monthlyPeriod),
+        thangHP: curMo,
+        namHP: curYr,
+      };
+    }
     const cycle = row.account.oldestUnpaidCollectibleCycle || row.account.currentCycle;
     const amount = cycle.outstandingAmount || getClassTuition(row.account.classRecord, baseTuition);
     return {

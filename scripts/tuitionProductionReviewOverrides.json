@@ -1,0 +1,9 @@
+{
+  "closedPaidNoCurrentDebt": [
+    { "studentId": "HS028", "name": "Nguyễn Thị Ngọc Hân", "reason": "Đã nộp đủ và nghỉ học" },
+    { "studentId": "HS033", "name": "Ngô Gia Kiệt", "reason": "Đã nộp đủ và nghỉ học" },
+    { "studentId": "HS035", "name": "Đinh Ngọc Ánh", "reason": "Đã nộp đủ và nghỉ học" },
+    { "studentId": "HS036", "name": "Nguyễn Thị Nhã Uyên", "reason": "Đã nộp đủ và nghỉ học" },
+    { "studentId": "HS045", "name": "Đặng Nguyễn Nhật Minh", "reason": "Đã nộp đủ và nghỉ học" }
+  ]
+}

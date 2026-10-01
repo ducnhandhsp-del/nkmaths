@@ -1,0 +1,9 @@
+{
+  "contractVersion": "managed-backup-v1",
+  "project": "ltnk-prod-20260728",
+  "uri": "gs://ltnk-prod-20260728-firestore-backup/ready-20261001T1047",
+  "completed": true,
+  "completedAt": "2026-10-01T10:48:09.795Z",
+  "routingLocked": true,
+  "rtoTargetMinutes": 120
+}

@@ -168,13 +168,13 @@ export default function ParentPortal({ scriptUrl, centerName, baseTuition, phone
   const tuitionMeta = tuition?.status === 'overdue'
     ? { label: 'Quá hạn', tone: 'bad', message: `Có ${tuition.unpaidCollectibleCycles.length} chu kỳ cần thanh toán. Vui lòng liên hệ trung tâm để đối soát học phí.` }
     : tuition?.status === 'due'
-      ? { label: 'Cần thu', tone: 'warn', message: `Học sinh đã đến ngưỡng thu. Hiện có ${tuition.unpaidCollectibleCycles.length} chu kỳ cần thanh toán.` }
+      ? { label: 'Cần thu', tone: 'warn', message: `Kỳ học phí hiện tại đang cần thanh toán. Có ${tuition.unpaidCollectibleCycles.length} chu kỳ tham khảo cần đối soát.` }
       : tuition?.status === 'paid'
-        ? { label: 'Đã thu', tone: 'good', message: 'Phiếu thu gần nhất đã được ghi nhận và chu kỳ mới chưa đến ngưỡng thu.' }
+      ? { label: 'Đã thu', tone: 'good', message: 'Phiếu thu gần nhất đã được ghi nhận và số dư kỳ hiện tại đã đủ.' }
         : tuition?.status === 'needs_review'
           ? { label: 'Cần kiểm tra', tone: 'warn', message: 'Dữ liệu chu kỳ cần được trung tâm kiểm tra trước khi kết luận học phí.' }
           : tuition?.status === 'not_due'
-            ? { label: 'Chưa đến hạn', tone: 'good', message: 'Chu kỳ hiện tại chưa đến ngưỡng cần thu học phí.' }
+            ? { label: 'Chưa đến kỳ', tone: 'good', message: 'Chưa có kỳ học phí hiện tại cần thanh toán.' }
             : tuition?.status === 'no_schedule'
               ? { label: 'Chưa có lịch', tone: 'warn', message: 'Lớp chưa có lịch học để xác định chu kỳ học phí.' }
               : tuition?.status === 'not_started'
@@ -283,7 +283,7 @@ export default function ParentPortal({ scriptUrl, centerName, baseTuition, phone
               <div className="portal-lines">
                 <div className="portal-line"><span>Học sinh</span><strong>{result.student.name}</strong></div>
                 <div className="portal-line"><span>Mã học sinh</span><strong>{result.student.id}</strong></div>
-                <div className="portal-line"><span>Bắt đầu cần thu</span><strong>{tuition.collectionThreshold > 0 ? `${tuition.collectionThreshold}/${tuition.target} buổi` : '—'}</strong></div>
+                <div className="portal-line"><span>Buổi tham khảo</span><strong>{tuition.target > 0 ? `${tuition.currentCycle.done}/${tuition.target} buổi` : '—'}</strong></div>
                 <div className="portal-line"><span>Chu kỳ cần thanh toán</span><strong>{tuition.unpaidCollectibleCycles.length || 'Không có'}</strong></div>
                 <div className="portal-line"><span>Phiếu gần nhất</span><strong>{tuition.lastPayment ? `${tuition.lastPayment.date} · ${fmtVND(Number(tuition.lastPayment.amount || 0))}` : 'Chưa có'}</strong></div>
               </div>

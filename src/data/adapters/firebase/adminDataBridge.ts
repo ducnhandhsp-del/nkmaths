@@ -17,6 +17,8 @@ export type FirebaseAdminCoreSnapshot = {
   py: Row[];
   ex: Row[];
   fa: Row[];
+  tuitionAgreements: Row[];
+  tuitionPeriods: Row[];
   leaveRequests: Row[];
   monthlySummaries: Row[];
   appSettings: FirebaseAppSettings | null;
@@ -130,6 +132,7 @@ export function mapFirebasePayment(item: Row): Row {
     teacherId: item.teacherId || '',
     tuitionCycleId: item.tuitionCycleId || '',
     tuitionCycleOrdinal: Number(item.tuitionCycleOrdinal || 0),
+    tuitionPeriodId: item.tuitionPeriodId || '',
     NgayThu: item.paidDate || '',
     SoTien: Number(item.amount || 0),
     HinhThuc: item.method || '',
@@ -195,7 +198,7 @@ export async function loadFirebaseAdminCore(
 ): Promise<FirebaseAdminCoreSnapshot> {
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
-  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings] =
+  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs] =
     await Promise.all([
       readCollectionPages(db, 'students'),
       readCollectionPages(db, 'teachers'),
@@ -209,7 +212,18 @@ export async function loadFirebaseAdminCore(
       readCollectionPages(db, 'leaveRequests'),
       readCollectionPages(db, 'monthlySummaries', 50),
       readAppSettings(db),
+      readCollectionPages(db, 'tuitionAgreements'),
     ]);
+
+  const tuitionPeriodGroups: Row[][] = await Promise.all(studentDocs.map(async student => {
+    const periods = await readCollectionPages(db, `tuitionAccounts/${student.id}/periods`, 100);
+    return Promise.all(periods.map(async (item: Row) => ({
+      ...item,
+      studentId: item.studentId || student.id,
+      adjustments: await readCollectionPages(db, `tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100),
+    })));
+  }));
+  const tuitionPeriods: Row[] = tuitionPeriodGroups.flat();
 
   const teacherNames = new Map(teacherDocs.map(item => [item.id, String(item.name || '')]));
   const classes = classDocs.map(item => {
@@ -380,6 +394,40 @@ export async function loadFirebaseAdminCore(
     py: payments,
     ex: expenses,
     fa: adjustments,
+    tuitionAgreements: agreementDocs.map(item => ({
+      id: item.id,
+      studentId: item.studentId || '',
+      enrollmentId: item.enrollmentId || '',
+      amount: Number(item.amount || 0),
+      label: item.label || '',
+      effectiveFrom: item.effectiveFrom || '',
+      effectiveUntil: item.effectiveUntil || '',
+      anchorDay: Number(item.anchorDay || 0),
+      status: item.status || 'active',
+      version: Number(item.version || 0),
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    })),
+    tuitionPeriods: tuitionPeriods.map(item => ({
+      id: item.id,
+      studentId: item.studentId,
+      agreementId: item.agreementId || '',
+      periodStart: item.periodStart || '',
+      periodEndExclusive: item.periodEndExclusive || '',
+      dueDate: item.dueDate || '',
+      amountDue: Number(item.amountDue || 0),
+      originalAmountDue: Number(item.originalAmountDue ?? item.amountDue ?? 0),
+      adjustmentTotal: Number(item.adjustmentTotal || 0),
+      adjustmentReason: item.adjustmentReason || '',
+      adjustments: Array.isArray(item.adjustments) ? item.adjustments.map((adjustment: Row) => ({ amountDelta: Number(adjustment.amountDelta || 0), effectiveDate: adjustment.effectiveDate || '', status: adjustment.status || 'confirmed', reason: adjustment.reason || '' })) : [],
+      amountPaid: Number(item.amountPaid || 0),
+      refundedAmount: Number(item.refundedAmount || 0),
+      balance: Number(item.balance ?? item.amountDue ?? 0),
+      status: item.status || 'unpaid',
+      classId: item.classId || '',
+      className: item.className || '',
+      version: Number(item.version || 0),
+    })),
     leaveRequests,
     monthlySummaries: [...monthlySummaries, ...tuitionSnapshots],
     appSettings,

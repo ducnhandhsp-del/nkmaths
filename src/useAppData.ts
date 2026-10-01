@@ -300,6 +300,8 @@ type CachePayload = {
   leaveRequests?: LeaveRequest[];
   monthlySummaries?: any[];
   appSettings?: Record<string, any> | null;
+  tuitionAgreements?: any[];
+  tuitionPeriods?: any[];
   integrity?: CoreIntegritySummary;
   meta?: CacheMeta;
 };
@@ -346,6 +348,8 @@ const readCacheSnapshot = (
       leaveRequests: Array.isArray(parsed.leaveRequests) ? parsed.leaveRequests : undefined,
       monthlySummaries: Array.isArray(parsed.monthlySummaries) ? parsed.monthlySummaries : undefined,
       appSettings: parsed.appSettings && typeof parsed.appSettings === 'object' ? parsed.appSettings : null,
+      tuitionAgreements: Array.isArray(parsed.tuitionAgreements) ? parsed.tuitionAgreements : [],
+      tuitionPeriods: Array.isArray(parsed.tuitionPeriods) ? parsed.tuitionPeriods : [],
       meta: {
         cachedAt,
         source: 'cache',
@@ -369,6 +373,8 @@ const buildCachePayload = ({
   leaveRequests,
   monthlySummaries,
   appSettings,
+  tuitionAgreements,
+  tuitionPeriods,
   integrity,
   meta,
 }: {
@@ -383,6 +389,8 @@ const buildCachePayload = ({
   leaveRequests: LeaveRequest[];
   monthlySummaries: any[];
   appSettings: Record<string, any> | null;
+  tuitionAgreements: any[];
+  tuitionPeriods: any[];
   integrity?: CoreIntegritySummary;
   meta: CacheMeta;
 }): CachePayload => ({
@@ -397,6 +405,8 @@ const buildCachePayload = ({
   leaveRequests,
   monthlySummaries,
   appSettings,
+  tuitionAgreements,
+  tuitionPeriods,
   integrity,
   meta,
 });
@@ -438,6 +448,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   const [integrity,     setIntegrity]     = useState<CoreIntegritySummary | undefined>(() => initialCache?.integrity);
   const [monthlySummaries, setMonthlySummaries] = useState<any[]>(() => initialCache?.monthlySummaries || []);
   const [appSettings, setAppSettings] = useState<Record<string, any> | null>(() => initialCache?.appSettings || null);
+  const [tuitionAgreements, setTuitionAgreements] = useState<any[]>(() => initialCache?.tuitionAgreements || []);
+  const [tuitionPeriods, setTuitionPeriods] = useState<any[]>(() => initialCache?.tuitionPeriods || []);
   const [loading,       setLoading]       = useState(!hasInitialData);
   const [gsOk,          setGsOk]          = useState<boolean | null>(null);
   const [cacheMeta,     setCacheMeta]     = useState<CacheMeta | null>(() => initialCache?.meta || null);
@@ -480,6 +492,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     if (cache.leaveRequests) setLeaveRequests(cache.leaveRequests);
     if (cache.monthlySummaries) setMonthlySummaries(cache.monthlySummaries);
     if ('appSettings' in cache) setAppSettings(cache.appSettings || null);
+    setTuitionAgreements(cache.tuitionAgreements || []);
+    setTuitionPeriods(cache.tuitionPeriods || []);
     setCacheMeta(cache.meta ? { ...cache.meta, source } : null);
     dataReadyRef.current = hasCacheData(cache);
   }, []);
@@ -553,6 +567,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const newIntegrity = raw.integrity as CoreIntegritySummary | undefined;
       const newMonthlySummaries = Array.isArray(raw.monthlySummaries) ? raw.monthlySummaries : [];
       const newAppSettings = raw.appSettings && typeof raw.appSettings === 'object' ? raw.appSettings : null;
+      const newTuitionAgreements = Array.isArray(raw.tuitionAgreements) ? raw.tuitionAgreements : [];
+      const newTuitionPeriods = Array.isArray(raw.tuitionPeriods) ? raw.tuitionPeriods : [];
 
       setStudents(hs);
       setPayments(py);
@@ -563,6 +579,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       setIntegrity(newIntegrity);
       setMonthlySummaries(newMonthlySummaries);
       setAppSettings(newAppSettings);
+      setTuitionAgreements(newTuitionAgreements);
+      setTuitionPeriods(newTuitionPeriods);
 
       /* FIX L2: field-existence check → đồng bộ được xóa sạch khi GAS trả mảng rỗng thực sự */
       if ('tv' in raw || 'teachers' in raw) {
@@ -595,6 +613,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
           leaveRequests: newLeaves,
           monthlySummaries: newMonthlySummaries,
           appSettings: newAppSettings,
+          tuitionAgreements: newTuitionAgreements,
+          tuitionPeriods: newTuitionPeriods,
           integrity: newIntegrity,
           meta,
         })));
@@ -712,7 +732,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
 
   return {
     students, uClasses, payments, expenses, financeAdjustments, tlogs,
-    teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings,
+    teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, tuitionAgreements, tuitionPeriods,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     liveReady: backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase'),
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,

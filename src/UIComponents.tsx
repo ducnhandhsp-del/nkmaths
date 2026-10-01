@@ -226,7 +226,7 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
 }
 
 export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
-  target: { type:string; id:string; name:string; lifecycle?:'class-close'|'teacher-stop' };
+  target: { type:string; id:string; name:string; lifecycle?:'class-close'|'teacher-stop'; replacement?:boolean };
   onClose: ()=>void; onConfirm: (reason?: string)=>void; isSaving: boolean;
 }) {
   const financialVoid = target.type === 'payment' || target.type === 'expense';
@@ -247,7 +247,7 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
       footer={<div style={{ width:'100%', display:'flex', justifyContent:'flex-end', gap:10 }}>
         <Button intent="neutral" variant="outline" onClick={onClose} disabled={isSaving}>Hủy bỏ</Button>
         <Button intent="danger" onClick={() => onConfirm(reason.trim())} loading={isSaving} disabled={financialVoid && !reason.trim()}>
-          {financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
+          {target.replacement ? 'Hủy và nhập lại' : financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
         </Button>
       </div>}
     >
@@ -257,7 +257,7 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
         </div>
         <div style={{ textAlign:'center' }}>
           <p style={{ fontSize:16, color:'#64748b', margin:0, lineHeight:1.5 }}>
-            {financialVoid ? 'Bạn có chắc muốn hủy' : `Bạn có chắc muốn ${lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'}`} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{financialVoid ? 'Phiếu gốc được giữ trong lịch sử và loại khỏi số liệu sau khi hủy.' : lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
+            {financialVoid ? 'Bạn có chắc muốn hủy' : `Bạn có chắc muốn ${lifecycle ? lifecycle.title.toLocaleLowerCase('vi') : 'xóa'}`} <span style={{ fontWeight:700, color:'#0f172a' }}>"{target.name}"</span>?<br/>{target.replacement ? 'Phiếu gốc được giữ trong lịch sử. Sau khi hủy, biểu mẫu mới sẽ mở với dữ liệu cũ để bạn sửa và xác nhận lại.' : financialVoid ? 'Phiếu gốc được giữ trong lịch sử và loại khỏi số liệu sau khi hủy.' : lifecycle?.message || 'Thao tác này không thể hoàn tác.'}
           </p>
         </div>
         {financialVoid && <label style={{ width:'100%', display:'grid', gap:6, fontSize:13, fontWeight:800, color:'#334155' }}>Lý do hủy<textarea value={reason} onChange={event => setReason(event.target.value)} rows={3} placeholder="Nhập lý do để lưu audit..." style={{ width:'100%', border:'1px solid #cbd5e1', borderRadius:10, padding:10 }} /></label>}

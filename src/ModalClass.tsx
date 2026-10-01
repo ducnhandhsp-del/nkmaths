@@ -3,7 +3,7 @@ import { AlertTriangle, Save, X } from 'lucide-react';
 import { Button, IconButton, Input, Select } from './dsComponents';
 import type { ClassRecord, Student } from './types';
 import toast from 'react-hot-toast';
-import { compareClassCode, normalizeScheduleCaText } from './helpers';
+import { compareClassCode, normalizeClassCode, normalizeScheduleCaText } from './helpers';
 import { FormModalBoundary } from './uiSystem';
 
 const FS_WRAP: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 12, overflowY: 'auto', background: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(5px)' };
@@ -179,22 +179,22 @@ export function BulkTransferModal({
   const isSameClass = fromClasses.length === 1 && newClass === fromClasses[0];
   const classOptions = [
     { value: '', label: '— Chọn lớp mới —' },
-    ...uniqueClasses.map(c => {
-      const classId = c.MaLop;
+    ...uniqueClasses.filter(c => c.status !== 'inactive').map(c => {
+      const classId = normalizeClassCode(c);
       return { value: classId, label: `Lớp ${classId}` };
     }).filter(o => o.value).sort((a, b) => compareClassCode(a.value, b.value)),
   ];
 
   return (
-    <FormModalBoundary label="Chuyển lớp hàng loạt" onClose={onClose} busy={isSaving} style={FS_WRAP}>
+    <FormModalBoundary label={selectedStudents.length === 1 ? 'Chuyển lớp học sinh' : 'Chuyển lớp hàng loạt'} onClose={onClose} busy={isSaving} style={FS_WRAP}>
       <div className="ltn-form-modal-panel" style={{ ...FS_DLG, maxWidth: 520 }}>
         <div className="ltn-form-modal-header" style={{ padding: '20px 28px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', margin: 0 }}>Chuyển lớp hàng loạt</h3>
+          <h3 style={{ fontSize: 18, fontWeight: 800, color: '#0f172a', margin: 0 }}>{selectedStudents.length === 1 ? 'Chuyển lớp học sinh' : 'Chuyển lớp hàng loạt'}</h3>
           <IconButton icon={<X size={18} />} label="Đóng" onClick={onClose} />
         </div>
         <div className="ltn-form-modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 28px' }}>
           <p style={{ fontSize: 14, color: '#64748b', fontWeight: 600, margin: '0 0 12px' }}>
-            Đã chọn <span style={{ fontWeight: 700, color: '#0d9488' }}>{selectedStudents.length}</span> học sinh{fromClasses.length > 0 && <span style={{ color: '#94a3b8' }}> từ lớp {fromClasses.join(', ')}</span>}:
+            {selectedStudents.length === 1 ? 'Học sinh' : <>Đã chọn <span style={{ fontWeight: 700, color: '#0d9488' }}>{selectedStudents.length}</span> học sinh</>}{fromClasses.length > 0 && <span style={{ color: '#94a3b8' }}> từ lớp {fromClasses.join(', ')}</span>}:
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 100, overflowY: 'auto', marginBottom: 16 }}>
             {[...selectedStudents].sort((a, b) => compareClassCode(a.classId, b.classId) || a.name.localeCompare(b.name, 'vi')).map(s => <span key={s.id} style={{ background: '#f0fdfa', border: '1px solid #99f6e4', color: '#0f766e', fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 7 }}>{s.name}</span>)}
@@ -218,7 +218,7 @@ export function BulkTransferModal({
         <div className="ltn-form-modal-footer" style={{ padding: '16px 28px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end', gap: 10, flexShrink: 0 }}>
           <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
           <Button intent="primary" loading={isSaving} disabled={!newClass || !transferDate || isSameClass} onClick={() => newClass && !isSameClass && onConfirm(newClass, transferDate)}>
-            {isSaving ? 'Đang chuyển...' : `Chuyển ${selectedStudents.length} HS →`}
+            {isSaving ? 'Đang chuyển...' : selectedStudents.length === 1 ? 'Xác nhận chuyển lớp' : `Chuyển ${selectedStudents.length} HS →`}
           </Button>
         </div>
       </div>
