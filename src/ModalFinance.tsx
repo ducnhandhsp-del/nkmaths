@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getClassTuition, getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
-import { agreementPeriodAt, getTuitionPeriodStatus } from './monthlyTuition';
+import { agreementPeriodAt, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary, ZaloMark } from './uiSystem';
 import type { Student, Payment, Expense, ClassRecord, TeachingLog, FinanceAdjustment } from './types';
@@ -361,6 +361,11 @@ export function PaymentFormModal({
       ? getTuitionAccountState({ student: selectedStudent, classes, payments, tlogs, baseTuition })
       : null
   ), [baseTuition, classes, payments, selectedStudent, tlogs]);
+  const studentPeriods = useMemo(() => tuitionPeriods
+    .filter(item => String(item.studentId || '') === String(selectedStudent?.id || ''))
+    .filter(item => String(item.status || '') !== 'cancelled')
+    .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || ''))), [selectedStudent?.id, tuitionPeriods]);
+  const monthlyModelAvailable = studentPeriods.length > 0 || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
   const classTuition = getClassTuition(selectedClass, baseTuition);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
@@ -402,11 +407,11 @@ export function PaymentFormModal({
   }, [editingPayment, initialPayment, selectedAccount]);
 
   useEffect(() => {
-    if (!open || !intendedCycle?.cycleId) return;
+    if (!open || monthlyModelAvailable || !intendedCycle?.cycleId) return;
     setForm((prev: any) => prev.tuitionCycleId === intendedCycle.cycleId
       ? prev
       : { ...prev, tuitionCycleId: intendedCycle.cycleId });
-  }, [intendedCycle?.cycleId, open]);
+  }, [intendedCycle?.cycleId, monthlyModelAvailable, open]);
 
   useEffect(() => {
     if (!open || !selectedStudent) return;
@@ -423,12 +428,27 @@ export function PaymentFormModal({
 
   useEffect(() => {
     if (!open || editingPayment || !selectedStudent || form.tuitionPeriodId || initialPayment?.tuitionPeriodId) return;
-    const openPeriods = tuitionPeriods
-      .filter(item => String(item.studentId || '') === selectedStudent.id && String(item.status || '') !== 'cancelled')
+    // A monthly student must stay on the monthly path even when every period is
+    // already paid.  The operator can then choose the exact historical period.
+    const openPeriods = studentPeriods
       .filter(item => ['unpaid', 'partial', 'overdue', 'reviewRequired'].includes(getTuitionPeriodStatus(item)))
-      .filter(item => Number(item.balance ?? 0) > 0)
-      .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || '')));
-    const serviceDate = String(openPeriods[0]?.periodStart || today).slice(0, 10);
+      .filter(item => Number(item.balance ?? 0) > 0);
+    const preferred = openPeriods[0];
+    if (preferred) {
+      setForm(prev => ({
+        ...prev,
+        agreementId: preferred.agreementId || prev.agreementId || '',
+        periodStart: preferred.periodStart || '',
+        periodEndExclusive: preferred.periodEndExclusive || '',
+        periodLabel: periodLabel(preferred),
+        tuitionPeriodId: preferred.id,
+        remainingAmount: Number(preferred.balance ?? 0),
+        ...(!prev.soTien || Number(prev.soTien) === baseTuition ? { soTien: Number(preferred.balance || preferred.amountDue || 0) } : {}),
+      }));
+      return;
+    }
+    if (studentPeriods.length > 0) return;
+    const serviceDate = String(today).slice(0, 10);
     const agreement = tuitionAgreements
       .filter(item => String(item.studentId || '') === selectedStudent.id && String(item.status || 'active') === 'active')
       .filter(item => String(item.effectiveFrom || '') <= serviceDate)
@@ -440,18 +460,18 @@ export function PaymentFormModal({
     const existing = tuitionPeriods.find(item => item.studentId === selectedStudent.id && item.periodStart === bounds.start);
     const lastServiceDate = new Date(`${bounds.endExclusive}T00:00:00Z`);
     lastServiceDate.setUTCDate(lastServiceDate.getUTCDate() - 1);
-    const periodLabel = `${bounds.start.split('-').reverse().join('/')}–${lastServiceDate.toISOString().slice(0, 10).split('-').reverse().join('/')}`;
+    const generatedPeriodLabel = `${bounds.start.split('-').reverse().join('/')}–${lastServiceDate.toISOString().slice(0, 10).split('-').reverse().join('/')}`;
     if (form.agreementId === agreement.id && form.periodStart === bounds.start && (!existing?.id || form.tuitionPeriodId === existing.id)) return;
     setForm((prev: any) => ({
       ...prev,
       agreementId: agreement.id,
       periodStart: bounds.start,
       periodEndExclusive: bounds.endExclusive,
-      periodLabel,
+      periodLabel: generatedPeriodLabel,
       ...(existing?.id ? { tuitionPeriodId: existing.id } : {}),
       ...(!prev.soTien || Number(prev.soTien) === baseTuition ? { soTien: Number(existing?.amountDue || agreement.amount || 0) } : {}),
     }));
-  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.tuitionPeriodId, open, selectedStudent, today, tuitionAgreements, tuitionPeriods]);
+  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.tuitionPeriodId, open, selectedStudent, studentPeriods, today, tuitionAgreements]);
 
   useEffect(() => {
     if (!open || editingPayment || initialPayment?.soTien || !selectedStudent || !classTuition) return;
@@ -462,8 +482,8 @@ export function PaymentFormModal({
 
   if (!open) return null;
 
-  const activeStudents = students
-    .filter(s => s.status !== 'inactive' && (!s.endDate || s.endDate === '---' || s.endDate === ''))
+  const selectableStudents = students
+    .filter(s => (s as any).legacyTombstone !== true)
     .sort((a, b) => compareClassCode(a.classId, b.classId) || a.name.localeCompare(b.name, 'vi'));
   const collectorOptions = Array.from(new Set([
     ...teacherList,
@@ -472,7 +492,7 @@ export function PaymentFormModal({
   ].map(fixVietnameseText).map(name => name.trim()).filter(Boolean)))
     .sort((a, b) => a.localeCompare(b, 'vi'));
   const tuitionPeriodValue = form.thangHP && form.namHP ? `${Number(form.thangHP)}/${Number(form.namHP)}` : '';
-  const monthlyPeriod = Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
+  const monthlyPeriod = monthlyModelAvailable;
   const tuitionPeriodOptions = yearOptions(curYr).flatMap(year =>
     monthOptions().map(month => ({
       value: `${month.value}/${year.value}`,
@@ -485,6 +505,7 @@ export function PaymentFormModal({
     if (!maHS) { toast.error('Vui lòng nhập mã học sinh'); return; }
     if (!form.date) { toast.error('Vui lòng chọn ngày thu'); return; }
     if (!form.soTien || Number(form.soTien) <= 0) { toast.error('Số tiền không hợp lệ'); return; }
+    if (monthlyPeriod && !form.tuitionPeriodId) { toast.error('Vui lòng chọn kỳ học phí cụ thể'); return; }
     if (!monthlyPeriod && !form.thangHP) { toast.error('Vui lòng chọn tháng học phí'); return; }
     if (!monthlyPeriod && (!intendedCycle?.cycleId || !form.tuitionCycleId)) { toast.error('Chưa xác định được chu kỳ học phí hợp lệ'); return; }
     if (!monthlyPeriod && form.tuitionCycleId !== intendedCycle?.cycleId) { toast.error('Chu kỳ học phí đã thay đổi. Vui lòng mở lại form.'); return; }
@@ -526,14 +547,14 @@ export function PaymentFormModal({
         {monthlyPeriod && <div style={{ padding: '10px 12px', marginBottom: 12, borderRadius: 12, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1e3a8a', fontSize: 13 }}>
           <strong>Kỳ dịch vụ: {form.periodLabel || `${form.periodStart} – ${form.periodEndExclusive}`}</strong><br />Còn phải thu: {Number(form.remainingAmount || 0).toLocaleString('vi-VN')}₫. Ngày thu được ghi riêng trên biên lai.
         </div>}
-        {!editingPayment && intendedCycle && (
+        {!editingPayment && !monthlyPeriod && intendedCycle && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, padding: '10px 12px', marginBottom: 12, borderRadius: 12, border: '1px solid #c7d2fe', background: '#eef2ff' }}>
             <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Thanh toán</span><strong style={{ color: '#3730a3', fontSize: 13 }}>{intendedCycle.cycleIndex > selectedAccount.currentCycle.cycleIndex ? 'Thu trước ' : ''}Chu kỳ {intendedCycle.cycleIndex}</strong></div>
             <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Phạm vi</span><strong style={{ color: '#3730a3', fontSize: 13 }}>Buổi {intendedCycle.startAttendanceIndex}–{intendedCycle.endAttendanceIndex}</strong></div>
             <div><span style={{ display: 'block', color: '#64748b', fontSize: 10, fontWeight: 900, textTransform: 'uppercase' }}>Tiến độ</span><strong style={{ color: '#3730a3', fontSize: 13 }}>{intendedCycle.done}/{intendedCycle.target} buổi</strong></div>
           </div>
         )}
-        {!editingPayment && intendedCycle && intendedCycle.done < Math.ceil(intendedCycle.target / 2) && (
+        {!editingPayment && !monthlyPeriod && intendedCycle && intendedCycle.done < Math.ceil(intendedCycle.target / 2) && (
           <div style={{ margin: '-4px 0 12px', padding: '9px 12px', borderRadius: 10, border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', fontSize: 12, lineHeight: 1.45 }}>
             Học sinh chưa tới mốc nhắc thu {Math.ceil(intendedCycle.target / 2)}/{intendedCycle.target} buổi. Bạn vẫn có thể thu trước và xác nhận phiếu bình thường.
           </div>
@@ -543,13 +564,43 @@ export function PaymentFormModal({
             <label>Mã học sinh</label>
             <input value={form.maHS || ''} onChange={e => update('maHS', extractStudentId(e.target.value))} placeholder="HS001" list="payment-students" autoComplete="off" readOnly={!!editingPayment || monthlyPeriod} />
             <datalist id="payment-students">
-              {activeStudents.map(s => <option key={s.id} value={`${s.id} - ${s.name}`} />)}
+              {selectableStudents.map(s => <option key={s.id} value={`${s.id} - ${s.name}${s.status === 'inactive' ? ' · đã nghỉ' : ''}`} />)}
             </datalist>
           </div>
           <div className="ltn-quick-field span-4">
             <label>Tên học sinh</label>
             <input value={selectedStudent?.name || ''} readOnly placeholder="Tự điền theo mã HS" />
           </div>
+          {monthlyPeriod && <div className="ltn-quick-field span-4">
+            <label>Kỳ học phí</label>
+            <select value={form.tuitionPeriodId || ''} onChange={e => {
+              const period = studentPeriods.find(item => String(item.id) === e.target.value);
+              if (!period) {
+                update('tuitionPeriodId', '');
+                return;
+              }
+              setForm(prev => ({
+                ...prev,
+                tuitionPeriodId: period.id,
+                agreementId: period.agreementId || '',
+                periodStart: period.periodStart || '',
+                periodEndExclusive: period.periodEndExclusive || '',
+                periodLabel: periodLabel(period),
+                remainingAmount: Number(period.balance ?? 0),
+                soTien: prev.soTien && Number(prev.soTien) !== baseTuition ? prev.soTien : Number(period.balance || period.amountDue || 0),
+              }));
+            }}>
+              <option value="">Chọn kỳ học phí</option>
+              {studentPeriods.map(period => {
+                const status = getTuitionPeriodStatus(period);
+                const balance = Number(period.balance ?? 0);
+                return <option key={period.id} value={period.id}>{periodLabel(period)} · {Number(period.amountDue || 0).toLocaleString('vi-VN')}₫ · {status === 'paid' ? 'đã đủ' : `còn ${balance.toLocaleString('vi-VN')}₫`}</option>;
+              })}
+            </select>
+            <span style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11, lineHeight: 1.35 }}>
+              Chọn đúng kỳ dịch vụ; ngày thu và số tiền có thể khác kỳ.
+            </span>
+          </div>}
           {!monthlyPeriod && <div className="ltn-quick-field span-4">
             <label>Kỳ học phí</label>
             <select value={tuitionPeriodValue} onChange={e => {

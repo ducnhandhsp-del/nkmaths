@@ -80,6 +80,9 @@ export async function resolvePaymentCycle(
 
   const student = studentSnapshot.data() || {};
   const existingCycleData = cycleSnapshot.exists ? cycleSnapshot.data() || {} : {};
+  if (existingCycleData.historicalOnly === true || str(existingCycleData.archiveState).toLowerCase() === 'archived') {
+    throw new HttpsError('failed-precondition', 'Chu kỳ cũ chỉ dùng để xem lịch sử; hãy chọn một kỳ học phí theo tháng.');
+  }
   const classId = str(existingCycleData.classId || student.currentClassId);
   if (!classId) throw new HttpsError('failed-precondition', 'Học sinh chưa có lớp để tạo chu kỳ học phí.');
   const classSnapshot = await transaction.get(db.doc(`classes/${classId}`));
