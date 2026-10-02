@@ -3,15 +3,18 @@
  */
 import React, { useState, useMemo } from 'react';
 import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
-import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
+import { compareClassCode, fixVietnameseText, isStudentActive, localDateStr, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
 import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod } from './measures';
 import { Button } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
-import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog } from './types';
+import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionPeriodRecord } from './types';
+import { buildTuitionAsOfReport, summarizeTuitionRows, type TuitionStudentSummary } from './monthlyTuitionReporting';
 
 interface Props {
   uClasses: ClassRecord[]; students: Student[];
   payments?: Payment[];
+  expenses?: Expense[];
+  tuitionPeriods?: TuitionPeriodRecord[];
   tlogs?: TeachingLog[];
   baseTuition: number;
   curMo: number; curYr: number;
@@ -113,12 +116,14 @@ function compactScheduleLabel(schedule: string) {
   return raw.length > 36 ? `${raw.slice(0, 33)}...` : raw;
 }
 
-function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], tlogs = [], baseTuition, onClose, onEdit, onDelete, onViewScores }: {
+function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], expenses = [], tuitionPeriods = [], tlogs = [], baseTuition, onClose, onEdit, onDelete, onViewScores }: {
   cls: ClassRecord & { studentCount?: number; paidCount?: number; pct?: number };
   curMo: number; curYr: number;
   students: Student[];
   classes: ClassRecord[];
   payments?: Payment[];
+  expenses?: Expense[];
+  tuitionPeriods?: TuitionPeriodRecord[];
   tlogs?: TeachingLog[];
   baseTuition: number;
   onClose: () => void; onEdit: () => void; onDelete?: () => void;
@@ -136,10 +141,21 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
     tlogs,
     baseTuition,
   }));
+  const monthlyReport = tuitionPeriods.length ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses }) : null;
+  const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
+  const monthlySummaryByStudent = new Map(clsStudents.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, monthlyReport?.rows || [], true)]));
   const paidIds = getUniquePaidStudentIdsByReceiptPeriod(payments, { m: curMo, y: curYr });
   const paid = clsStudents.filter(student => paidIds.has(student.id));
-  const unpaid = tuitionStates.filter(state => state.status === 'due' || state.status === 'overdue').map(state => state.student);
-  const reviewCount = tuitionStates.filter(state => state.status === 'needs_review' || state.reviewReasons.length > 0).length;
+  const unpaid = clsStudents.filter(student => {
+    const monthly = monthlySummaryByStudent.get(student.id);
+    const legacy = tuitionStates.find(state => state.student.id === student.id);
+    return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : legacy?.status === 'due' || legacy?.status === 'overdue';
+  });
+  const reviewCount = clsStudents.filter(student => {
+    const monthly = monthlySummaryByStudent.get(student.id);
+    const legacy = tuitionStates.find(state => state.student.id === student.id);
+    return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length);
+  }).length;
   const pct = clsStudents.length > 0 ? Math.round(paid.length / clsStudents.length * 100) : 0;
   const feeTone = tuitionTone(clsStudents.length, pct);
   const feeBg = feeTone === 'emerald' ? '#ecfdf5' : feeTone === 'amber' ? '#fefce8' : feeTone === 'rose' ? '#fff1f2' : '#f8fafc';
@@ -253,7 +269,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   );
 }
 
-export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,onViewScores,embedded=false,toolbarPrefix }: Props) {
+export default function ClassesTab({ uClasses,students,payments=[],expenses=[],tuitionPeriods=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,onViewScores,embedded=false,toolbarPrefix }: Props) {
   const [detailCls, setDetailCls] = useState<any>(null);
 
   // FIX C4: memoize getSchedule helper (stable reference)
@@ -276,6 +292,9 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
     () => getUniquePaidStudentIdsByReceiptPeriod(payments, { m: curMo, y: curYr }),
     [payments, curMo, curYr]
   );
+  const monthlyReport = useMemo(() => tuitionPeriods.length ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses }) : null, [expenses, payments, students, tuitionPeriods]);
+  const monthlyIds = useMemo(() => new Set(tuitionPeriods.map(period => period.studentId)), [tuitionPeriods]);
+  const monthlySummaryByStudent = useMemo(() => new Map(students.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, monthlyReport?.rows || [], true)])), [monthlyIds, monthlyReport, students]);
   const clsStats = React.useMemo(() => uClasses.map(c => {
     const cls = students.filter(s =>
       s.classId === normalizeClassCode(c) &&
@@ -290,8 +309,16 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
     }));
     const billable = tuitionStates.filter(state => state.billable);
     const paidCount = cls.filter(student => paidStudentIds.has(student.id)).length;
-    const collectionCount = tuitionStates.filter(state => state.status === 'due' || state.status === 'overdue').length;
-    const reviewCount = tuitionStates.filter(state => state.status === 'needs_review' || state.reviewReasons.length > 0).length;
+    const collectionCount = cls.filter(student => {
+      const monthly = monthlySummaryByStudent.get(student.id);
+      const legacy = tuitionStates.find(state => state.student.id === student.id);
+      return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : legacy?.status === 'due' || legacy?.status === 'overdue';
+    }).length;
+    const reviewCount = cls.filter(student => {
+      const monthly = monthlySummaryByStudent.get(student.id);
+      const legacy = tuitionStates.find(state => state.student.id === student.id);
+      return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length);
+    }).length;
     const pct = billable.length > 0 ? Math.round(paidCount / billable.length * 100) : 0;
     const classId = normalizeClassCode(c);
     const paidAmount = payments
@@ -302,7 +329,7 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
       .reduce((sum, p) => sum + (p.amount || 0), 0);
     return { ...c, studentCount: cls.length, billableCount: billable.length, paidCount, collectionCount, reviewCount, pct, paidAmount };
   }).sort((a, b) => compareClassCode(normalizeClassCode(a), normalizeClassCode(b))),
-  [uClasses, students, payments, tlogs, baseTuition, paidStudentIds, curMo, curYr]);
+  [uClasses, students, payments, expenses, tuitionPeriods, tlogs, baseTuition, paidStudentIds, monthlySummaryByStudent, curMo, curYr]);
 
   const filtCls = clsStats;
   const emptyText = 'Chưa có lớp học';
@@ -480,6 +507,8 @@ export default function ClassesTab({ uClasses,students,payments=[],tlogs=[],base
         students={students}
         classes={uClasses}
         payments={payments}
+        expenses={expenses}
+        tuitionPeriods={tuitionPeriods}
         tlogs={tlogs}
         baseTuition={baseTuition}
         onClose={()=>setDetailCls(null)}

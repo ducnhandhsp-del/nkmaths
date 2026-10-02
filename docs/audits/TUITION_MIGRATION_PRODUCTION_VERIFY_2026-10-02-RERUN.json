@@ -1,0 +1,41 @@
+{
+  "contractVersion": "tuition-production-verify-v1",
+  "projectId": "ltnk-prod-20260728",
+  "planHash": "d5771dfed82c6036f0d47d805593c86dd57000e33b8e88e867c486f9209089e0",
+  "verifiedAt": "2026-10-02T05:49:25.380Z",
+  "batch": {
+    "exists": true,
+    "status": "applied",
+    "writes": 587,
+    "ok": true
+  },
+  "financialParity": {
+    "liveConfirmedCount": 172,
+    "expectedConfirmedCount": 172,
+    "liveConfirmedTotal": 105350000,
+    "expectedConfirmedTotal": 105350000,
+    "ok": true
+  },
+  "agreements": {
+    "expected": 93,
+    "found": 93,
+    "ok": true
+  },
+  "periods": {
+    "expected": 323,
+    "found": 323,
+    "ok": true
+  },
+  "paymentLinks": {
+    "expected": 171,
+    "linked": 171,
+    "ok": true
+  },
+  "closedPaidReceipts": {
+    "expected": 1,
+    "preserved": 1,
+    "ok": true
+  },
+  "ok": true,
+  "failures": []
+}

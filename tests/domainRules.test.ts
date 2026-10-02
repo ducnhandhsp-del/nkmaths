@@ -72,11 +72,11 @@ assert.equal(fmtVND(null), '0đ', 'null money falls back to zero');
 assert.equal(fmtVND(Number.NaN), '0đ', 'NaN money falls back to zero');
 assert.equal(fmtVND(Number.POSITIVE_INFINITY), '0đ', 'infinite money falls back to zero');
 assert.equal(fmtVND(0), '0đ', 'zero money is formatted without a separator');
-assert.equal(fmtVND(-1234), '-1\u00a0234đ', 'negative money keeps its sign and non-breaking separator');
+assert.equal(fmtVND(-1234), '-1.234đ', 'negative money keeps its sign and Vietnamese separator');
 assert.equal(fmtCompactVNDVi(undefined), '0đ', 'undefined compact money falls back to zero');
 assert.equal(fmtCompactVNDVi(Number.NaN), '0đ', 'NaN compact money falls back to zero');
 assert.equal(fmtCompactVNDVi(36_700_000), '36,7 triệu', 'compact millions use Vietnamese decimal separator');
-assert.equal(fmtCompactVNDVi(700_000), '700 nghìn', 'compact thousands use a Vietnamese unit');
+assert.equal(fmtCompactVNDVi(700_000), '700.000đ', 'sub-million amounts use exact Vietnamese money formatting');
 assert.equal(fmtCompactVNDVi(1_250_000_000), '1,3 tỷ', 'compact billions round to one decimal place');
 assert.equal(fmtCompactVNDVi(-2_100_000), '-2,1 triệu', 'negative compact money keeps its sign');
 

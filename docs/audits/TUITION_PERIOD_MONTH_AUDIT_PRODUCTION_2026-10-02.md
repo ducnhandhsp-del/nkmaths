@@ -2,7 +2,7 @@
 
 - Project: `ltnk-prod-20260728`
 - Chế độ: read-only; không ghi Firestore
-- Audit lúc: 2026-10-02T02:11:31.643Z
+- Audit lúc: 2026-10-02T05:49:11.082Z
 
 ## Kết quả
 

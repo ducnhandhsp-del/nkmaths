@@ -14,7 +14,7 @@
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
-import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
+import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, localDateStr, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
   getClassTuition,
@@ -23,13 +23,13 @@ import {
   getTuitionAccountState,
   isConfirmedPayment,
   parsePeriod,
-  summarizeTuitionAccounts,
 } from './measures';
 import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
 import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary } from './types';
-import type { TuitionAccountState, TuitionStatus } from './measures';
+import type { TuitionAccountState, TuitionStatus, TuitionAccountSummary } from './measures';
 import { getTuitionPeriodMonth, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
+import { buildTuitionAsOfReport } from './monthlyTuitionReporting';
 
 interface Props {
   financeSubtab?: FinanceSub;
@@ -178,7 +178,7 @@ export default function FinanceTab({
 
   const makeZaloMsg = (s: Student, debtAmount = baseTuition) => {
     const amount = debtAmount > 0 ? debtAmount : baseTuition;
-    return `Chào phụ huynh em ${s.name || ''}, LỚP TOÁN NK thông báo học phí theo chu kỳ học hiện tại của em đang cần thu, số tiền ${fmtVND(amount)}. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.`;
+    return `Chào phụ huynh em ${s.name || ''}, LỚP TOÁN NK thông báo kỳ học phí hiện tại của em đang cần thu, số tiền ${fmtVND(amount)}. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.`;
   };
   const debtStatusFilter: 'all' | 'review' | 'collected' | 'due' | 'overdue' =
     fSt === 'review' || fSt === 'collected' || fSt === 'due' || fSt === 'overdue' ? fSt : 'all';
@@ -276,6 +276,9 @@ export default function FinanceTab({
     return { m: m || curMo, y: y || curYr };
   }, [debtPeriodValue, curMo, curYr]);
   const isCurrentDebtPeriod = selectedDebtMonth.m === curMo && selectedDebtMonth.y === curYr;
+  const currentMonthlyReport = useMemo(() => tuitionPeriods.length ? buildTuitionAsOfReport({
+    asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses,
+  }) : null, [expenses, payments, students, tuitionPeriods]);
   const buildDebtRow = useCallback((s: Student): DebtTableRow => {
     const cycleState = getTuitionAccountState({
       student: s,
@@ -292,25 +295,28 @@ export default function FinanceTab({
       return periodMonth?.m === selectedDebtMonth.m && periodMonth?.y === selectedDebtMonth.y;
     });
     const selectedMonthPeriod = selectedMonthPeriods.length === 1 ? selectedMonthPeriods[0] : undefined;
-    const selectedMonthlyStates = selectedMonthPeriods.map(period => ({ period, status: getTuitionPeriodStatus(period) }));
+    const selectedMonthlyStates = selectedMonthPeriods.map(period => {
+      const ledger = currentMonthlyReport?.rows.find(row => row.studentId === s.id && row.periodId === period.id);
+      return { period, status: ledger?.status || getTuitionPeriodStatus(period), balance: ledger?.balance ?? Number(period.balance || 0), collected: ledger?.collected ?? Number(period.amountPaid || 0) };
+    });
     const monthlyCollectible = selectedMonthlyStates.filter(item => (
       (item.status === 'unpaid' || item.status === 'partial' || item.status === 'overdue' || item.status === 'reviewRequired')
-      && Number(item.period.balance ?? 0) > 0
+      && item.balance > 0
     ));
     const monthlyPeriod = monthlyCollectible[0]?.period || selectedMonthPeriods.at(-1) || studentPeriods.at(-1);
-    const hasMonthlyModel = studentPeriods.length > 0;
+    const hasMonthlyModel = tuitionPeriods.some(period => String(period.studentId || '') === s.id);
     const monthlyStatus: TuitionStatus = selectedMonthlyStates.some(item => item.status === 'reviewRequired')
       ? 'needs_review'
       : selectedMonthlyStates.some(item => item.status === 'overdue')
         ? 'overdue'
         : monthlyCollectible.length > 0
           ? 'due'
-          : selectedMonthPeriods.length > 0 && selectedMonthPeriods.every(item => getTuitionPeriodStatus(item) === 'paid')
+          : selectedMonthPeriods.length > 0 && selectedMonthlyStates.every(item => item.status === 'paid')
             ? 'paid'
             : 'not_due';
     const status = hasMonthlyModel ? monthlyStatus : cycleState.status;
     const debtAmount = hasMonthlyModel
-      ? monthlyCollectible.reduce((sum, item) => sum + Math.max(0, Number(item.period.balance || 0)), 0)
+      ? monthlyCollectible.reduce((sum, item) => sum + item.balance, 0)
       : cycleState.totalOutstandingAmount;
     const periodPayments = payments.filter(payment => {
       if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
@@ -326,7 +332,7 @@ export default function FinanceTab({
       ? monthlyPayments.slice().sort((a, b) => parseDMY(b.date || '') - parseDMY(a.date || ''))[0]
       : legacyPeriodPayment;
     const periodPaidAmount = hasMonthlyModel
-      ? selectedMonthPeriods.reduce((sum, period) => sum + Number(period.amountPaid || 0), 0)
+      ? selectedMonthlyStates.reduce((sum, item) => sum + item.collected, 0)
       : periodPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     const isInactive = status === 'inactive';
     const isProblem = status === 'overdue';
@@ -341,8 +347,8 @@ export default function FinanceTab({
       unpaidCycleCount: hasMonthlyModel ? monthlyCollectible.length : cycleState.unpaidCollectibleCycles.length,
       dueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').length : cycleState.dueCycles.length,
       overdueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').length : cycleState.overdueCycles.length,
-      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + Number(item.period.balance || 0), 0) : cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
-      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + Number(item.period.balance || 0), 0) : cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
+      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + item.balance, 0) : cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
+      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + item.balance, 0) : cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
       hasReview: cycleState.reviewReasons.length > 0 || status === 'needs_review',
       debtAmount,
       paidAmount: periodPaidAmount,
@@ -356,9 +362,9 @@ export default function FinanceTab({
       monthlyPeriod,
       monthlyModel: hasMonthlyModel,
       actionPeriod: selectedMonthPeriod,
-      actionStatus: selectedMonthPeriod ? toDebtActionStatus(getTuitionPeriodStatus(selectedMonthPeriod)) : undefined,
+      actionStatus: selectedMonthPeriod ? toDebtActionStatus(selectedMonthlyStates.find(item => item.period.id === selectedMonthPeriod.id)?.status || getTuitionPeriodStatus(selectedMonthPeriod)) : undefined,
     };
-  }, [baseTuition, payments, selectedDebtMonth, tlogs, tuitionPeriods, uClasses]);
+  }, [baseTuition, currentMonthlyReport, expenses, payments, selectedDebtMonth, tlogs, tuitionPeriods, uClasses]);
   const financeStudents = useMemo(() => {
     return students.filter(s => {
       if (fFC && s.classId !== fFC) return false;
@@ -484,10 +490,39 @@ export default function FinanceTab({
   }, [fFC, payments, selectedDebtMonth, students]);
 
   const collectedAmount = selectedMonthPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
-  const financeSummary = useMemo(
-    () => summarizeTuitionAccounts(financeCycleRows.map(row => row.account)),
-    [financeCycleRows],
-  );
+  const financeSummary = useMemo<TuitionAccountSummary>(() => {
+    const dueStudents = new Set<string>();
+    const overdueStudents = new Set<string>();
+    const collectibleStudents = new Set<string>();
+    const reviewStudents = new Set<string>();
+    let dueAmount = 0;
+    let overdueAmount = 0;
+    let dueCycleCount = 0;
+    let overdueCycleCount = 0;
+    financeCycleRows.forEach(row => {
+      const studentId = String(row.student.id || '').trim();
+      dueAmount += Math.max(0, Number(row.dueAmount || 0));
+      overdueAmount += Math.max(0, Number(row.overdueAmount || 0));
+      dueCycleCount += row.dueCycleCount;
+      overdueCycleCount += row.overdueCycleCount;
+      if (studentId && row.dueCycleCount > 0) dueStudents.add(studentId);
+      if (studentId && row.overdueCycleCount > 0) overdueStudents.add(studentId);
+      if (studentId && row.dueCycleCount + row.overdueCycleCount > 0) collectibleStudents.add(studentId);
+      if (studentId && row.hasReview) reviewStudents.add(studentId);
+    });
+    return {
+      dueAmount,
+      overdueAmount,
+      totalOutstandingAmount: dueAmount + overdueAmount,
+      dueCycleCount,
+      overdueCycleCount,
+      collectibleCycleCount: dueCycleCount + overdueCycleCount,
+      dueStudentCount: dueStudents.size,
+      overdueStudentCount: overdueStudents.size,
+      collectibleStudentCount: collectibleStudents.size,
+      reviewStudentCount: reviewStudents.size,
+    };
+  }, [financeCycleRows]);
 
   const debtColumns = useMemo(() => [
     {
@@ -526,6 +561,10 @@ export default function FinanceTab({
       align: 'center' as const,
       width: '6%',
       render: (_: unknown, row: DebtTableRow) => {
+        if (row.monthlyModel) {
+          const month = row.monthlyPeriod ? getTuitionPeriodMonth(row.monthlyPeriod) : undefined;
+          return <span style={{ color: '#334155', fontWeight: 950, fontSize: 12, whiteSpace: 'nowrap' }}>{month ? `T${month.m}/${month.y}` : '—'}</span>;
+        }
         if (!row.target) return <span style={{ color: '#94a3b8', fontWeight: 900 }}>—</span>;
         const collectible = row.account.oldestUnpaidCollectibleCycle;
         return (
@@ -878,14 +917,14 @@ export default function FinanceTab({
             icon={Wallet}
             value={<MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
             label="Tổng cần thu"
-            sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} chu kỳ`}
+            sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
             tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
           />
           <ActionableKpi
             icon={Wallet}
             value={<MoneyText value={financeSummary.dueAmount} compact tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'} />}
             label="Đến hạn"
-            sub={`${financeSummary.dueStudentCount} học sinh · ${financeSummary.dueCycleCount} chu kỳ`}
+            sub={`${financeSummary.dueStudentCount} học sinh · ${financeSummary.dueCycleCount} kỳ`}
             tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'}
             onClick={() => focusDebtStatus('due')}
             actionLabel="Lọc đến hạn"
@@ -894,7 +933,7 @@ export default function FinanceTab({
             icon={TrendingDown}
             value={<MoneyText value={financeSummary.overdueAmount} compact tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'} />}
             label="Quá hạn"
-            sub={`${financeSummary.overdueStudentCount} học sinh · ${financeSummary.overdueCycleCount} chu kỳ`}
+            sub={`${financeSummary.overdueStudentCount} học sinh · ${financeSummary.overdueCycleCount} kỳ`}
             tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'}
             onClick={() => focusDebtStatus('overdue')}
             actionLabel="Lọc quá hạn"
@@ -912,7 +951,7 @@ export default function FinanceTab({
               data={pagedDebtRows}
               rowKey="id"
               emptyText="Không có học sinh phù hợp"
-              emptySub="Thử đổi lớp hoặc trạng thái chu kỳ."
+              emptySub="Thử đổi lớp hoặc trạng thái học phí."
               onRowClick={row => onViewFinance(row.student)}
               scrollX={false}
               density="compact"
@@ -934,7 +973,10 @@ export default function FinanceTab({
               const amount = getDebtDisplayAmount(row);
               const actionAmount = amount || row.debtAmount || baseTuition;
               const collectible = row.account.oldestUnpaidCollectibleCycle;
-              const sessionLabel = row.target
+              const monthlyMonth = row.monthlyPeriod ? getTuitionPeriodMonth(row.monthlyPeriod) : undefined;
+              const sessionLabel = row.monthlyModel
+                ? (monthlyMonth ? `Kỳ T${monthlyMonth.m}/${monthlyMonth.y} · buổi tham khảo` : 'Kỳ học phí hiện tại')
+                : row.target
                 ? collectible && collectible.cycleIndex !== row.currentCycleIndex
                   ? `Cần thu CK${collectible.cycleIndex} · hiện CK${row.currentCycleIndex} ${row.done}/${row.target} buổi`
                   : `CK${row.currentCycleIndex} · ${row.done}/${row.target} buổi${row.unpaidCycleCount > 1 ? ` · ${row.unpaidCycleCount} kỳ cần thu` : ''}`

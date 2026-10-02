@@ -202,6 +202,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
       const nextAmount = money(payload.amountDue, true);
       const before = periodState.snap.data() || {};
       const effectiveDate = businessDate(payload.effectiveDate || todayInBusinessTimezone());
+      if (effectiveDate > todayInBusinessTimezone()) throw new HttpsError('failed-precondition', 'Ngày hiệu lực không được ở tương lai.');
       const paid = Number(before.amountPaid || 0);
       if (nextAmount === 0 && paid > Number(before.refundedAmount || 0)) throw new HttpsError('failed-precondition', 'Hoàn tiền các khoản đã thu trước khi miễn kỳ học phí.');
       const status = nextAmount === 0 ? 'waived' : paid >= nextAmount ? 'paid' : paid > 0 ? 'partial' : 'unpaid';

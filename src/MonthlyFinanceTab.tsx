@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { Expense, Payment, Student, TuitionAgreementRecord, TuitionPeriodRecord, FinanceSub } from './types';
 import { agreementPeriodAt, formatBusinessDate, getTuitionPeriodStatus, periodLabel, referenceAttendanceCount } from './monthlyTuition';
-import { parseDMY } from './helpers';
+import { fmtVND, parseDMY } from './helpers';
 import { getTuitionAccountState } from './measures';
 
-const money = (value: number) => `${Number(value || 0).toLocaleString('vi-VN')} ₫`;
+const money = (value: number) => fmtVND(Number(value || 0));
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

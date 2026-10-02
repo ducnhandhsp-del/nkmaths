@@ -28,6 +28,7 @@ import { Button } from './dsComponents';
 import {
   ActionableKpi,
   ActionableKpiGrid,
+  DateText,
   EmptyState,
   MoneyText,
   PageToolbar,
@@ -35,7 +36,7 @@ import {
 import type { CoreIntegritySummary, Expense, Payment, ReportsSub, Student, SummaryData } from './types';
 import type { TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 import { buildTuitionAsOfReport } from './monthlyTuitionReporting';
-import { getTuitionPeriodMonth } from './monthlyTuition';
+import { getTuitionPeriodMonth, periodLabel } from './monthlyTuition';
 
 interface Props {
   reportsSubtab?: ReportsSub;
@@ -120,6 +121,8 @@ export default function ReportsTab({
   const [filterYr, setFilterYr] = useState(curYr);
   const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [tuitionAsOfDate, setTuitionAsOfDate] = useState(todayBusinessIso);
+  const [showTuitionDetails, setShowTuitionDetails] = useState(false);
+  const [showMissingAgreements, setShowMissingAgreements] = useState(false);
   const prevCurMoRef = useRef(curMo);
   const prevCurYrRef = useRef(curYr);
   const revenueSectionRef = useRef<HTMLElement | null>(null);
@@ -280,6 +283,10 @@ export default function ReportsTab({
     payments,
     expenses,
   }), [expenses, payments, students, tuitionAgreements, tuitionAsOfDate, tuitionPeriods]);
+  const tuitionRowsNeedingAttention = useMemo(
+    () => monthlyTuitionAsOf.rows.filter(row => row.status !== 'cancelled' && (row.balance > 0 || row.historyNeedsReview || row.requiresReview)),
+    [monthlyTuitionAsOf.rows],
+  );
   const tuitionCycleStates = useMemo(() => students.map(student => getTuitionAccountState({
     student,
     classes: uClasses,
@@ -332,7 +339,7 @@ export default function ReportsTab({
         ['Công nợ theo kỳ', 'Quá hạn', monthlyTuitionAsOf.overdueBalance, 'Kỳ còn dư sau ngày kết thúc dịch vụ'],
         ['Công nợ theo kỳ', 'Cần rà soát', monthlyTuitionAsOf.reviewBalance, `${monthlyTuitionAsOf.reviewPeriodCount} kỳ; chưa cộng vào công nợ`],
         ['Công nợ theo kỳ', 'Chưa có thỏa thuận', monthlyTuitionAsOf.studentsWithoutAgreement.length, 'Không tự tạo khoản phải thu'],
-        ...monthlyTuitionAsOf.rows.map(row => ['Chi tiết kỳ học phí', `${row.studentId} - ${row.studentName}`, row.balance, `${row.className || 'Chưa xếp lớp'} | T${row.tuitionMonth}/${row.tuitionYear} | ${row.periodStart}–${row.periodEndExclusive} | Phải thu ${row.amountDue} | Đã thu ${row.collected} | Hoàn ${row.refunded}${row.historyNeedsReview ? ' | Cần rà soát lịch sử điều chỉnh' : ''}`]),
+        ...monthlyTuitionAsOf.rows.map(row => ['Chi tiết kỳ học phí', `${row.studentId} - ${row.studentName}`, row.balance, `${row.className || 'Chưa xếp lớp'} | T${row.tuitionMonth}/${row.tuitionYear} | ${periodLabel({ periodStart: row.periodStart, periodEndExclusive: row.periodEndExclusive })} | Phải thu ${fmtVND(row.amountDue)} | Đã thu ${fmtVND(row.collected)} | Hoàn ${fmtVND(row.refunded)}${row.historyNeedsReview ? ' | Cần rà soát lịch sử điều chỉnh' : ''}`]),
         ...monthlyTuitionAsOf.studentsWithoutAgreement.map(student => ['Chưa có thỏa thuận', `${student.id} - ${student.name}`, 0, 'Đang học tại ngày chốt; chưa cấu hình mức thu']),
         ['KPI', 'Thực thu năm', yearRevenue, `${paymentsWithPeriod.filter(({ period }) => period?.y === filterYr).length} phiếu thu`],
         ['KPI', 'Học phí phát sinh năm', monthlyTuitionAccrual.reduce((sum, row) => sum + row.amount, 0), `${monthlyTuitionAccrual.reduce((sum, row) => sum + row.count, 0)} kỳ học phí`],
@@ -422,7 +429,6 @@ export default function ReportsTab({
               <span className="report-as-of-label">Ngày chốt công nợ</span>
               <input type="date" value={tuitionAsOfDate} max={todayBusinessIso()} onChange={event => { if (event.target.value && event.target.value <= todayBusinessIso()) setTuitionAsOfDate(event.target.value); }} aria-label="Ngày chốt công nợ học phí" style={{ height: 32, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 7px', fontSize: 12, color: '#0f172a', background: '#fff' }} />
             </label>
-            {canRebuildTuitionSnapshot && <Button intent="neutral" variant="outline" size="sm" loading={snapshotBusy} onClick={rebuildTuitionSnapshot}>Chốt công nợ cũ</Button>}
             <Button intent="success" size="sm" icon={<Download size={13} />} onClick={handleExport}>CSV</Button>
             <Button intent="danger" size="sm" icon={<Printer size={13} />} onClick={() => window.print()}>
               In T{filterMo}
@@ -496,7 +502,7 @@ export default function ReportsTab({
       <section className="report-section">
         <div className="report-section-head">
           <div>
-            <h3 className="report-section-title">Công nợ học phí theo kỳ tại {tuitionAsOfDate}</h3>
+            <h3 className="report-section-title">Công nợ học phí theo kỳ tại <DateText value={tuitionAsOfDate} /></h3>
             <div style={{ marginTop: 4, fontSize: 11, color: '#64748b' }}>Kỳ dịch vụ quyết định khoản phải thu; ngày thu và hoàn tiền chỉ quyết định dòng tiền đã phát sinh đến ngày chốt.</div>
           </div>
           <span style={{ fontSize: 12, fontWeight: 800, color: '#64748b' }}>{monthlyTuitionAsOf.rows.length} kỳ · {monthlyTuitionAsOf.studentsWithoutAgreement.length} HS chưa có thỏa thuận</span>
@@ -511,8 +517,20 @@ export default function ReportsTab({
           ].map(item => <div key={item.label} style={{ border: '1px solid #eef2f7', borderRadius: 12, padding: '11px 12px', background: '#fbfdff', minWidth: 0 }}><p style={{ margin: 0, fontSize: 11, fontWeight: 900, color: '#94a3b8', textTransform: 'uppercase' }}>{item.label}</p><div style={{ marginTop: 4, fontSize: 17, fontWeight: 900, color: item.tone }}><MoneyText value={item.value} compact /></div></div>)}
         </div>
         {monthlyTuitionAsOf.periodsNeedingHistoryReview > 0 && <div style={{ margin: '0 14px 12px', border: '1px solid #fde68a', borderRadius: 9, padding: '9px 11px', background: '#fffbeb', fontSize: 12, color: '#92400e' }}>{monthlyTuitionAsOf.periodsNeedingHistoryReview} kỳ có số tiền đã điều chỉnh nhưng chưa có nhật ký hiệu lực theo ngày; số dư lịch sử của các kỳ này cần đối chiếu thủ công.</div>}
-        {monthlyTuitionAsOf.rows.length ? <div style={{ overflowX: 'auto', padding: '0 14px 14px' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}><thead><tr>{['Học sinh', 'Tháng HP / kỳ dịch vụ', 'Phải thu', 'Đã thu', 'Hoàn', 'Còn lại', 'Trạng thái'].map(title => <th key={title} style={{ textAlign: title === 'Học sinh' || title === 'Tháng HP / kỳ dịch vụ' ? 'left' : 'right', padding: '8px', color: '#64748b', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{title}</th>)}</tr></thead><tbody>{monthlyTuitionAsOf.rows.filter(row => row.balance > 0 || row.historyNeedsReview || row.requiresReview).map(row => <tr key={`${row.studentId}-${row.periodStart}`}><td style={{ padding: 8, borderBottom: '1px solid #f1f5f9' }}><strong>{row.studentName}</strong><div style={{ color: '#64748b', fontSize: 10 }}>{row.studentId} · {row.className || 'Chưa xếp lớp'}</div></td><td style={{ padding: 8, borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>T{row.tuitionMonth}/{row.tuitionYear} · {row.periodStart} – {row.periodEndExclusive}</td>{[row.amountDue, row.collected, row.refunded, row.balance].map((value, index) => <td key={index} style={{ padding: 8, textAlign: 'right', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{fmtVND(value)}</td>)}<td style={{ padding: 8, textAlign: 'right', borderBottom: '1px solid #f1f5f9', color: row.historyNeedsReview || row.requiresReview ? '#b45309' : row.overdue ? '#b91c1c' : '#475569', whiteSpace: 'nowrap' }}>{row.historyNeedsReview ? 'Rà soát lịch sử' : row.requiresReview ? 'Rà soát kỳ' : row.balance === 0 ? 'Đã đủ' : row.overdue ? 'Quá hạn' : 'Còn nợ'}</td></tr>)}</tbody></table></div> : <EmptyState text="Chưa có kỳ học phí bắt đầu trước ngày chốt" sub="Các khoản thu cũ theo chu kỳ điểm danh không tự chuyển thành kỳ tháng." compact />}
-        {monthlyTuitionAsOf.studentsWithoutAgreement.length > 0 && <div style={{ padding: '0 14px 14px', fontSize: 11, color: '#92400e' }}>Chưa có mức thỏa thuận: {monthlyTuitionAsOf.studentsWithoutAgreement.map(student => `${student.name} (${student.id})`).join(', ')}</div>}
+        {tuitionRowsNeedingAttention.length > 0 ? <>
+          <div style={{ padding: '0 14px 10px', fontSize: 12, color: '#475569' }}>
+            {tuitionRowsNeedingAttention.length} kỳ cần xem · {fmtCompactVNDVi(tuitionRowsNeedingAttention.reduce((sum, row) => sum + row.balance, 0))}
+            <button type="button" onClick={() => setShowTuitionDetails(value => !value)} style={{ marginLeft: 8, border: 0, background: 'transparent', color: '#4f46e5', fontWeight: 800, cursor: 'pointer' }}>
+              {showTuitionDetails ? 'Thu gọn' : 'Xem chi tiết'}
+            </button>
+          </div>
+          {showTuitionDetails && <div style={{ overflowX: 'auto', padding: '0 14px 14px' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}><thead><tr>{['Học sinh', 'Tháng HP / kỳ dịch vụ', 'Phải thu', 'Đã thu', 'Hoàn', 'Còn lại', 'Trạng thái'].map(title => <th key={title} style={{ textAlign: title === 'Học sinh' || title === 'Tháng HP / kỳ dịch vụ' ? 'left' : 'right', padding: '8px', color: '#64748b', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{title}</th>)}</tr></thead><tbody>{tuitionRowsNeedingAttention.map(row => <tr key={`${row.studentId}-${row.periodId}`}><td style={{ padding: 8, borderBottom: '1px solid #f1f5f9' }}><strong>{row.studentName}</strong><div style={{ color: '#64748b', fontSize: 10 }}>{row.studentId} · {row.className || 'Chưa xếp lớp'}</div></td><td style={{ padding: 8, borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>T{row.tuitionMonth}/{row.tuitionYear} · {periodLabel({ periodStart: row.periodStart, periodEndExclusive: row.periodEndExclusive })}</td>{[row.amountDue, row.collected, row.refunded, row.balance].map((value, index) => <td key={index} style={{ padding: 8, textAlign: 'right', borderBottom: '1px solid #f1f5f9', whiteSpace: 'nowrap' }}>{fmtVND(value)}</td>)}<td style={{ padding: 8, textAlign: 'right', borderBottom: '1px solid #f1f5f9', color: row.historyNeedsReview || row.requiresReview ? '#b45309' : row.overdue ? '#b91c1c' : '#475569', whiteSpace: 'nowrap' }}>{row.historyNeedsReview ? 'Rà soát lịch sử' : row.requiresReview ? 'Rà soát kỳ' : row.balance === 0 ? 'Đã đủ' : row.overdue ? 'Quá hạn' : 'Còn nợ'}</td></tr>)}</tbody></table></div>}
+        </> : <EmptyState text="Chưa có kỳ học phí cần xem" sub="Các khoản thu cũ theo chu kỳ điểm danh không tự chuyển thành kỳ tháng." compact />}
+        {monthlyTuitionAsOf.studentsWithoutAgreement.length > 0 && <div style={{ padding: '0 14px 14px', fontSize: 11, color: '#92400e' }}>
+          {monthlyTuitionAsOf.studentsWithoutAgreement.length} học sinh chưa có mức thỏa thuận
+          <button type="button" onClick={() => setShowMissingAgreements(value => !value)} style={{ marginLeft: 8, border: 0, background: 'transparent', color: '#4f46e5', fontWeight: 800, cursor: 'pointer' }}>{showMissingAgreements ? 'Thu gọn' : 'Xem danh sách'}</button>
+          {showMissingAgreements && <div style={{ marginTop: 6 }}>{monthlyTuitionAsOf.studentsWithoutAgreement.map(student => `${student.name} (${student.id})`).join(', ')}</div>}
+        </div>}
       </section>
 
       <div className="report-dashboard-grid">

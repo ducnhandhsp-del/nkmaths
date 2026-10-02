@@ -379,7 +379,8 @@ export function PaymentFormModal({
     .filter(item => String(item.studentId || '') === String(selectedStudent?.id || ''))
     .filter(item => String(item.status || '') !== 'cancelled')
     .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || ''))), [selectedStudent?.id, tuitionPeriods]);
-  const monthlyModelAvailable = studentPeriods.length > 0 || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
+  const studentHasMonthlyRecords = tuitionPeriods.some(item => String(item.studentId || '') === String(selectedStudent?.id || ''));
+  const monthlyModelAvailable = studentHasMonthlyRecords || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
   const classTuition = getClassTuition(selectedClass, baseTuition);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
@@ -463,7 +464,7 @@ export function PaymentFormModal({
       }));
       return;
     }
-    if (studentPeriods.length > 0) return;
+    if (studentPeriods.length > 0 || studentHasMonthlyRecords) return;
     const serviceDate = String(today).slice(0, 10);
     const agreement = tuitionAgreements
       .filter(item => String(item.studentId || '') === selectedStudent.id && String(item.status || 'active') === 'active')
@@ -487,7 +488,7 @@ export function PaymentFormModal({
       ...(existing?.id ? { tuitionPeriodId: existing.id } : {}),
       ...(!prev.soTien || Number(prev.soTien) === baseTuition ? { soTien: Number(existing?.amountDue || agreement.amount || 0) } : {}),
     }));
-  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.periodSelectionRequired, initialPayment?.tuitionPeriodId, open, selectedStudent, studentPeriods, today, tuitionAgreements]);
+  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.periodSelectionRequired, initialPayment?.tuitionPeriodId, open, selectedStudent, studentHasMonthlyRecords, studentPeriods, today, tuitionAgreements]);
 
   useEffect(() => {
     if (!open || editingPayment || monthlyModelAvailable || initialAdditionalReceipt || initialPayment?.periodSelectionRequired || form.additionalReceipt || !selectedStudent || !classTuition) return;
@@ -561,7 +562,7 @@ export function PaymentFormModal({
     >
       <section className="ltn-quick-card">
         {monthlyPeriod && <div style={{ padding: '10px 12px', marginBottom: 12, borderRadius: 12, border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1e3a8a', fontSize: 13 }}>
-          <strong>Kỳ dịch vụ: {form.periodLabel || `${form.periodStart} – ${form.periodEndExclusive}`}</strong><br />Còn phải thu: {Number(form.remainingAmount || 0).toLocaleString('vi-VN')}₫. Ngày thu được ghi riêng trên biên lai.
+          <strong>Kỳ dịch vụ: {form.periodLabel || `${form.periodStart} – ${form.periodEndExclusive}`}</strong><br />Còn phải thu: {fmtVND(Number(form.remainingAmount || 0))}. Ngày thu được ghi riêng trên biên lai.
         </div>}
         {!editingPayment && !monthlyPeriod && intendedCycle && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, padding: '10px 12px', marginBottom: 12, borderRadius: 12, border: '1px solid #c7d2fe', background: '#eef2ff' }}>
@@ -612,7 +613,7 @@ export function PaymentFormModal({
               {studentPeriods.map(period => {
                 const status = getTuitionPeriodStatus(period);
                 const balance = Number(period.balance ?? 0);
-                return <option key={period.id} value={period.id}>{periodLabel(period)} · {Number(period.amountDue || 0).toLocaleString('vi-VN')}₫ · {status === 'paid' ? 'đã đủ' : `còn ${balance.toLocaleString('vi-VN')}₫`}</option>;
+                return <option key={period.id} value={period.id}>{periodLabel(period)} · {fmtVND(Number(period.amountDue || 0))} · {status === 'paid' ? 'đã đủ' : `còn ${fmtVND(balance)}`}</option>;
               })}
             </select>
             <span style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11, lineHeight: 1.35 }}>

@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { Banknote, CalendarDays, DollarSign, Download, Pencil, Plus, ReceiptText, Save, Wallet } from 'lucide-react';
 
 import { Button, Input, Select } from './dsComponents';
-import { normalizePhoneWithLeadingZero } from './helpers';
+import { fmtVND, formatDate, normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
@@ -79,7 +79,7 @@ function parseRuleSchedules(rule: string) {
 }
 
 const pricePlanValue = (plan: RentalPricePlan) => plan.id || `amount:${plan.amount}`;
-const pricePlanLabel = (plan: RentalPricePlan) => `${plan.amount.toLocaleString('vi-VN')}đ — ${plan.airConditioning ? 'Có điều hòa' : 'Không điều hòa'}`;
+const pricePlanLabel = (plan: RentalPricePlan) => `${fmtVND(plan.amount)} — ${plan.airConditioning ? 'Có điều hòa' : 'Không điều hòa'}`;
 
 const statusBadge = (status: string) => {
   if (status === 'paid') return <StatusBadge status="paid" label="Đã thu" tone="success"/>;
@@ -141,9 +141,9 @@ function PaymentModal({ period, saving, onClose, onSave }: {
             <div className="rental-payment-summary">
               <div>
                 <span>Số tiền phiếu thu</span>
-                <strong>{period.balance.toLocaleString('vi-VN')}đ</strong>
+                <strong>{fmtVND(period.balance)}</strong>
               </div>
-              <small>{period.plannedSessions} buổi · {period.unitPrice.toLocaleString('vi-VN')}đ/buổi</small>
+              <small>{period.plannedSessions} buổi · {fmtVND(period.unitPrice)}/buổi</small>
             </div>
 
             <div className="ltn-inline-pair">
@@ -191,7 +191,7 @@ const RentalReceiptImageTemplate = forwardRef<HTMLDivElement, { payment: RentalP
     ['Người nộp', row.renterName || '---'],
     ['Phòng / suất thuê', `${row.roomName || 'Phòng học'} · ${row.name}`],
     ['Kỳ thu', `${dmy(row.period.startDate)} – ${dmy(row.period.endDate)}`],
-    ['Số buổi / đơn giá', `${row.period.plannedSessions} buổi · ${row.period.unitPrice.toLocaleString('vi-VN')}đ`],
+    ['Số buổi / đơn giá', `${row.period.plannedSessions} buổi · ${fmtVND(row.period.unitPrice)}`],
     ['Hình thức', paymentMethod],
     ['Ghi chú', payment.note || 'Không có'],
   ];
@@ -203,7 +203,7 @@ const RentalReceiptImageTemplate = forwardRef<HTMLDivElement, { payment: RentalP
       </header>
       <div className="ltn-finance-document-body">
         <div className="ltn-finance-document-rows">{rows.map(([label, value]) => <div className="ltn-finance-document-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
-        <div className="ltn-finance-document-amount"><span>Số tiền đã thu</span><strong>{payment.amount.toLocaleString('vi-VN')}đ</strong></div>
+        <div className="ltn-finance-document-amount"><span>Số tiền đã thu</span><strong>{fmtVND(payment.amount)}</strong></div>
       </div>
     </article>
   </FinanceDocumentTemplate>;
@@ -264,7 +264,7 @@ function VoidPaymentModal({ payment, saving, onClose, onSave }: {
       setError(saveError instanceof Error ? saveError.message : 'Không thể hủy phiếu thu.');
     }
   };
-  return <ModalForm open={!!payment} onClose={onClose} onSubmit={submit} title="Hủy phiếu thu" subtitle={payment ? `${payment.date} · ${payment.amount.toLocaleString('vi-VN')}đ` : ''} submitLabel="Xác nhận hủy" isSaving={saving}>
+  return <ModalForm open={!!payment} onClose={onClose} onSubmit={submit} title="Hủy phiếu thu" subtitle={payment ? `${dmy(payment.date)} · ${fmtVND(payment.amount)}` : ''} submitLabel="Xác nhận hủy" isSaving={saving}>
     <div style={{ padding: '10px 12px', marginBottom: 12, border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#9f1239', fontSize: 12, fontWeight: 750 }}>Hủy phiếu sẽ trả kỳ thuê về chưa thu và được lưu audit.</div>
     {error && <div style={{ color: '#be123c', fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{error}</div>}
     <Input label="Lý do hủy" value={reason} onChange={setReason}/>
@@ -373,7 +373,7 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
             <Select label="Số buổi/tuần" value={count} onChange={setCount} options={[{ value: '2', label: '2 buổi/tuần' }, { value: '3', label: '3 buổi/tuần' }]}/>
           </div>
           {selectedPlan && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 10, padding: '9px 11px', borderRadius: 9, background: selectedPlan.airConditioning ? '#fff7ed' : '#ecfdf5', color: '#475569', fontSize: 12, fontWeight: 750 }}>
-            <span>{selectedPlan.airConditioning && basePlan ? `${basePlan.amount.toLocaleString('vi-VN')}đ + ${(selectedPlan.amount - basePlan.amount).toLocaleString('vi-VN')}đ điều hòa` : 'Không điều hòa'}</span>
+            <span>{selectedPlan.airConditioning && basePlan ? `${fmtVND(basePlan.amount)} + ${fmtVND(selectedPlan.amount - basePlan.amount)} điều hòa` : 'Không điều hòa'}</span>
             <MoneyText value={selectedPlan.amount}/>
           </div>}
         </section>
@@ -545,9 +545,9 @@ export default function RoomRentalTab(props: Props) {
         width={720}
         summary={<div className="rental-detail-summary">
           <DetailMetric label="Số buổi" value={selected.period.plannedSessions} tone="sky" valueSize={18}/>
-          <DetailMetric label="Tiền thuê" value={`${selected.period.due.toLocaleString('vi-VN')}đ`} tone="violet" valueSize={18} truncate/>
-          <DetailMetric label="Đã thu" value={`${selected.period.paid.toLocaleString('vi-VN')}đ`} tone="emerald" valueSize={18} truncate/>
-          <DetailMetric label="Còn thu" value={`${selected.period.balance.toLocaleString('vi-VN')}đ`} tone={selected.period.balance > 0 ? 'amber' : 'emerald'} valueSize={18} truncate/>
+          <DetailMetric label="Tiền thuê" value={fmtVND(selected.period.due)} tone="violet" valueSize={18} truncate/>
+          <DetailMetric label="Đã thu" value={fmtVND(selected.period.paid)} tone="emerald" valueSize={18} truncate/>
+          <DetailMetric label="Còn thu" value={fmtVND(selected.period.balance)} tone={selected.period.balance > 0 ? 'amber' : 'emerald'} valueSize={18} truncate/>
         </div>}
       >
         <div className="rental-detail-content">
@@ -560,17 +560,17 @@ export default function RoomRentalTab(props: Props) {
               </div>
               <div className="rental-detail-meta-item">
                 <p className="rental-detail-meta-label">Thời hạn thuê</p>
-                <p className="rental-detail-meta-value">{selected.startDate}–{selected.endDate}</p>
+                <p className="rental-detail-meta-value">{dmy(selected.startDate)}–{dmy(selected.endDate)}</p>
                 <p className="rental-detail-meta-note">Đến hết thời hạn đã đăng ký</p>
               </div>
               <div className="rental-detail-meta-item">
                 <p className="rental-detail-meta-label">Kỳ tháng</p>
-                <p className="rental-detail-meta-value">{selected.period.startDate}–{selected.period.endDate}</p>
+                <p className="rental-detail-meta-value">{dmy(selected.period.startDate)}–{dmy(selected.period.endDate)}</p>
                 <p className="rental-detail-meta-note">Buổi cuối {selected.period.lastSessionDate || '—'}</p>
               </div>
               <div className="rental-detail-meta-item">
                 <p className="rental-detail-meta-label">Đơn giá</p>
-                <p className="rental-detail-meta-value">{selected.unitPrice.toLocaleString('vi-VN')}đ/buổi</p>
+                <p className="rental-detail-meta-value">{fmtVND(selected.unitPrice)}/buổi</p>
                 <p className="rental-detail-meta-note">{selectedPricePlan?.airConditioning ? 'Có điều hòa · +10.000đ' : 'Không điều hòa'}</p>
               </div>
             </div>
@@ -609,12 +609,12 @@ export default function RoomRentalTab(props: Props) {
                   <div className="rental-receipt-field"><span>Người thuê</span><b>{selected.renterName}</b></div>
                   <div className="rental-receipt-field"><span>Liên hệ</span><b>{normalizePhoneWithLeadingZero(selected.renterPhone) || 'Chưa cập nhật'}</b></div>
                   <div className="rental-receipt-field"><span>Phòng / suất</span><b>{selected.roomName} · {selected.name}</b></div>
-                  <div className="rental-receipt-field"><span>Kỳ thu</span><b>{selected.period.startDate}–{selected.period.endDate}</b></div>
-                  <div className="rental-receipt-field"><span>Ngày thu</span><b>{payment.date}</b></div>
+                  <div className="rental-receipt-field"><span>Kỳ thu</span><b>{dmy(selected.period.startDate)}–{dmy(selected.period.endDate)}</b></div>
+                  <div className="rental-receipt-field"><span>Ngày thu</span><b>{dmy(payment.date)}</b></div>
                   <div className="rental-receipt-field"><span>Phương thức</span><b>{payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}</b></div>
                   <div className="rental-receipt-field"><span>Trạng thái</span><b>Đã xác nhận</b></div>
                   <div className="rental-receipt-field"><span>Ghi chú</span><b>{payment.note || 'Không có ghi chú'}</b></div>
-                  <div className="rental-receipt-field"><span>Thời điểm tạo</span><b>{payment.createdAt ? new Date(payment.createdAt).toLocaleString('vi-VN') : 'Chưa cập nhật'}</b></div>
+                  <div className="rental-receipt-field"><span>Thời điểm tạo</span><b>{payment.createdAt ? formatDate(payment.createdAt) : 'Chưa cập nhật'}</b></div>
                 </div>
               </article>)}
           </section>

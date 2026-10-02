@@ -18,6 +18,7 @@ const result = buildTuitionAsOfReport({
 
 assert.equal(result.totalDue, 2_000_000);
 assert.equal(result.totalCollected, 1_000_000, 'cash received after the as-of date is excluded');
+assert.equal(result.actualReceived, 1_000_000, 'actual received follows receipt date');
 assert.equal(result.totalBalance, 1_000_000);
 assert.equal(result.overdueBalance, 1_000_000);
 assert.deepEqual(result.studentsWithoutAgreement.map(student => student.id), ['HS2']);
@@ -74,4 +75,20 @@ const legacyAdjustment = buildTuitionAsOfReport({
 });
 assert.equal(legacyAdjustment.totalBalance, 0, 'legacy balance with no effective-date adjustment history needs review');
 assert.equal(legacyAdjustment.reviewPeriodCount, 1);
+
+const cancelledOnly = buildTuitionAsOfReport({
+  asOfDate: '2026-09-01', students: [{ id: 'HS-CANCELLED', name: 'Cancelled', status: 'active', startDate: '2026-06-15', endDate: '' } as any],
+  agreements: [], payments: [], expenses: [],
+  periods: [{ id: 'period-cancelled', studentId: 'HS-CANCELLED', periodStart: '2026-08-01', periodEndExclusive: '2026-09-01', amountDue: 600_000, balance: 600_000, status: 'cancelled' } as any],
+});
+assert.equal(cancelledOnly.rows[0]?.status, 'cancelled');
+assert.equal(cancelledOnly.totalBalance, 0, 'cancelled-only monthly records do not become legacy debt');
+
+const prepayment = buildTuitionAsOfReport({
+  asOfDate: '2026-08-05', students: [{ id: 'HS-PREPAY', name: 'Prepay', status: 'active', startDate: '2026-09-01', endDate: '' } as any],
+  agreements: [], payments: [{ id: 'future-payment', studentId: 'HS-PREPAY', date: '2026-08-05', tuitionPeriodId: 'period-future', amount: 600_000, status: 'confirmed' } as any], expenses: [],
+  periods: [{ id: 'period-future', studentId: 'HS-PREPAY', periodStart: '2026-09-01', periodEndExclusive: '2026-10-01', amountDue: 600_000, balance: 600_000, status: 'upcoming' } as any],
+});
+assert.equal(prepayment.rows.length, 0, 'future service is excluded from accrued debt');
+assert.equal(prepayment.actualReceived, 600_000, 'prepayment remains actual cash received');
 console.log('monthly tuition as-of reporting tests passed');

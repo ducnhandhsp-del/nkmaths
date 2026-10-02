@@ -3,7 +3,7 @@ import ClassesTab from './ClassesTab';
 import StudentsTab from './StudentsTab';
 import TeachersTab from './TeachersTab';
 import { ToolbarTabs } from './uiSystem';
-import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog, TrainingSub } from './types';
+import type { ClassRecord, DeleteTarget, Expense, Payment, Student, Teacher, TeachingLog, TrainingSub, TuitionPeriodRecord } from './types';
 
 type StudentFocus = 'all' | 'unassigned';
 type ClassFocus = 'all' | 'missingTeacher';
@@ -45,6 +45,8 @@ interface Props {
   students: Student[];
   teachers: Teacher[];
   payments: Payment[];
+  expenses?: Expense[];
+  tuitionPeriods?: TuitionPeriodRecord[];
   tlogs: TeachingLog[];
   curMo: number;
   curYr: number;
@@ -129,6 +131,8 @@ export default function LearningTab(props: Props) {
           curMo={props.curMo}
           curYr={props.curYr}
           payments={props.payments}
+          expenses={props.expenses}
+          tuitionPeriods={props.tuitionPeriods}
           tlogs={props.tlogs}
           baseTuition={props.baseTuition}
           toolbarPrefix={toolbarTabs}
@@ -139,6 +143,8 @@ export default function LearningTab(props: Props) {
           uClasses={displayedClasses}
           students={props.students}
           payments={props.payments}
+          expenses={props.expenses}
+          tuitionPeriods={props.tuitionPeriods}
           tlogs={props.tlogs}
           curMo={props.curMo}
           curYr={props.curYr}
@@ -163,6 +169,8 @@ export default function LearningTab(props: Props) {
           students={props.students}
           uClasses={props.uClasses}
           payments={props.payments}
+          expenses={props.expenses}
+          tuitionPeriods={props.tuitionPeriods}
           tlogs={props.tlogs}
           curMo={props.curMo}
           curYr={props.curYr}

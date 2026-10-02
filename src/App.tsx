@@ -693,7 +693,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             {screen === 'overview' && (
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab
-                  students={students} payments={payments}
+                  students={students} payments={payments} expenses={expenses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods}
                   tlogs={tlogs} uClasses={uClasses}
                   curMo={d.curMo} curYr={d.curYr} baseTuition={baseTuition}
                   goTraining={goTraining} goOperations={goOperations} goFinance={goFinance} isPaid={d.isPaid}
@@ -776,8 +776,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   key={trainingSubtab}
                   trainingSubtab={trainingSubtab}
                   setTrainingSubtab={setTrainingSubtab}
-                  uClasses={uClasses} students={students}
-                  teachers={teachers} payments={payments} tlogs={tlogs}
+                   uClasses={uClasses} students={students}
+                   teachers={teachers} payments={payments} expenses={expenses} tuitionPeriods={tuitionPeriods} tlogs={tlogs}
                   curMo={d.curMo} curYr={d.curYr}
                   baseTuition={baseTuition}
                   qCls={d.qCls} setQCls={d.setQCls}

@@ -3,12 +3,13 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, UserPlus } from 'lucide-react';
-import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
+import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode, localDateStr } from './helpers';
 import { getTuitionAccountState } from './measures';
 import { Pager, Button, Select } from './dsComponents';
 import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge, ZaloMark } from './uiSystem';
-import type { Student, Payment, TeachingLog } from './types';
+import type { Student, Payment, TeachingLog, Expense, TuitionPeriodRecord } from './types';
 import type { TuitionAccountState } from './measures';
+import { buildTuitionAsOfReport, summarizeTuitionRows, type TuitionStudentSummary } from './monthlyTuitionReporting';
 
 interface Props {
   filtS: Student[];
@@ -29,6 +30,8 @@ interface Props {
   curMo?: number;
   curYr?: number;
   payments: Payment[];
+  expenses?: Expense[];
+  tuitionPeriods?: TuitionPeriodRecord[];
   tlogs: TeachingLog[];
   baseTuition: number;
   embedded?: boolean;
@@ -44,7 +47,14 @@ function classSummary(raw: string) {
   return { primary: classes[0], extra: classes.length - 1 };
 }
 
-function TuitionCycleBadge({ state }: { state?: TuitionAccountState }) {
+function TuitionCycleBadge({ state, monthly }: { state?: TuitionAccountState; monthly?: TuitionStudentSummary }) {
+  if (monthly?.hasMonthlyModel) {
+    if (monthly.status === 'needs_review') return <StatusBadge domain="tuition" status="needs_review" label="Cần đối soát" tone="warning" />;
+    if (monthly.status === 'overdue') return <StatusBadge domain="tuition" status="overdue" label="Quá hạn" tone="danger" />;
+    if (monthly.status === 'due') return <StatusBadge domain="tuition" status="due" label={`Cần thu ${monthly.rows.filter(row => row.balance > 0).length} kỳ`} tone="warning" />;
+    if (monthly.status === 'paid') return <StatusBadge domain="tuition" status="paid" label="Đã thu" tone="success" />;
+    return <StatusBadge domain="tuition" status="not_due" label="Chưa đến kỳ" tone="neutral" />;
+  }
   if (!state) return <span style={{ color: '#94a3b8', fontWeight: 800 }}>—</span>;
   const current = state.currentCycle;
   if (state.reviewReasons.length > 0) return <StatusBadge domain="tuition" status="needs_review" label="Cần đối soát" tone="warning" />;
@@ -54,7 +64,7 @@ function TuitionCycleBadge({ state }: { state?: TuitionAccountState }) {
   if (state.status === 'needs_review') return <StatusBadge domain="tuition" status="needs_review" label="Cần kiểm tra" tone="warning" />;
   if (state.status === 'no_schedule') return <StatusBadge domain="tuition" status="no_schedule" label="Chưa có lịch" tone="neutral" />;
   if (state.status === 'inactive') return <StatusBadge domain="tuition" status="inactive" label="Đã nghỉ" tone="neutral" />;
-  return <StatusBadge domain="tuition" status="not_due" label={`CK${current.cycleIndex} · ${current.done}/${state.target}`} tone="neutral" />;
+  return <StatusBadge domain="tuition" status="not_due" label={`${current.done}/${state.target} buổi tham khảo`} tone="neutral" />;
 }
 
 export default function StudentsTab({
@@ -73,6 +83,8 @@ export default function StudentsTab({
   onAddStudent,
   onBulkTransfer,
   payments,
+  expenses = [],
+  tuitionPeriods = [],
   tlogs,
   baseTuition,
   embedded = false,
@@ -102,6 +114,13 @@ export default function StudentsTab({
     tlogs,
     baseTuition,
   })])), [baseTuition, payments, students, tlogs, uClasses]);
+
+  const monthlySummaryByStudent = useMemo(() => {
+    if (!tuitionPeriods.length) return new Map<string, TuitionStudentSummary>();
+    const report = buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses });
+    const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
+    return new Map(students.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, report.rows, true)]));
+  }, [expenses, payments, students, tuitionPeriods]);
 
   const displayed = useMemo(() => {
     return filtS.filter(s => {
@@ -209,7 +228,7 @@ export default function StudentsTab({
       label: 'Học phí',
       align: 'center' as const,
       width: 98,
-      render: (_: unknown, student: Student) => <TuitionCycleBadge state={tuitionStateByStudent.get(student.id)} />,
+      render: (_: unknown, student: Student) => <TuitionCycleBadge state={tuitionStateByStudent.get(student.id)} monthly={monthlySummaryByStudent.get(student.id)} />,
     },
     {
       key: 'actions',
@@ -252,7 +271,7 @@ export default function StudentsTab({
         );
       },
     },
-  ], [onBulkTransfer, tuitionStateByStudent]);
+  ], [monthlySummaryByStudent, onBulkTransfer, tuitionStateByStudent]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
@@ -337,6 +356,7 @@ export default function StudentsTab({
             const inactive = !isStudentActive(s);
             const zaloPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
             const tuitionState = tuitionStateByStudent.get(s.id);
+            const monthlySummary = monthlySummaryByStudent.get(s.id);
             const summary = classSummary(s.classId);
             const primaryClass = summary?.primary || 'HS';
             const parentLabel = s.parentName ? `PH: ${s.parentName}` : 'Chưa có PH';
@@ -346,7 +366,7 @@ export default function StudentsTab({
                 key={s.id}
                 marker={<MobileRecordMarker tone={inactive ? 'neutral' : 'primary'}>{primaryClass}</MobileRecordMarker>}
                 title={capitalizeName(s.name)}
-                right={<TuitionCycleBadge state={tuitionState} />}
+                right={<TuitionCycleBadge state={tuitionState} monthly={monthlySummary} />}
                 meta={parentLabel}
                 note={(
                   <span style={{ color: zaloPhone.length >= 9 ? '#047857' : '#b45309' }}>

@@ -10,6 +10,7 @@ export type TuitionAsOfPeriod = TuitionPeriodRecord & {
 
 export type TuitionAsOfRow = {
   studentId: string;
+  periodId: string;
   studentName: string;
   className: string;
   periodStart: string;
@@ -19,7 +20,9 @@ export type TuitionAsOfRow = {
   amountDue: number;
   collected: number;
   refunded: number;
+  overpayment: number;
   balance: number;
+  status: 'upcoming' | 'unpaid' | 'partial' | 'paid' | 'overdue' | 'waived' | 'cancelled' | 'reviewRequired';
   overdue: boolean;
   historyNeedsReview: boolean;
   requiresReview: boolean;
@@ -30,6 +33,8 @@ export type TuitionAsOfReport = {
   rows: TuitionAsOfRow[];
   totalDue: number;
   totalCollected: number;
+  actualReceived: number;
+  totalOverpayment: number;
   totalBalance: number;
   overdueBalance: number;
   reviewBalance: number;
@@ -50,6 +55,40 @@ const isoDate = (value: unknown): string => {
 
 const confirmed = (status: unknown) => !status || ['confirmed', 'active', 'paid', 'đã thu', 'đã chi'].includes(String(status).trim().toLocaleLowerCase('vi'));
 
+export type TuitionStudentSummary = {
+  hasMonthlyModel: boolean;
+  status: 'paid' | 'due' | 'overdue' | 'needs_review' | 'not_due';
+  outstanding: number;
+  due: number;
+  overdue: number;
+  overpayment: number;
+  review: number;
+  rows: TuitionAsOfRow[];
+};
+
+export function summarizeTuitionRows(studentId: string, rows: TuitionAsOfRow[], hasMonthlyModel: boolean): TuitionStudentSummary {
+  const scoped = rows.filter(row => row.studentId === studentId);
+  const activeRows = scoped.filter(row => row.status !== 'cancelled');
+  const review = activeRows.filter(row => row.requiresReview || row.outsideEnrollment);
+  const collectible = activeRows.filter(row => !row.requiresReview && !row.outsideEnrollment);
+  const outstanding = collectible.reduce((sum, row) => sum + row.balance, 0);
+  const due = collectible.filter(row => row.status === 'unpaid' || row.status === 'partial').reduce((sum, row) => sum + row.balance, 0);
+  const overdue = collectible.filter(row => row.status === 'overdue').reduce((sum, row) => sum + row.balance, 0);
+  const overpayment = activeRows.reduce((sum, row) => sum + row.overpayment, 0);
+  const status: TuitionStudentSummary['status'] = !hasMonthlyModel
+    ? 'not_due'
+    : review.length > 0
+      ? 'needs_review'
+      : overdue > 0
+        ? 'overdue'
+        : outstanding > 0
+          ? 'due'
+          : collectible.length > 0
+            ? 'paid'
+            : 'not_due';
+  return { hasMonthlyModel, status, outstanding, due, overdue, overpayment, review: review.reduce((sum, row) => sum + row.balance, 0), rows: scoped };
+}
+
 export function buildTuitionAsOfReport(args: {
   asOfDate: string;
   students: Student[];
@@ -61,33 +100,10 @@ export function buildTuitionAsOfReport(args: {
   const asOf = isoDate(args.asOfDate);
   const studentById = new Map(args.students.map(student => [student.id, student]));
   const periodKey = (studentId: unknown, periodId: unknown) => `${String(studentId ?? '')}/${String(periodId ?? '')}`;
-  const paymentsByPeriod = new Map<string, Payment[]>();
-  for (const payment of args.payments) {
-    const paidDate = isoDate(payment.date || '');
-    if (!payment.tuitionPeriodId || !confirmed(payment.status) || !paidDate || paidDate > asOf) continue;
-    const key = periodKey(payment.studentId, payment.tuitionPeriodId);
-    const rows = paymentsByPeriod.get(key) || [];
-    rows.push(payment);
-    paymentsByPeriod.set(key, rows);
-  }
   const paymentById = new Map(args.payments.map(payment => [payment.id, payment]));
-  const refundsByPeriod = new Map<string, number>();
-  for (const expense of args.expenses) {
-    const expenseDate = isoDate(expense.date);
-    if (!confirmed(expense.status) || !String(expense.sourceType || '').toLowerCase().includes('tuition_refund') || !expenseDate || expenseDate > asOf) continue;
-    const sourcePaymentId = String(expense.linkedPaymentId || '');
-    const payment = paymentById.get(sourcePaymentId);
-    const periodId = String((expense as Expense & { tuitionPeriodId?: string }).tuitionPeriodId || payment?.tuitionPeriodId || '');
-    const studentId = String(payment?.studentId || (expense as Expense & { studentId?: string }).studentId || '');
-    if (periodId && studentId) {
-      const direction = String(expense.sourceType).includes('reversal') ? -1 : 1;
-      const key = periodKey(studentId, periodId);
-      refundsByPeriod.set(key, (refundsByPeriod.get(key) || 0) + direction * Math.abs(Number(expense.amount) || 0));
-    }
-  }
 
   const rows = args.periods
-    .filter(period => period.status !== 'cancelled' && isoDate(period.periodStart) && isoDate(period.periodStart) <= asOf)
+    .filter(period => isoDate(period.periodStart) && isoDate(period.periodStart) <= asOf)
     .map(period => {
       const start = isoDate(period.periodStart);
       const businessMonth = getTuitionPeriodMonth(period);
@@ -99,16 +115,41 @@ export function buildTuitionAsOfReport(args: {
       const adjustments = periodAdjustments.filter(item => confirmed(item.status) && Boolean(isoDate(item.effectiveDate)) && isoDate(item.effectiveDate) <= asOf);
       const amountDue = Math.max(0, initialDue + adjustments.reduce((sum, item) => sum + Number(item.amountDelta || 0), 0));
       const key = periodKey(period.studentId, period.id);
-      const paid = (paymentsByPeriod.get(key) || []).reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);
-      const refunded = Math.max(0, refundsByPeriod.get(key) || 0);
+      const paid = args.payments
+        .filter(payment => {
+          const paidDate = isoDate(payment.date || '');
+          return Boolean(payment.tuitionPeriodId) && periodKey(payment.studentId, payment.tuitionPeriodId) === key
+            && confirmed(payment.status) && Boolean(paidDate) && paidDate <= asOf;
+        })
+        .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);
+      const refunded = Math.max(0, args.expenses.reduce((sum, expense) => {
+        const expenseDate = isoDate(expense.date);
+        if (!confirmed(expense.status) || !String(expense.sourceType || '').toLowerCase().includes('tuition_refund') || !expenseDate || expenseDate > asOf) return sum;
+        const sourcePaymentId = String(expense.linkedPaymentId || '');
+        const payment = paymentById.get(sourcePaymentId);
+        const expensePeriodId = String((expense as Expense & { tuitionPeriodId?: string }).tuitionPeriodId || payment?.tuitionPeriodId || '');
+        const expenseStudentId = String(payment?.studentId || (expense as Expense & { studentId?: string }).studentId || '');
+        if (periodKey(expenseStudentId, expensePeriodId) !== key) return sum;
+        const direction = String(expense.sourceType || '').toLowerCase().includes('reversal') ? -1 : 1;
+        return sum + direction * Math.abs(Number(expense.amount) || 0);
+      }, 0));
       const className = period.className || period.classId || '';
       const outsideEnrollment = Boolean((enrollmentStart && start < enrollmentStart) || (enrollmentEnd && start > enrollmentEnd));
       const historyNeedsReview = Boolean((period.adjustmentReason && !periodAdjustments.length) || periodAdjustments.some(item => confirmed(item.status) && !isoDate(item.effectiveDate)));
       const requiresReview = historyNeedsReview || period.status === 'reviewRequired' || outsideEnrollment || Boolean(enrollmentStart && start < enrollmentStart)
         || Boolean(enrollmentEnd && enrollmentEnd < isoDate(period.periodEndExclusive));
       const balance = Math.max(0, amountDue - paid + refunded);
+      const overpayment = Math.max(0, paid - refunded - amountDue);
+      const status: TuitionAsOfRow['status'] = period.status === 'cancelled' ? 'cancelled'
+        : period.status === 'waived' || amountDue <= 0 ? 'waived'
+          : requiresReview ? 'reviewRequired'
+            : asOf < start ? 'upcoming'
+              : balance <= 0 ? 'paid'
+                : isoDate(period.dueDate || period.periodEndExclusive) <= asOf ? 'overdue'
+                  : paid - refunded > 0 ? 'partial' : 'unpaid';
       return {
         studentId: period.studentId,
+        periodId: period.id,
         studentName: studentById.get(period.studentId)?.name || period.studentId,
         className,
         periodStart: start,
@@ -118,8 +159,10 @@ export function buildTuitionAsOfReport(args: {
         amountDue,
         collected: paid,
         refunded,
+        overpayment,
         balance,
-        overdue: !requiresReview && !outsideEnrollment && Boolean(isoDate(period.periodEndExclusive) && asOf >= isoDate(period.periodEndExclusive) && balance > 0),
+        status,
+        overdue: status === 'overdue',
         historyNeedsReview,
         requiresReview,
         outsideEnrollment,
@@ -133,12 +176,20 @@ export function buildTuitionAsOfReport(args: {
       && (!isoDate(agreement.effectiveUntil) || isoDate(agreement.effectiveUntil) > asOf));
   });
 
-  const collectibleRows = rows.filter(row => !row.requiresReview && !row.outsideEnrollment);
-  const reviewRows = rows.filter(row => row.requiresReview || row.outsideEnrollment);
+  const collectibleRows = rows.filter(row => row.status !== 'cancelled' && !row.requiresReview && !row.outsideEnrollment);
+  const reviewRows = rows.filter(row => row.status !== 'cancelled' && (row.requiresReview || row.outsideEnrollment));
+  const actualReceived = args.payments
+    .filter(payment => {
+      const paidDate = isoDate(payment.date || '');
+      return confirmed(payment.status) && Boolean(paidDate) && paidDate <= asOf;
+    })
+    .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);
   return {
     rows,
     totalDue: collectibleRows.reduce((sum, row) => sum + row.amountDue, 0),
     totalCollected: collectibleRows.reduce((sum, row) => sum + row.collected - row.refunded, 0),
+    actualReceived,
+    totalOverpayment: collectibleRows.reduce((sum, row) => sum + row.overpayment, 0),
     totalBalance: collectibleRows.reduce((sum, row) => sum + row.balance, 0),
     overdueBalance: collectibleRows.filter(row => row.overdue).reduce((sum, row) => sum + row.balance, 0),
     reviewBalance: reviewRows.reduce((sum, row) => sum + row.balance, 0),

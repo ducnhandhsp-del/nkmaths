@@ -165,7 +165,10 @@ export const taCls    = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 t
 /* ── Format helpers ── */
 export const fmtVND = (n: number | undefined | null): string => {
   const safe = typeof n === 'number' && isFinite(n) ? n : 0;
-  return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + 'đ';
+  const rounded = Math.round(safe);
+  const sign = rounded < 0 ? '-' : '';
+  const digits = Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${sign}${digits}đ`;
 };
 
 /** Định dạng tiền rút gọn thuần Việt cho báo cáo, tối đa một chữ số thập phân. */
@@ -179,8 +182,7 @@ export const fmtCompactVNDVi = (n: number | undefined | null): string => {
   };
   if (abs >= 1_000_000_000) return compact(abs / 1_000_000_000, 'tỷ');
   if (abs >= 1_000_000) return compact(abs / 1_000_000, 'triệu');
-  if (abs >= 1_000) return compact(abs / 1_000, 'nghìn');
-  return `${safe}đ`;
+  return fmtVND(safe);
 };
 
 export function normalizePaymentMethod(raw: any): string {

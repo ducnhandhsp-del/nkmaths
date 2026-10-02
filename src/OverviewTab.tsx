@@ -25,7 +25,8 @@ import {
   normalizeAttendanceStatus,
 } from './measures';
 import { ActionableKpi, ActionableKpiGrid, EmptyState, MoneyText, PageToolbar } from './uiSystem';
-import type { Student, Payment, TeachingLog, TrainingSub, OperationsSub, FinanceSub } from './types';
+import type { Student, Payment, Expense, TeachingLog, TrainingSub, OperationsSub, FinanceSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
+import { buildTuitionAsOfReport, summarizeTuitionRows } from './monthlyTuitionReporting';
 
 const DAYS_VN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const CA_MINS: Record<string, number> = {
@@ -233,6 +234,9 @@ function InsightItem({
 interface Props {
   students: Student[];
   payments: Payment[];
+  expenses?: Expense[];
+  tuitionAgreements?: TuitionAgreementRecord[];
+  tuitionPeriods?: TuitionPeriodRecord[];
   tlogs: TeachingLog[];
   uClasses: Record<string, any>[];
   curMo: number;
@@ -250,6 +254,9 @@ interface Props {
 export default function OverviewTab({
   students,
   payments,
+  expenses = [],
+  tuitionAgreements = [],
+  tuitionPeriods = [],
   tlogs,
   uClasses,
   curMo,
@@ -271,18 +278,39 @@ export default function OverviewTab({
     tlogs,
     baseTuition,
   })), [baseTuition, payments, students, tlogs, uClasses]);
-  const billableStudents = useMemo(
-    () => tuitionStates.filter(state => state.billable).map(state => state.student),
-    [tuitionStates],
-  );
-  const unpaidStudents = useMemo(
-    () => tuitionStates.filter(state => state.status === 'due' || state.status === 'overdue').map(state => state.student),
-    [tuitionStates],
-  );
-  const debtAmount = useMemo(
-    () => tuitionStates.reduce((sum, state) => sum + state.totalOutstandingAmount, 0),
-    [tuitionStates],
-  );
+  const monthlyTuitionReport = useMemo(() => tuitionPeriods.length > 0 ? buildTuitionAsOfReport({
+    asOfDate: toISO(new Date()),
+    students,
+    agreements: tuitionAgreements,
+    periods: tuitionPeriods,
+    payments,
+    expenses,
+  }) : null, [expenses, payments, students, tuitionAgreements, tuitionPeriods]);
+  const monthlyStudentIds = useMemo(() => new Set(
+    tuitionPeriods.map(period => String(period.studentId || '')),
+  ), [tuitionPeriods]);
+  const billableStudents = useMemo(() => activeStudents.filter(student => {
+    if (monthlyStudentIds.has(student.id)) return (monthlyTuitionReport?.rows || []).some(row => row.studentId === student.id);
+    return tuitionStates.find(state => state.student.id === student.id)?.billable;
+  }), [activeStudents, monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
+  const unpaidStudents = useMemo(() => {
+    const monthlyStudents = activeStudents.filter(student => monthlyStudentIds.has(student.id));
+    const monthlyUnpaid = monthlyStudents.filter(student => {
+      const summary = summarizeTuitionRows(student.id, monthlyTuitionReport?.rows || [], true);
+      return summary.outstanding > 0 && summary.status !== 'needs_review';
+    });
+    const legacyUnpaid = tuitionStates
+      .filter(state => !monthlyStudentIds.has(state.student.id) && (state.status === 'due' || state.status === 'overdue'))
+      .map(state => state.student);
+    return [...monthlyUnpaid, ...legacyUnpaid];
+  }, [activeStudents, monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
+  const debtAmount = useMemo(() => {
+    const monthlyAmount = monthlyTuitionReport?.totalBalance || 0;
+    const legacyAmount = tuitionStates
+      .filter(state => !monthlyStudentIds.has(state.student.id))
+      .reduce((sum, state) => sum + state.totalOutstandingAmount, 0);
+    return monthlyAmount + legacyAmount;
+  }, [monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
 
   const activeClasses = useMemo(
     () => uClasses.filter(c => !['inactive', 'nghi', 'da nghi', 'dong'].includes(norm(c.status || c.TrangThai))),
@@ -379,7 +407,7 @@ export default function OverviewTab({
 
     return [
       dueUnrecordedToday.length > 0 && { id: 'attendance', tone: '#6366f1', title: `${dueUnrecordedToday.length} buổi đã tới giờ chưa ghi`, sub: 'Mở lịch dạy để ghi ngay', onClick: () => goOperations('schedule') },
-      unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo chu kỳ</>, onClick: () => goFinance('debt') },
+      unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
       unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
       missingTeacher > 0 && { id: 'teacher', tone: '#ef4444', title: `${missingTeacher} lớp thiếu giáo viên`, sub: 'Cần phân công giáo viên', onClick: () => goTraining('classes') },
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
