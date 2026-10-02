@@ -54,6 +54,13 @@ export type PaymentCycleContext = {
   attendanceOrdinal: number;
 };
 
+export const shouldBlockLegacyCycleWrite = (input: {
+  hasActiveMonthlyPeriods: boolean;
+  hasArchivedCycles: boolean;
+  cycleExists: boolean;
+  cycleArchived: boolean;
+}) => input.hasActiveMonthlyPeriods || input.cycleArchived || (input.hasArchivedCycles && !input.cycleExists);
+
 export async function resolvePaymentCycle(
   transaction: Transaction,
   db: Firestore,
@@ -80,9 +87,12 @@ export async function resolvePaymentCycle(
 
   const student = studentSnapshot.data() || {};
   const existingCycleData = cycleSnapshot.exists ? cycleSnapshot.data() || {} : {};
-  if (existingCycleData.historicalOnly === true || str(existingCycleData.archiveState).toLowerCase() === 'archived') {
+  const cycleArchived = existingCycleData.historicalOnly === true || str(existingCycleData.archiveState).toLowerCase() === 'archived';
+  if (cycleArchived) {
     throw new HttpsError('failed-precondition', 'Chu kỳ cũ chỉ dùng để xem lịch sử; hãy chọn một kỳ học phí theo tháng.');
   }
+  const monthlyPeriodsSnapshot = await transaction.get(db.collection(`tuitionAccounts/${studentId}/periods`));
+  const hasActiveMonthlyPeriods = monthlyPeriodsSnapshot.docs.some(item => str(item.get('status')).toLowerCase() !== 'cancelled');
   const classId = str(existingCycleData.classId || student.currentClassId);
   if (!classId) throw new HttpsError('failed-precondition', 'Học sinh chưa có lớp để tạo chu kỳ học phí.');
   const classSnapshot = await transaction.get(db.doc(`classes/${classId}`));
@@ -104,6 +114,10 @@ export async function resolvePaymentCycle(
     transaction.get(db.collectionGroup('attendance').where('studentId', '==', studentId)),
   ]);
   const existingCycles = cycleQuery.docs.map(item => ({ id: item.id, data: item.data() }));
+  const hasArchivedCycles = existingCycles.some(item => item.data.historicalOnly === true || str(item.data.archiveState).toLowerCase() === 'archived');
+  if (shouldBlockLegacyCycleWrite({ hasActiveMonthlyPeriods, hasArchivedCycles, cycleExists: cycleSnapshot.exists, cycleArchived })) {
+    throw new HttpsError('failed-precondition', 'Học sinh đã chuyển sang kỳ học phí theo tháng hoặc cycle cũ đã archive; hãy chọn kỳ học phí theo tháng.');
+  }
   const paidOrdinals = new Set<number>();
   existingCycles.forEach(item => {
     const itemOrdinal = tuitionCycleOrdinal(item.id);

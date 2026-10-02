@@ -1,0 +1,16 @@
+{
+  "contractVersion": "tuition-period-month-migration-verify-v1",
+  "projectId": "ltnk-prod-20260728",
+  "planHash": "7ef197cef4ef1c35c0013aec68dd5d061cc2a43d8c9d0c736e32c5e573a922d9",
+  "phase": "post_apply",
+  "periods": {
+    "expected": 323,
+    "remaining": 0
+  },
+  "receipts": {
+    "expected": 159,
+    "remaining": 0
+  },
+  "ok": true,
+  "verifiedAt": "2026-10-02T02:11:29.481Z"
+}

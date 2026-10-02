@@ -38,6 +38,11 @@ function validDate(value) { return /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date
 function active(row) { return str(row.status || 'active').toLowerCase() !== 'inactive' && row.legacyTombstone !== true; }
 function studentClassId(student) { return str(student.currentClassId || student.classId || student.MaLop); }
 function periodId(periodStart) { return `period-${periodStart}`; }
+function periodBusinessMonth(periodEndExclusive) {
+  const end = new Date(`${periodEndExclusive}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() - 1);
+  return { tuitionMonth: end.getUTCMonth() + 1, tuitionYear: end.getUTCFullYear() };
+}
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -99,6 +104,7 @@ function makePeriods(student, rate, startDate, endDate) {
       studentId: student.id,
       periodStart,
       periodEndExclusive,
+      ...periodBusinessMonth(periodEndExclusive),
       amountDue: rate,
       classId: studentClassId(student),
       className: student.className,

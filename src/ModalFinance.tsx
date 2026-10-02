@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getClassTuition, getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
-import { agreementPeriodAt, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
+import { agreementPeriodAt, getTuitionPeriodMonth, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary, ZaloMark } from './uiSystem';
 import type { Student, Payment, Expense, ClassRecord, TeachingLog, FinanceAdjustment } from './types';
@@ -29,6 +29,17 @@ const extractStudentId = (raw: unknown) => {
 };
 
 const classIdOf = (c: ClassRecord | any) => normalizeClassCode(c);
+
+export function initialPaymentAmount(initialPayment: any, baseTuition: number): number | string {
+  if (initialPayment?.isAdditionalReceipt || initialPayment?.periodSelectionRequired) return '';
+  return initialPayment?.soTien ?? baseTuition;
+}
+
+export function selectedPeriodPaymentAmount(period: any): number | string {
+  const balance = Number(period?.balance ?? 0);
+  if (balance <= 0) return '';
+  return balance;
+}
 
 export const safeFilePart = (value: unknown, fallback: string) => {
   const normalized = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
@@ -290,6 +301,7 @@ export function PaymentFormModal({
   const [manualPayer, setManualPayer] = useState(false);
   const [manualClass, setManualClass] = useState(false);
   const [manualCollector, setManualCollector] = useState(false);
+  const initialAdditionalReceipt = Boolean(initialPayment?.isAdditionalReceipt);
 
   useEffect(() => {
     if (!open) return;
@@ -316,7 +328,7 @@ export function PaymentFormModal({
       setForm({
         method: normalizePaymentMethod(initialPayment?.method || 'Chuyển khoản'),
         date: initialPayment?.date ? toInputDate(initialPayment.date) : today,
-        soTien: initialPayment?.soTien || baseTuition,
+        soTien: initialPaymentAmount(initialPayment, baseTuition),
         thangHP: initialPayment?.thangHP || curMo,
         namHP: initialPayment?.namHP || curYr,
         maHS: initialPayment?.maHS || '',
@@ -331,12 +343,14 @@ export function PaymentFormModal({
         periodEndExclusive: initialPayment?.periodEndExclusive || '',
         periodLabel: initialPayment?.periodLabel || '',
         remainingAmount: initialPayment?.remainingAmount,
+        additionalReceipt: initialAdditionalReceipt,
+        periodSelectionRequired: Boolean(initialPayment?.periodSelectionRequired),
       });
       setManualPayer(!!initialPayment?.nguoiNop);
       setManualClass(!!initialPayment?.maLop);
       setManualCollector(!!initialPayment?.nguoiThu);
     }
-  }, [open, editingPayment, initialPayment, baseTuition, today, curMo, curYr]);
+  }, [open, editingPayment, initialPayment, initialAdditionalReceipt, baseTuition, today, curMo, curYr]);
 
   const update = (key: string, value: any) => {
     setForm((prev: any) => ({ ...prev, [key]: value }));
@@ -427,7 +441,7 @@ export function PaymentFormModal({
   }, [open, selectedStudent, selectedClass, manualPayer, manualClass, manualCollector]);
 
   useEffect(() => {
-    if (!open || editingPayment || !selectedStudent || form.tuitionPeriodId || initialPayment?.tuitionPeriodId) return;
+    if (!open || editingPayment || !selectedStudent || form.tuitionPeriodId || initialPayment?.tuitionPeriodId || initialPayment?.periodSelectionRequired) return;
     // A monthly student must stay on the monthly path even when every period is
     // already paid.  The operator can then choose the exact historical period.
     const openPeriods = studentPeriods
@@ -435,6 +449,7 @@ export function PaymentFormModal({
       .filter(item => Number(item.balance ?? 0) > 0);
     const preferred = openPeriods[0];
     if (preferred) {
+      const periodMonth = getTuitionPeriodMonth(preferred);
       setForm(prev => ({
         ...prev,
         agreementId: preferred.agreementId || prev.agreementId || '',
@@ -442,6 +457,7 @@ export function PaymentFormModal({
         periodEndExclusive: preferred.periodEndExclusive || '',
         periodLabel: periodLabel(preferred),
         tuitionPeriodId: preferred.id,
+        ...(periodMonth ? { thangHP: periodMonth.m, namHP: periodMonth.y } : {}),
         remainingAmount: Number(preferred.balance ?? 0),
         ...(!prev.soTien || Number(prev.soTien) === baseTuition ? { soTien: Number(preferred.balance || preferred.amountDue || 0) } : {}),
       }));
@@ -471,14 +487,14 @@ export function PaymentFormModal({
       ...(existing?.id ? { tuitionPeriodId: existing.id } : {}),
       ...(!prev.soTien || Number(prev.soTien) === baseTuition ? { soTien: Number(existing?.amountDue || agreement.amount || 0) } : {}),
     }));
-  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.tuitionPeriodId, open, selectedStudent, studentPeriods, today, tuitionAgreements]);
+  }, [baseTuition, editingPayment, form.date, form.tuitionPeriodId, initialPayment?.periodSelectionRequired, initialPayment?.tuitionPeriodId, open, selectedStudent, studentPeriods, today, tuitionAgreements]);
 
   useEffect(() => {
-    if (!open || editingPayment || initialPayment?.soTien || !selectedStudent || !classTuition) return;
+    if (!open || editingPayment || monthlyModelAvailable || initialAdditionalReceipt || initialPayment?.periodSelectionRequired || form.additionalReceipt || !selectedStudent || !classTuition) return;
     setForm((prev: any) => Number(prev.soTien) === baseTuition || !prev.soTien
       ? { ...prev, soTien: classTuition }
       : prev);
-  }, [baseTuition, classTuition, editingPayment, initialPayment?.soTien, open, selectedStudent]);
+  }, [baseTuition, classTuition, editingPayment, form.additionalReceipt, initialAdditionalReceipt, initialPayment?.periodSelectionRequired, monthlyModelAvailable, open, selectedStudent]);
 
   if (!open) return null;
 
@@ -586,8 +602,10 @@ export function PaymentFormModal({
                 periodStart: period.periodStart || '',
                 periodEndExclusive: period.periodEndExclusive || '',
                 periodLabel: periodLabel(period),
+                ...(getTuitionPeriodMonth(period) ? { thangHP: getTuitionPeriodMonth(period)!.m, namHP: getTuitionPeriodMonth(period)!.y } : {}),
                 remainingAmount: Number(period.balance ?? 0),
-                soTien: prev.soTien && Number(prev.soTien) !== baseTuition ? prev.soTien : Number(period.balance || period.amountDue || 0),
+                additionalReceipt: Number(period.balance ?? 0) <= 0,
+                soTien: selectedPeriodPaymentAmount(period),
               }));
             }}>
               <option value="">Chọn kỳ học phí</option>
@@ -1382,7 +1400,7 @@ export function FinanceDetailModal({ student, classes, payments, tlogs, baseTuit
   const totalPaid = sPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const latestPayment = sPayments[0];
   const contactPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
-  const genericPaymentDraft = { maHS: s.id, maLop: s.classId || '' };
+  const genericPaymentDraft = { maHS: s.id, maLop: s.classId || '', periodSelectionRequired: true };
   const collectibleCycle = cycle.oldestUnpaidCollectibleCycle;
   const collectDraft = collectibleCycle ? {
     maHS: s.id,

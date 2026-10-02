@@ -16,7 +16,7 @@ const environment = args[0];
 const reportPath = arg('--report');
 const projects = { dev: 'ltnk-dev-20260715', staging: 'ltnk-staging-20260715', production: 'ltnk-prod-20260728' };
 const project = projects[environment];
-if (!project) throw new Error('Backup chỉ cho dev/staging.');
+if (!project) throw new Error('Backup chỉ cho dev/staging/production.');
 
 const app = initializeApp({ credential: applicationDefault(), projectId: project });
 const routing = (await getFirestore(app).doc('settings/backendRouting').get()).data() || {};

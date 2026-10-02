@@ -17,6 +17,8 @@ export type TuitionPeriod = {
   agreementId: string;
   periodStart: string;
   periodEndExclusive: string;
+  tuitionMonth?: number;
+  tuitionYear?: number;
   dueDate: string;
   amountDue: number;
   amountPaid: number;
@@ -83,6 +85,21 @@ export function periodLabel(period: Pick<TuitionPeriod, 'periodStart' | 'periodE
   const end = normalizeBusinessDate(period.periodEndExclusive);
   const previousDay = end ? new Date(Date.parse(`${end}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : '';
   return `${formatBusinessDate(period.periodStart)}–${formatBusinessDate(previousDay)}`;
+}
+
+/** Business month follows the inclusive last service date. */
+export function getTuitionPeriodMonth(period: Pick<TuitionPeriod, 'periodEndExclusive'> & { tuitionMonth?: number; tuitionYear?: number }): { m: number; y: number } | null {
+  const storedMonth = Number(period.tuitionMonth);
+  const storedYear = Number(period.tuitionYear);
+  if (Number.isInteger(storedMonth) && storedMonth >= 1 && storedMonth <= 12 && Number.isInteger(storedYear) && storedYear >= 2000 && storedYear <= 2200) {
+    return { m: storedMonth, y: storedYear };
+  }
+  const end = normalizeBusinessDate(period.periodEndExclusive);
+  if (!end) return null;
+  const lastServiceDate = new Date(`${end}T00:00:00Z`);
+  if (!Number.isFinite(lastServiceDate.getTime())) return null;
+  lastServiceDate.setUTCDate(lastServiceDate.getUTCDate() - 1);
+  return { m: lastServiceDate.getUTCMonth() + 1, y: lastServiceDate.getUTCFullYear() };
 }
 
 export function getTuitionPeriodStatus(period: TuitionPeriod, asOf = new Date()): TuitionPeriod['status'] {

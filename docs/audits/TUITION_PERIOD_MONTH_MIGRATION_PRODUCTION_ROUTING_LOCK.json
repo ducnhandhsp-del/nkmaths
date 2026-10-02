@@ -1,0 +1,91 @@
+{
+  "contractVersion": "firebase-routing-control-v1",
+  "environment": "production",
+  "project": "ltnk-prod-20260728",
+  "mode": "lock",
+  "dryRun": false,
+  "reason": "Lock production for tuition period-month metadata migration 7ef197cef4ef",
+  "before": {
+    "globalWriteLocked": false,
+    "readyMode": "standalone",
+    "domains": {
+      "training": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "enrollment": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "operations": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "scores": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "finance": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "reports": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      },
+      "rental": {
+        "state": "FIREBASE_WRITE",
+        "writeSource": "firebase",
+        "writesEnabled": true
+      }
+    }
+  },
+  "after": {
+    "globalWriteLocked": true,
+    "readyMode": "locked",
+    "domains": {
+      "training": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "enrollment": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "operations": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "scores": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "finance": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "reports": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      },
+      "rental": {
+        "state": "FIREBASE_READ",
+        "writeSource": "locked",
+        "writesEnabled": false
+      }
+    }
+  },
+  "verified": true
+}

@@ -256,6 +256,8 @@ export interface TuitionPeriodRecord {
   agreementId: string;
   periodStart: string;
   periodEndExclusive: string;
+  tuitionMonth?: number;
+  tuitionYear?: number;
   dueDate: string;
   amountDue: number;
   originalAmountDue?: number;

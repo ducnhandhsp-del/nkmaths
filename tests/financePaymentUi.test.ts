@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+
+import { initialPaymentAmount, selectedPeriodPaymentAmount } from '../src/ModalFinance';
+import { toDebtActionStatus } from '../src/FinanceTab';
+import { getTuitionPeriodMonth } from '../src/monthlyTuition';
+
+assert.equal(selectedPeriodPaymentAmount({ balance: 500_000, amountDue: 500_000 }), 500_000, 'personal agreement amount is used for an unpaid period');
+assert.equal(initialPaymentAmount({ soTien: 500_000 }, 600_000), 500_000, 'a personal amount is not replaced by the class default');
+assert.equal(initialPaymentAmount({ isAdditionalReceipt: true, soTien: 0 }, 600_000), '', 'a fully paid period requires manual amount entry');
+assert.equal(initialPaymentAmount({ periodSelectionRequired: true }, 600_000), '', 'a period chooser draft does not receive a class default');
+assert.equal(selectedPeriodPaymentAmount({ balance: 0, amountDue: 500_000 }), '', 'a fully paid period is never filled from class tuition');
+assert.equal(selectedPeriodPaymentAmount({ balance: 200_000, amountDue: 500_000 }), 200_000, 'a partially paid period defaults to its remaining balance');
+assert.equal(toDebtActionStatus('unpaid'), 'due', 'an unpaid monthly period exposes the collect action');
+assert.equal(toDebtActionStatus('partial'), 'due', 'a partially paid monthly period exposes the collect action');
+assert.equal(toDebtActionStatus('paid'), 'paid', 'a paid monthly period exposes the receipt/additional receipt action');
+assert.deepEqual(getTuitionPeriodMonth({ periodEndExclusive: '2026-07-15' }), { m: 7, y: 2026 }, '15/06-14/07 belongs to T7');
+assert.deepEqual(getTuitionPeriodMonth({ periodEndExclusive: '2026-09-10' }), { m: 9, y: 2026 }, '10/08-09/09 belongs to T9');
+assert.deepEqual(getTuitionPeriodMonth({ periodEndExclusive: '2026-07-15', tuitionMonth: 8, tuitionYear: 2026 }), { m: 8, y: 2026 }, 'explicit period metadata is authoritative after migration');
+
+console.log('finance payment UI amount tests passed');

@@ -6,7 +6,7 @@ import { runIdempotentCommand } from '../shared/idempotency';
 import { parseWriteCommand } from '../shared/mutations';
 import { hasCapability, requireCapability } from '../shared/permissions';
 import { resolvePaymentCycle, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './tuitionCycles';
-import { executeMonthlyTuitionWrite } from './monthlyTuition';
+import { executeMonthlyTuitionWrite, tuitionPeriodBusinessMonth } from './monthlyTuition';
 
 export const FINANCE_WRITE_CONTRACT = 'finance-write-v1' as const;
 type Row = Record<string, unknown>;
@@ -129,6 +129,11 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           if (str(period.status) === 'waived') throw new HttpsError('failed-precondition', 'Kỳ học phí đã được miễn.');
           const paidDate = date(payload.paidDate || payload.date);
           const paidAmount = amount(payload.amount);
+          const storedMonth = Number(period.tuitionMonth);
+          const storedYear = Number(period.tuitionYear);
+          const businessMonth = Number.isInteger(storedMonth) && storedMonth >= 1 && storedMonth <= 12 && Number.isInteger(storedYear) && storedYear >= 2000 && storedYear <= 2200
+            ? { tuitionMonth: storedMonth, tuitionYear: storedYear }
+            : tuitionPeriodBusinessMonth(str(period.periodEndExclusive));
           const classId = str(payload.classId || period.classId);
           const [classSnapshot, studentSnapshot, paymentQuery] = await Promise.all([
             classId ? transaction.get(db.doc(`classes/${classId}`)) : Promise.resolve(null),
@@ -146,6 +151,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             receiptNumber: str(payload.receiptNumber) || paymentId,
             studentId, classId, teacherId: str(payload.teacherId) || str(classSnapshot?.get('teacherId')),
             tuitionPeriodId, paidDate, paidAt: confirmed ? now : null,
+            ...businessMonth,
             periodStart: str(period.periodStart), periodEndExclusive: str(period.periodEndExclusive),
             amount: paidAmount, method: paymentMethod(payload.method),
             payerName: str(payload.payerName), collectorName: str(payload.collectorName),
@@ -155,7 +161,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
               documentType: 'receipt', documentNumber: str(payload.receiptNumber) || paymentId,
               documentDate: paidDate, studentId, studentName: str(studentSnapshot.get('name')) || studentId,
               classId, className: str(classSnapshot?.get('name') || period.className || classId),
-              tuitionPeriodId, periodStart: str(period.periodStart), periodEndExclusive: str(period.periodEndExclusive),
+              tuitionPeriodId, periodStart: str(period.periodStart), periodEndExclusive: str(period.periodEndExclusive), ...businessMonth,
               amount: paidAmount, method: paymentMethod(payload.method), payerName: str(payload.payerName),
               collectorName: str(payload.collectorName), description: str(payload.description), status,
             },

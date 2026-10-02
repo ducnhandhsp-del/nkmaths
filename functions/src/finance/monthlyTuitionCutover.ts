@@ -85,7 +85,11 @@ export function planMonthlyTuitionCutover(input: {
       const periodEndExclusive = cutoverAnchoredDate(effectiveFrom, agreement.anchorDay, offset + 1);
       if (periodStart >= effectiveFrom && (!effectiveUntil || periodStart < effectiveUntil)) {
         if (studentEndDate && studentEndDate <= periodStart) break;
-        const reviewRequired = Boolean((studentEndDate && studentEndDate < periodEndExclusive) || (effectiveUntil && effectiveUntil < periodEndExclusive));
+      const reviewRequired = Boolean((studentEndDate && studentEndDate < periodEndExclusive) || (effectiveUntil && effectiveUntil < periodEndExclusive));
+        const lastServiceDate = new Date(`${periodEndExclusive}T00:00:00Z`);
+        lastServiceDate.setUTCDate(lastServiceDate.getUTCDate() - 1);
+        const tuitionMonth = lastServiceDate.getUTCMonth() + 1;
+        const tuitionYear = lastServiceDate.getUTCFullYear();
         const classId = student.currentClassId || student.classId || '';
         const className = input.classNames?.[classId] || classId;
         const id = `period-${periodStart}`;
@@ -96,6 +100,8 @@ export function planMonthlyTuitionCutover(input: {
           agreementId: agreement.id,
           periodStart,
           periodEndExclusive,
+          tuitionMonth,
+          tuitionYear,
           dueDate: periodEndExclusive,
           originalAmountDue: agreement.amount,
           adjustmentTotal: 0,

@@ -1,0 +1,38 @@
+{
+  "contractVersion": "tuition-period-month-audit-v1",
+  "projectId": "ltnk-prod-20260728",
+  "auditedAt": "2026-10-02T02:11:31.643Z",
+  "asOf": "2026-10-02",
+  "readOnly": true,
+  "periods": {
+    "total": 323,
+    "metadataMissing": 0,
+    "metadataMismatch": 0,
+    "rows": []
+  },
+  "receipts": {
+    "total": 172,
+    "linked": 171,
+    "unlinked": 1,
+    "metadataMissing": 0,
+    "metadataMismatch": 0,
+    "missingPeriod": 0,
+    "rows": []
+  },
+  "parity": {
+    "confirmedReceiptCount": 172,
+    "confirmedReceiptTotal": 105350000,
+    "linkedReceiptTotal": 104750000
+  },
+  "unlinkedReceipts": [
+    {
+      "paymentId": "PT-260718-HS045-F5RS",
+      "studentId": "HS045",
+      "paidDate": "2026-07-17",
+      "amount": 600000,
+      "tuitionMonth": 7,
+      "tuitionYear": 2026
+    }
+  ],
+  "recommendation": "Chỉ migration metadata của kỳ/phiếu có tuitionPeriodId và expectedMonth xác định; giữ nguyên amount, paidDate, receipt id, status và tuitionPeriodId. Phiếu chưa gắn kỳ cần audit legacy riêng."
+}

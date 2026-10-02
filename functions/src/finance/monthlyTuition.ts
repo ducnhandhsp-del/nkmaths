@@ -33,6 +33,13 @@ const todayInBusinessTimezone = () => {
   return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
+export function tuitionPeriodBusinessMonth(periodEndExclusive: string): { tuitionMonth: number; tuitionYear: number } {
+  const end = businessDate(periodEndExclusive);
+  const lastServiceDate = new Date(`${end}T00:00:00Z`);
+  lastServiceDate.setUTCDate(lastServiceDate.getUTCDate() - 1);
+  return { tuitionMonth: lastServiceDate.getUTCMonth() + 1, tuitionYear: lastServiceDate.getUTCFullYear() };
+}
+
 export function anchoredDate(anchorDate: string, anchorDay: number, monthOffset: number): string {
   const [year, month] = anchorDate.split('-').map(Number);
   const target = new Date(Date.UTC(year, month - 1 + monthOffset, 1));
@@ -120,6 +127,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const studentEndDate = str(student.get('endDate'));
         if (studentEndDate && studentEndDate <= firstStart) throw new HttpsError('failed-precondition', 'Ngày bắt đầu thỏa thuận nằm sau ngày nghỉ học.');
         const reviewRequired = Boolean(studentEndDate && studentEndDate < firstEnd);
+        const businessMonth = tuitionPeriodBusinessMonth(firstEnd);
         const agreement = {
           schemaVersion: 1, version: 1, studentId, enrollmentId: str(payload.enrollmentId), amount,
           label, effectiveFrom, effectiveUntil: null, anchorDay, status: 'active', cadence: 'monthly',
@@ -135,6 +143,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const period = {
           schemaVersion: 1, version: 1, studentId, agreementId,
           periodStart: firstStart, periodEndExclusive: firstEnd, dueDate: firstEnd,
+          ...businessMonth,
           originalAmountDue: amount, adjustmentTotal: 0, amountDue: amount,
           amountPaid: 0, refundedAmount: 0, balance: amount,
           status: reviewRequired ? 'reviewRequired' : firstStart > todayInBusinessTimezone() ? 'upcoming' : 'unpaid',
@@ -169,12 +178,14 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const studentEndDate = str(student.get('endDate'));
         if (studentEndDate && studentEndDate <= periodStart) throw new HttpsError('failed-precondition', 'Không tạo kỳ bắt đầu từ hoặc sau ngày học sinh nghỉ.');
         const reviewRequired = Boolean(studentEndDate && studentEndDate < bounds.periodEndExclusive);
+        const businessMonth = tuitionPeriodBusinessMonth(bounds.periodEndExclusive);
         const classId = str(student.get('currentClassId') || student.get('classId'));
         const classSnap = classId ? await transaction.get(db.doc(`classes/${classId}`)) : null;
         const amount = money(agreement.amount);
         const period = {
           schemaVersion: 1, version: 1, studentId, agreementId,
           ...bounds, dueDate: bounds.periodEndExclusive,
+          ...businessMonth,
           originalAmountDue: amount, adjustmentTotal: 0, amountDue: amount,
           amountPaid: 0, refundedAmount: 0, balance: amount, status: reviewRequired ? 'reviewRequired' : 'upcoming',
           classId, className: str(classSnap?.get('name') || classSnap?.get('classCode') || classId),

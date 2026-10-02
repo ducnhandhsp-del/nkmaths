@@ -1,4 +1,5 @@
 import type { Expense, Payment, Student, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
+import { getTuitionPeriodMonth } from './monthlyTuition';
 
 export type TuitionAsOfAdjustment = { amountDelta?: number; effectiveDate?: string; status?: string; type?: string };
 export type TuitionAsOfPeriod = TuitionPeriodRecord & {
@@ -13,6 +14,8 @@ export type TuitionAsOfRow = {
   className: string;
   periodStart: string;
   periodEndExclusive: string;
+  tuitionMonth: number;
+  tuitionYear: number;
   amountDue: number;
   collected: number;
   refunded: number;
@@ -87,6 +90,7 @@ export function buildTuitionAsOfReport(args: {
     .filter(period => period.status !== 'cancelled' && isoDate(period.periodStart) && isoDate(period.periodStart) <= asOf)
     .map(period => {
       const start = isoDate(period.periodStart);
+      const businessMonth = getTuitionPeriodMonth(period);
       const student = studentById.get(period.studentId);
       const enrollmentStart = isoDate(student?.startDate);
       const enrollmentEnd = isoDate(student?.endDate);
@@ -109,6 +113,8 @@ export function buildTuitionAsOfReport(args: {
         className,
         periodStart: start,
         periodEndExclusive: isoDate(period.periodEndExclusive),
+        tuitionMonth: businessMonth?.m || 0,
+        tuitionYear: businessMonth?.y || 0,
         amountDue,
         collected: paid,
         refunded,

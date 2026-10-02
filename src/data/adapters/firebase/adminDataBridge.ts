@@ -414,6 +414,8 @@ export async function loadFirebaseAdminCore(
       agreementId: item.agreementId || '',
       periodStart: item.periodStart || '',
       periodEndExclusive: item.periodEndExclusive || '',
+      tuitionMonth: Number(item.tuitionMonth || 0) || undefined,
+      tuitionYear: Number(item.tuitionYear || 0) || undefined,
       dueDate: item.dueDate || '',
       amountDue: Number(item.amountDue || 0),
       originalAmountDue: Number(item.originalAmountDue ?? item.amountDue ?? 0),
