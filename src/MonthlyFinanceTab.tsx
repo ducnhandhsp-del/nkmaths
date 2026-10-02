@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Expense, Payment, Student, TuitionAgreementRecord, TuitionPeriodRecord, FinanceSub } from './types';
 import { agreementPeriodAt, formatBusinessDate, getTuitionPeriodStatus, periodLabel, referenceAttendanceCount } from './monthlyTuition';
 import { fmtVND, parseDMY } from './helpers';
-import { getTuitionAccountState } from './measures';
+import { getTuitionAccountState, hasLegacyTuitionEvidence } from './measures';
 
 const money = (value: number) => fmtVND(Number(value || 0));
 const todayIso = () => {
@@ -61,7 +61,8 @@ export default function MonthlyFinanceTab(props: Props) {
   const legacyDebts = useMemo(() => students.map(student => ({
     student,
     state: getTuitionAccountState({ student, classes, payments: payments.filter(payment => !payment.tuitionPeriodId), tlogs, baseTuition: suggestedTuition }),
-  })).filter(row => row.state.totalOutstandingAmount > 0 || row.state.status === 'needs_review'), [classes, payments, students, suggestedTuition, tlogs]);
+  })).filter(row => hasLegacyTuitionEvidence(row.student.id, payments, tlogs)
+    && (row.state.totalOutstandingAmount > 0 || row.state.status === 'needs_review')), [classes, payments, students, suggestedTuition, tlogs]);
 
   const openAgreementFor = (studentId = '') => {
     const student = studentsById.get(studentId);

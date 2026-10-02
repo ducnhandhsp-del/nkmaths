@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, localDateStr, normalizeCaDayLabel, normalizeClassCode, parseDMY } from './helpers';
-import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, isStudentActiveInMonth } from './measures';
+import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence, isStudentActiveInMonth } from './measures';
 import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog, Expense, TuitionPeriodRecord } from './types';
@@ -439,12 +439,12 @@ export default function TeachersTab({
       const unpaidCount = activeStudents.filter(student => {
         const summary = monthlyIds.has(student.id) ? summarizeTuitionRows(student.id, monthlyReport?.rows || [], true) : null;
         const legacy = tuitionStates.find(state => state.student.id === student.id);
-        return summary?.hasMonthlyModel ? summary.outstanding > 0 : legacy?.status === 'due' || legacy?.status === 'overdue';
+        return summary?.hasMonthlyModel ? summary.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
       }).length;
       const reviewCount = activeStudents.filter(student => {
         const summary = monthlyIds.has(student.id) ? summarizeTuitionRows(student.id, monthlyReport?.rows || [], true) : null;
         const legacy = tuitionStates.find(state => state.student.id === student.id);
-        return summary?.hasMonthlyModel ? summary.status === 'needs_review' : legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length);
+        return summary?.hasMonthlyModel ? summary.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
       }).length;
       const attendanceTotal = monthLogs.reduce((s, l) => s + (l.present || 0) + (l.absent || 0) + (l.late || 0) + (l.excused || 0), 0);
       const attendancePresent = monthLogs.reduce((s, l) => s + (l.present || 0) + (l.late || 0), 0);

@@ -20,6 +20,7 @@ import {
   calcStudentAttendance,
   getAttendanceRisk,
   getTuitionAccountState,
+  hasLegacyTuitionEvidence,
   getPaymentReceiptPeriod,
   isConfirmedPayment,
   normalizeAttendanceStatus,
@@ -291,8 +292,9 @@ export default function OverviewTab({
   ), [tuitionPeriods]);
   const billableStudents = useMemo(() => activeStudents.filter(student => {
     if (monthlyStudentIds.has(student.id)) return (monthlyTuitionReport?.rows || []).some(row => row.studentId === student.id);
-    return tuitionStates.find(state => state.student.id === student.id)?.billable;
-  }), [activeStudents, monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
+    return hasLegacyTuitionEvidence(student.id, payments, tlogs)
+      && tuitionStates.find(state => state.student.id === student.id)?.billable;
+  }), [activeStudents, monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
   const unpaidStudents = useMemo(() => {
     const monthlyStudents = activeStudents.filter(student => monthlyStudentIds.has(student.id));
     const monthlyUnpaid = monthlyStudents.filter(student => {
@@ -300,17 +302,20 @@ export default function OverviewTab({
       return summary.outstanding > 0 && summary.status !== 'needs_review';
     });
     const legacyUnpaid = tuitionStates
-      .filter(state => !monthlyStudentIds.has(state.student.id) && (state.status === 'due' || state.status === 'overdue'))
+      .filter(state => !monthlyStudentIds.has(state.student.id)
+        && hasLegacyTuitionEvidence(state.student.id, payments, tlogs)
+        && (state.status === 'due' || state.status === 'overdue'))
       .map(state => state.student);
     return [...monthlyUnpaid, ...legacyUnpaid];
-  }, [activeStudents, monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
+  }, [activeStudents, monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
   const debtAmount = useMemo(() => {
     const monthlyAmount = monthlyTuitionReport?.totalBalance || 0;
     const legacyAmount = tuitionStates
-      .filter(state => !monthlyStudentIds.has(state.student.id))
+      .filter(state => !monthlyStudentIds.has(state.student.id)
+        && hasLegacyTuitionEvidence(state.student.id, payments, tlogs))
       .reduce((sum, state) => sum + state.totalOutstandingAmount, 0);
     return monthlyAmount + legacyAmount;
-  }, [monthlyStudentIds, monthlyTuitionReport, tuitionStates]);
+  }, [monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
 
   const activeClasses = useMemo(
     () => uClasses.filter(c => !['inactive', 'nghi', 'da nghi', 'dong'].includes(norm(c.status || c.TrangThai))),

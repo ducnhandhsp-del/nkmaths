@@ -145,6 +145,25 @@ export const buildPaidMap = (
 export const isConfirmedPayment = (payment: Payment): boolean => !payment.status || payment.status === 'confirmed';
 export const isConfirmedExpense = (expense: Expense): boolean => !expense.status || expense.status === 'confirmed';
 
+/** Legacy fallback only applies when there is evidence of the old model. */
+export const hasLegacyTuitionEvidence = (
+  studentId: string,
+  payments: Payment[] = [],
+  tlogs: TeachingLog[] = [],
+): boolean => {
+  const id = String(studentId || '').trim();
+  if (!id) return false;
+  if (payments.some(payment => (
+    payment.studentId === id
+    && !payment.tuitionPeriodId
+    && isConfirmedPayment(payment)
+    && Number(payment.amount) > 0
+  ))) return true;
+  return tlogs.some(log => (log.attendanceList || []).some(item => (
+    String(item.maHS || item['Mã HS'] || '').trim() === id
+  )));
+};
+
 export const tuitionCycleIdFromOrdinal = (ordinal: number): string =>
   Number.isSafeInteger(ordinal) && ordinal >= 1 && ordinal <= 999
     ? `cycle-${String(ordinal).padStart(3, '0')}`

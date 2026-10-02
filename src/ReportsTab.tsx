@@ -18,6 +18,7 @@ import {
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
   getTuitionAccountState,
+  hasLegacyTuitionEvidence,
   isConfirmedExpense,
   isConfirmedPayment,
   summarizeTuitionAccounts,
@@ -287,14 +288,17 @@ export default function ReportsTab({
     () => monthlyTuitionAsOf.rows.filter(row => row.status !== 'cancelled' && (row.balance > 0 || row.historyNeedsReview || row.requiresReview)),
     [monthlyTuitionAsOf.rows],
   );
-  const tuitionCycleStates = useMemo(() => students.map(student => getTuitionAccountState({
+  const monthlyStudentIds = useMemo(() => new Set(tuitionPeriods.map(period => String(period.studentId || ''))), [tuitionPeriods]);
+  const tuitionCycleStates = useMemo(() => students
+    .filter(student => !monthlyStudentIds.has(student.id) && hasLegacyTuitionEvidence(student.id, payments, tlogs))
+    .map(student => getTuitionAccountState({
     student,
     classes: uClasses,
     payments,
     tlogs,
     baseTuition,
     asOfTs: reportAsOfTs,
-  })), [baseTuition, payments, reportAsOfTs, students, tlogs, uClasses]);
+  })), [baseTuition, monthlyStudentIds, payments, reportAsOfTs, students, tlogs, uClasses]);
   const liveTuitionSummary = useMemo(() => summarizeTuitionAccounts(tuitionCycleStates), [tuitionCycleStates]);
   const tuitionSnapshot = useMemo(() => monthlySummaries.find(row => String(row.monthKey || '') === `${filterYr}-${String(filterMo).padStart(2, '0')}` && row.domain === 'tuition_debt'), [filterMo, filterYr, monthlySummaries]);
   const tuitionSummary = tuitionSnapshot?.metrics || liveTuitionSummary;

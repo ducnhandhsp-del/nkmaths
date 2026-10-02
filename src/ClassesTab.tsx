@@ -4,7 +4,7 @@
 import React, { useState, useMemo } from 'react';
 import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, localDateStr, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
-import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod } from './measures';
+import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
 import { Button } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionPeriodRecord } from './types';
@@ -149,12 +149,12 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   const unpaid = clsStudents.filter(student => {
     const monthly = monthlySummaryByStudent.get(student.id);
     const legacy = tuitionStates.find(state => state.student.id === student.id);
-    return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : legacy?.status === 'due' || legacy?.status === 'overdue';
+    return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
   });
   const reviewCount = clsStudents.filter(student => {
     const monthly = monthlySummaryByStudent.get(student.id);
     const legacy = tuitionStates.find(state => state.student.id === student.id);
-    return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length);
+    return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
   }).length;
   const pct = clsStudents.length > 0 ? Math.round(paid.length / clsStudents.length * 100) : 0;
   const feeTone = tuitionTone(clsStudents.length, pct);
@@ -312,12 +312,12 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     const collectionCount = cls.filter(student => {
       const monthly = monthlySummaryByStudent.get(student.id);
       const legacy = tuitionStates.find(state => state.student.id === student.id);
-      return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : legacy?.status === 'due' || legacy?.status === 'overdue';
+      return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
     }).length;
     const reviewCount = cls.filter(student => {
       const monthly = monthlySummaryByStudent.get(student.id);
       const legacy = tuitionStates.find(state => state.student.id === student.id);
-      return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length);
+      return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
     }).length;
     const pct = billable.length > 0 ? Math.round(paidCount / billable.length * 100) : 0;
     const classId = normalizeClassCode(c);

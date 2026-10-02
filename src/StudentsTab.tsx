@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, UserPlus } from 'lucide-react';
 import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode, localDateStr } from './helpers';
-import { getTuitionAccountState } from './measures';
+import { getTuitionAccountState, hasLegacyTuitionEvidence } from './measures';
 import { Pager, Button, Select } from './dsComponents';
 import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge, ZaloMark } from './uiSystem';
 import type { Student, Payment, TeachingLog, Expense, TuitionPeriodRecord } from './types';
@@ -47,7 +47,7 @@ function classSummary(raw: string) {
   return { primary: classes[0], extra: classes.length - 1 };
 }
 
-function TuitionCycleBadge({ state, monthly }: { state?: TuitionAccountState; monthly?: TuitionStudentSummary }) {
+function TuitionCycleBadge({ state, monthly, legacyEligible = true }: { state?: TuitionAccountState; monthly?: TuitionStudentSummary; legacyEligible?: boolean }) {
   if (monthly?.hasMonthlyModel) {
     if (monthly.status === 'needs_review') return <StatusBadge domain="tuition" status="needs_review" label="Cần đối soát" tone="warning" />;
     if (monthly.status === 'overdue') return <StatusBadge domain="tuition" status="overdue" label="Quá hạn" tone="danger" />;
@@ -55,7 +55,7 @@ function TuitionCycleBadge({ state, monthly }: { state?: TuitionAccountState; mo
     if (monthly.status === 'paid') return <StatusBadge domain="tuition" status="paid" label="Đã thu" tone="success" />;
     return <StatusBadge domain="tuition" status="not_due" label="Chưa đến kỳ" tone="neutral" />;
   }
-  if (!state) return <span style={{ color: '#94a3b8', fontWeight: 800 }}>—</span>;
+  if (!state || !legacyEligible) return <StatusBadge domain="tuition" status="not_due" label="Chưa cấu hình" tone="neutral" />;
   const current = state.currentCycle;
   if (state.reviewReasons.length > 0) return <StatusBadge domain="tuition" status="needs_review" label="Cần đối soát" tone="warning" />;
   if (state.status === 'paid') return <StatusBadge domain="tuition" status="paid" label="Đã thu" tone="success" />;
@@ -114,6 +114,7 @@ export default function StudentsTab({
     tlogs,
     baseTuition,
   })])), [baseTuition, payments, students, tlogs, uClasses]);
+  const legacyEligibleByStudent = useMemo(() => new Map(students.map(student => [student.id, hasLegacyTuitionEvidence(student.id, payments, tlogs)])), [payments, students, tlogs]);
 
   const monthlySummaryByStudent = useMemo(() => {
     if (!tuitionPeriods.length) return new Map<string, TuitionStudentSummary>();
@@ -228,7 +229,7 @@ export default function StudentsTab({
       label: 'Học phí',
       align: 'center' as const,
       width: 98,
-      render: (_: unknown, student: Student) => <TuitionCycleBadge state={tuitionStateByStudent.get(student.id)} monthly={monthlySummaryByStudent.get(student.id)} />,
+      render: (_: unknown, student: Student) => <TuitionCycleBadge state={tuitionStateByStudent.get(student.id)} monthly={monthlySummaryByStudent.get(student.id)} legacyEligible={legacyEligibleByStudent.get(student.id)} />,
     },
     {
       key: 'actions',
@@ -271,7 +272,7 @@ export default function StudentsTab({
         );
       },
     },
-  ], [monthlySummaryByStudent, onBulkTransfer, tuitionStateByStudent]);
+  ], [legacyEligibleByStudent, monthlySummaryByStudent, onBulkTransfer, tuitionStateByStudent]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
@@ -366,7 +367,7 @@ export default function StudentsTab({
                 key={s.id}
                 marker={<MobileRecordMarker tone={inactive ? 'neutral' : 'primary'}>{primaryClass}</MobileRecordMarker>}
                 title={capitalizeName(s.name)}
-                right={<TuitionCycleBadge state={tuitionState} monthly={monthlySummary} />}
+                right={<TuitionCycleBadge state={tuitionState} monthly={monthlySummary} legacyEligible={legacyEligibleByStudent.get(s.id)} />}
                 meta={parentLabel}
                 note={(
                   <span style={{ color: zaloPhone.length >= 9 ? '#047857' : '#b45309' }}>

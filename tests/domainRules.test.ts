@@ -19,6 +19,7 @@ import {
   getTuitionAccountState,
   getTuitionCycleState,
   getTuitionSessionProgress,
+  hasLegacyTuitionEvidence,
   isPaidFn,
   isStudentActiveOnDate,
   isStudentBillableInMonth,
@@ -177,6 +178,26 @@ const payments: Payment[] = [
 assert.deepEqual(getPaymentTuitionPeriod(payments[0]), { m: 5, y: 2026 }, 'tuition period prefers thangHP/namHP');
 assert.equal(isPaidFn(buildPaidMap(payments, 2026))('HS001', 5, 2026), true, 'paid map uses tuition period');
 assert.equal(isPaidFn(buildPaidMap(payments, 2026))('HS001', 6, 2026), false, 'paid map does not confuse receipt month with tuition month');
+assert.equal(
+  hasLegacyTuitionEvidence('HS-NEW', [], []),
+  false,
+  'a student without a monthly period, legacy receipt, or attendance is not treated as legacy debt',
+);
+assert.equal(
+  hasLegacyTuitionEvidence('HS001', [{ ...payments[0], tuitionPeriodId: '' }], []),
+  true,
+  'a confirmed receipt without a tuition period is legacy evidence',
+);
+assert.equal(
+  hasLegacyTuitionEvidence('HS001', [{ ...payments[0], tuitionPeriodId: 'period-1' }], []),
+  false,
+  'a period-linked receipt does not activate the legacy fallback',
+);
+assert.equal(
+  hasLegacyTuitionEvidence('HS001', [], [{ attendanceList: [{ maHS: 'HS001' }] } as TeachingLog]),
+  true,
+  'attendance history is legacy evidence when no period-linked receipt exists',
+);
 
 const invalidAmountPayments: Payment[] = [
   { ...payments[0], id: 'PT-ZERO', amount: 0, thangHP: 6, namHP: 2026 },

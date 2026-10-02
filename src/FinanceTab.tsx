@@ -21,6 +21,7 @@ import {
   getPaymentTuitionPeriod,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
+  hasLegacyTuitionEvidence,
   isConfirmedPayment,
   parsePeriod,
 } from './measures';
@@ -305,6 +306,7 @@ export default function FinanceTab({
     ));
     const monthlyPeriod = monthlyCollectible[0]?.period || selectedMonthPeriods.at(-1) || studentPeriods.at(-1);
     const hasMonthlyModel = tuitionPeriods.some(period => String(period.studentId || '') === s.id);
+    const hasLegacyModel = !hasMonthlyModel && hasLegacyTuitionEvidence(s.id, payments, tlogs);
     const monthlyStatus: TuitionStatus = selectedMonthlyStates.some(item => item.status === 'reviewRequired')
       ? 'needs_review'
       : selectedMonthlyStates.some(item => item.status === 'overdue')
@@ -314,10 +316,10 @@ export default function FinanceTab({
           : selectedMonthPeriods.length > 0 && selectedMonthlyStates.every(item => item.status === 'paid')
             ? 'paid'
             : 'not_due';
-    const status = hasMonthlyModel ? monthlyStatus : cycleState.status;
+    const status = hasMonthlyModel ? monthlyStatus : hasLegacyModel ? cycleState.status : 'not_due';
     const debtAmount = hasMonthlyModel
       ? monthlyCollectible.reduce((sum, item) => sum + item.balance, 0)
-      : cycleState.totalOutstandingAmount;
+      : hasLegacyModel ? cycleState.totalOutstandingAmount : 0;
     const periodPayments = payments.filter(payment => {
       if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
       const period = getPaymentTuitionPeriod(payment, selectedDebtMonth.y);
@@ -344,11 +346,11 @@ export default function FinanceTab({
       target: cycleState.target,
       done: cycleState.currentCycle.done,
       currentCycleIndex: cycleState.currentCycle.cycleIndex,
-      unpaidCycleCount: hasMonthlyModel ? monthlyCollectible.length : cycleState.unpaidCollectibleCycles.length,
-      dueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').length : cycleState.dueCycles.length,
-      overdueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').length : cycleState.overdueCycles.length,
-      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + item.balance, 0) : cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
-      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + item.balance, 0) : cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0),
+      unpaidCycleCount: hasMonthlyModel ? monthlyCollectible.length : hasLegacyModel ? cycleState.unpaidCollectibleCycles.length : 0,
+      dueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').length : hasLegacyModel ? cycleState.dueCycles.length : 0,
+      overdueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').length : hasLegacyModel ? cycleState.overdueCycles.length : 0,
+      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + item.balance, 0) : hasLegacyModel ? cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0) : 0,
+      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + item.balance, 0) : hasLegacyModel ? cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0) : 0,
       hasReview: cycleState.reviewReasons.length > 0 || status === 'needs_review',
       debtAmount,
       paidAmount: periodPaidAmount,

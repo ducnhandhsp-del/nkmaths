@@ -780,7 +780,7 @@ export function useDomains(cfg: DomainConfig) {
         setTeachers(prev => [payload, ...prev]);
       }
       // FIX CRITICAL: GAS tvVals reads {subject, degree, salary} NOT {specialization, qualification, baseSalary}
-      await api({
+      const writeResult = await api({
         action: isEdit ? 'updateTeacher' : 'saveTeacher',
         ...payload,
         MaGV:       payload.id,
@@ -798,9 +798,13 @@ export function useDomains(cfg: DomainConfig) {
         degree:     payload.qualification  || '',
         salary:     payload.baseSalary     || 0,
       });
+      if (dataAuthority === 'firebase') {
+        const persistedId = String(writeResult?.id || writeResult?.data?.id || writeResult?.result?.id || '').trim();
+        if (persistedId !== teacherId) throw new Error('Firebase không xác nhận đúng giáo viên vừa lưu.');
+      }
       requestReloadAfterSave();
     }, '✅ Đã lưu giáo viên!', true);
-  }, [teachers, withSave, api, setTeachers, setSilent, loadData]);
+  }, [teachers, withSave, api, dataAuthority, setTeachers, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
      MATERIALS DOMAIN
