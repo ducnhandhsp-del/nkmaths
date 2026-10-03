@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import { initialPaymentAmount, selectedPeriodPaymentAmount } from '../src/ModalFinance';
 import { toDebtActionStatus } from '../src/FinanceTab';
 import { getTuitionPeriodMonth } from '../src/monthlyTuition';
+import { mapFirebasePayment } from '../src/data/adapters/firebase/adminDataBridge';
+import { txPayments } from '../src/useAppData';
+import { getPaymentCollectorName, getPaymentReceiptPeriod, getPaymentTuitionPeriod } from '../src/measures';
+
+const canonical = {
+  id: 'TEST-CROSS-MONTH', receiptNumber: 'TEST-CROSS-MONTH', studentId: 'TEST-STUDENT',
+  paidDate: '2026-10-03', tuitionMonth: 9, tuitionYear: 2026,
+  collectorName: 'Người thu lịch sử', status: 'confirmed', amount: 600000, version: 2,
+  documentSnapshot: { collectorName: 'Tên snapshot cũ', tuitionMonth: 9, tuitionYear: 2026 },
+};
+const mapped = txPayments([mapFirebasePayment(canonical)], [])[0];
+assert.equal(mapped.collector, canonical.collectorName, 'canonical collector survives bridge and app transform');
+assert.equal(getPaymentCollectorName(mapped), canonical.collectorName, 'confirmed edit initialization preserves collector');
+assert.deepEqual(getPaymentTuitionPeriod(mapped), { m: 9, y: 2026 }, 'tuition display uses attributed month');
+assert.deepEqual(getPaymentReceiptPeriod(mapped), { m: 10, y: 2026 }, 'cash filtering stays on receipt month');
+assert.equal(getPaymentCollectorName(txPayments([mapFirebasePayment({ ...canonical, collectorName: '' })], [])[0]), '', 'explicit empty collector does not revive snapshot');
+assert.equal(getPaymentCollectorName(txPayments([mapFirebasePayment({ ...canonical, collectorName: undefined })], [])[0]), 'Tên snapshot cũ', 'missing canonical collector falls back to snapshot');
+assert.equal(getPaymentCollectorName({ documentSnapshot: { collectorName: 'Tên cache cũ' } }), 'Tên cache cũ', 'older cached payment supports snapshot fallback');
 
 assert.equal(selectedPeriodPaymentAmount({ balance: 500_000, amountDue: 500_000 }), 500_000, 'personal agreement amount is used for an unpaid period');
 assert.equal(initialPaymentAmount({ soTien: 500_000 }, 600_000), 500_000, 'a personal amount is not replaced by the class default');

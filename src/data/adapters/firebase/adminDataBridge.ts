@@ -137,7 +137,7 @@ export function mapFirebasePayment(item: Row): Row {
     SoTien: Number(item.amount || 0),
     HinhThuc: item.method || '',
     NguoiNop: item.payerName || '',
-    NguoiThu: item.collectorName || '',
+    NguoiThu: item.collectorName ?? item.documentSnapshot?.collectorName ?? '',
     DienGiai: item.description || item.content || '',
     GhiChu: item.note || '',
     ThangHP: item.tuitionMonth || 0,

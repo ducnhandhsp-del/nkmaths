@@ -213,6 +213,7 @@ export interface Payment {
   studentId:   string;
   studentName: string;
   payer:       string;
+  collector?:  string;
   method:      string;
   amount:      number;
   note:        string;

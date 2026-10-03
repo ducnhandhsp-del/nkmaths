@@ -18,6 +18,7 @@ import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentAct
 import {
   classIdOf,
   getClassTuition,
+  getPaymentCollectorName,
   getPaymentTuitionPeriod,
   getPaymentReceiptPeriod,
   getTuitionAccountState,
@@ -152,8 +153,7 @@ function paymentClassId(p: Payment, students: Student[]): string {
 }
 
 function paymentCollector(p: Payment, students: Student[], classes: any[]): string {
-  const raw = p as any;
-  const direct = String(raw.collector || raw.nguoiThu || raw.NguoiThu || raw['Người thu'] || '').trim();
+  const direct = getPaymentCollectorName(p);
   if (direct) return resolveTeacher(direct) || direct;
 
   const classId = paymentClassId(p, students).trim();
@@ -693,7 +693,7 @@ export default function FinanceTab({
       align: 'center' as const,
       width: '11%',
       render: (_: unknown, p: Payment) => {
-        const period = getPaymentReceiptPeriod(p);
+        const period = getPaymentTuitionPeriod(p);
         return period ? <MonthText month={period.m} year={period.y} /> : <span style={{ color: '#94a3b8', fontWeight: 800 }}>—</span>;
       },
     },
@@ -1057,7 +1057,7 @@ export default function FinanceTab({
             {pagedLedger.length === 0 ? (
                 <EmptyState text={ledgerEmptyText} sub={ledgerEmptySub} compact />
               ) : <MobileRecordList>{pagedLedger.map(p => {
-                const period = getPaymentReceiptPeriod(p);
+                const period = getPaymentTuitionPeriod(p);
                 const cls = paymentClassId(p, students);
                 return (
                   <MobileRecordRow

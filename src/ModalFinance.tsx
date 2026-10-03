@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
-import { getClassTuition, getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
+import { getClassTuition, getPaymentCollectorName, getPaymentTuitionPeriod, getTuitionAccountState, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
 import { agreementPeriodAt, getTuitionPeriodMonth, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
 import { Button, FilterTabs } from './dsComponents';
 import { DetailModal, FormModalBoundary, ZaloMark } from './uiSystem';
@@ -314,7 +314,7 @@ export function PaymentFormModal({
         thangHP: (editingPayment as any).thangHP || curMo,
         namHP: (editingPayment as any).namHP || curYr,
         maLop: (editingPayment as any).maLop || '',
-        nguoiThu: (editingPayment as any).nguoiThu || (editingPayment as any).collector || '',
+        nguoiThu: getPaymentCollectorName(editingPayment),
         note: editingPayment.note || '',
         date: toInputDate(editingPayment.date),
         docNum: editingPayment.docNum || '',
@@ -326,7 +326,7 @@ export function PaymentFormModal({
       });
       setManualPayer(!!editingPayment.payer);
       setManualClass(!!(editingPayment as any).maLop);
-      setManualCollector(!!((editingPayment as any).nguoiThu || (editingPayment as any).collector));
+      setManualCollector(!!getPaymentCollectorName(editingPayment));
     } else {
       setForm({
         method: normalizePaymentMethod(initialPayment?.method || 'Chuyển khoản'),
@@ -506,10 +506,14 @@ export function PaymentFormModal({
     .filter(s => (s as any).legacyTombstone !== true)
     .sort((a, b) => compareClassCode(a.classId, b.classId) || a.name.localeCompare(b.name, 'vi'));
   const collectorOptions = Array.from(new Set([
-    ...teacherList,
-    ...classes.map(c => teacherOf(c)).filter(Boolean),
-    ...students.map(s => String(s.teacher || '').trim()).filter(Boolean),
-  ].map(fixVietnameseText).map(name => name.trim()).filter(Boolean)))
+    // Preserve a historical collector even when no longer in the teacher roster.
+    String(form.nguoiThu ?? '').trim(),
+    ...[
+      ...teacherList,
+      ...classes.map(c => teacherOf(c)).filter(Boolean),
+      ...students.map(s => String(s.teacher || '').trim()).filter(Boolean),
+    ].map(fixVietnameseText).map(name => name.trim()),
+  ].filter(Boolean)))
     .sort((a, b) => a.localeCompare(b, 'vi'));
   const tuitionPeriodValue = form.thangHP && form.namHP ? `${Number(form.thangHP)}/${Number(form.namHP)}` : '';
   const monthlyPeriod = monthlyModelAvailable;

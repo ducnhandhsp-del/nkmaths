@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 
 import type { Student, Payment, Expense, FinanceAdjustment, Teacher, LeaveRequest, Material, CacheMeta, DataSyncState, CoreIntegritySummary } from './types';
 import { fetchWithTimeout, parseDMY, formatDate, resolveTeacher, loadLocal, normalizePaymentMethod, fixVietnameseText, normalizeClassCode } from './helpers';
-import { buildChartData, isConfirmedExpense, isConfirmedPayment } from './measures';
+import { buildChartData, getPaymentCollectorName, isConfirmedExpense, isConfirmedPayment } from './measures';
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
@@ -58,7 +58,7 @@ function txStudents(raw: any[], tl: string[]): Student[] {
   }));
 }
 
-function txPayments(raw: any[], hs: Student[]): Payment[] {
+export function txPayments(raw: any[], hs: Student[]): Payment[] {
   return raw.map((p, i) => {
     const rawDate    = String(p.NgayThu || p['Ngày thu'] || p['Ngày CT'] || p.date || '').replace(/\//g, '').replace(/\s.*/,'');
     const maHS       = String(p.MaHS || p['Mã HS'] || p.studentId || 'X').trim();
@@ -73,6 +73,7 @@ function txPayments(raw: any[], hs: Student[]): Payment[] {
       studentId:   maHS,
       studentName: String(p.studentName || hs.find(s => s.id === maHS)?.name || '?'),
       payer:       String(p.NguoiNop || p['Người nộp'] || p['Người thanh toán'] || p.payer  || '---'),
+      collector:   getPaymentCollectorName(p),
       method:      normalizePaymentMethod(p.HinhThuc || p['Hình thức'] || p.method || '---'),
       description: String(p.DienGiai || p['Diễn giải']        || p.description || ''),
       amount:      Number(p.SoTien || p['Số tiền']          || p.amount) || 0,

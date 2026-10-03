@@ -191,6 +191,12 @@ export const hasExplicitPaymentTuitionPeriod = (payment: Payment): boolean => {
   return m >= 1 && m <= 12 && y >= 2000;
 };
 
+// Explicit empty canonical values must not resurrect an older snapshot collector.
+export const getPaymentCollectorName = (payment: Partial<Payment>): string => {
+  const raw = payment as Record<string, any>;
+  return String(raw.collector ?? raw.nguoiThu ?? raw.NguoiThu ?? raw.collectorName ?? raw['Người thu'] ?? raw.documentSnapshot?.collectorName ?? '').trim();
+};
+
 export const getPaymentReceiptPeriod = (payment: Payment): Period | null => parsePeriod(payment.date || '');
 
 export const getUniquePaidStudentIdsByReceiptPeriod = (payments: Payment[], period: Period): Set<string> => {
