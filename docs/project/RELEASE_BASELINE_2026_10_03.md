@@ -1,8 +1,10 @@
 # Baseline production — 03/10/2026
 
-> Baseline mới nhất: runtime Functions + Hosting production `327ff54`, direct edit
-> confirmed thu/chi đã phát hành. Audit finance **chưa PASS**, không sửa dữ liệu thật.
-> [Deployment evidence, findings và coverage](../audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md).
+> Baseline mới nhất: Hosting production `dae3c2b`, Functions giữ `327ff54`.
+> Đã phát hành giữ người thu khi sửa phiếu và tháng học phí desktop/mobile, giữ lọc cash theo ngày thu.
+> [Release evidence](../audits/finance-2026-10-03/MAPPING_FIX_PRODUCTION_RELEASE.md).
+> Audit finance **chưa PASS toàn bộ**, kỳ lệch 600.000đ không tự sửa. Spec công nợ/lưu một bước chưa triển khai.
+> [Audit trước bản sửa mapping](../audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md).
 > Staging `edd98db`: monthly pilot/S6 đạt, cleanup/khóa ghi. Phần release `871b69e`
 > bên dưới giữ làm lịch sử, không phải runtime hiện tại.
 

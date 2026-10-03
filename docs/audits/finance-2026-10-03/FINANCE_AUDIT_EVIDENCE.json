@@ -1,5 +1,17 @@
 {
   "schemaVersion": "finance-audit-evidence-v1",
+  "mappingFixRelease": {
+    "report": "docs/audits/finance-2026-10-03/MAPPING_FIX_PRODUCTION_RELEASE.md",
+    "hostingRuntime": "dae3c2bbf52d239f606388bd99030e5ce8329848",
+    "functionsRuntimeUnchanged": "327ff5404927dc4dda8d15413c4a8fe72e2d7eef",
+    "remoteArtifactVerifiedAt": "2026-10-03T13:55:36.241Z",
+    "hostingBundleSha256": "61a8c553737cd708062d04031f0a2c84f8695eacba9b1e72d6af8f909300f2eb",
+    "mappingRegressionPassed": true,
+    "authenticatedSaveReadBackTestedThisRelease": false,
+    "periodRepairPerformed": false,
+    "newDebtAndSimpleSaveWorkflowImplemented": false,
+    "spec": "docs/specs/FINANCE_DEBT_AND_SIMPLE_SAVE_SPEC_2026_10_03.md"
+  },
   "productionFollowUp": {
     "report": "docs/audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md",
     "runtimeRelease": "327ff5404927dc4dda8d15413c4a8fe72e2d7eef",

@@ -1,20 +1,21 @@
 # AI Handoff - Current Project State
 
 
-> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Runtime Functions + Hosting: `327ff54`. Audit finance production chưa PASS; xem báo cáo phía dưới. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
+> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Hosting `dae3c2b`, Functions `327ff54`. Hai lỗi mapping đã phát hành; audit finance chưa PASS toàn bộ. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
 
 Cap nhat: 03/10/2026
 
-Local follow-up chưa deploy: sửa mapping người thu qua bridge/txPayments/form và
+Follow-up đã deploy Hosting production `dae3c2b`: sửa mapping người thu qua bridge/txPayments/form và
 ô tháng học phí desktop/mobile (giữ lọc tiền thực thu theo ngày thu). Kỳ lệch đã
 đối chiếu chỉ đọc: phiếu vẫn draft, confirmedAt=null, không revision; audit có
 savePayment SUCCESS nhưng chưa thấy confirm. Chờ sao kê/biên nhận gốc và phương án
 owner duyệt, chưa repair. Xem [bản sửa và chứng từ](../audits/finance-2026-10-03/MAPPING_FIX_AND_VOUCHER_REVIEW.md).
 Đề xuất, chưa triển khai: [công nợ tổng hợp và thuật ngữ](../specs/FINANCE_DEBT_OVERVIEW_PROPOSAL_2026_10_03.md).
+Release evidence: [hai lỗi mapping](../audits/finance-2026-10-03/MAPPING_FIX_PRODUCTION_RELEASE.md).
 Spec đã viết theo yêu cầu owner, chưa triển khai luồng mới:
 [công nợ tổng hợp, Sửa/Lưu một bước và xử lý nháp cũ](../specs/FINANCE_DEBT_AND_SIMPLE_SAVE_SPEC_2026_10_03.md).
 
-Finance follow-up: runtime **staging** Functions + Hosting `edd98db` đã triển khai
+Lịch sử audit trước bản sửa mapping: runtime **staging** Functions + Hosting `edd98db` đã triển khai
 direct edit phiếu thu/chi confirmed cùng ID. Monthly controlled pilot và full S6
 regression đạt `verified=true`; fixture đã dọn, staging đã khóa lại. Production đã deploy
 Functions + Hosting từ `327ff54`. Audit Edge read-only phát hiện người thu không được

@@ -1,5 +1,7 @@
 # Sửa mapping và đối chiếu kỳ lệch — 03/10/2026
 
+> Follow-up: hai bản sửa đã deploy Hosting production từ `dae3c2b`, Functions giữ `327ff54`; [release evidence](MAPPING_FIX_PRODUCTION_RELEASE.md). Phần Code local bên dưới là trạng thái trước deployment.
+
 ## Code local
 
 - FIN-PROD-01: Payment có collector ở model UI; bridge giữ collector canonical và fallback snapshot khi thiếu (không fallback nếu canonical cố ý rỗng). txPayments map tới UI; form dùng cùng helper và giữ người thu lịch sử trong options dù không còn ở roster.
