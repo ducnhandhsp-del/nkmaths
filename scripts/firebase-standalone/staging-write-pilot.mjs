@@ -174,6 +174,11 @@ try {
       tuitionMonth: 7, tuitionYear: 2026, amount: 1000, method: 'bank', note: 'S6 pilot',
     }),
   };
+  await db.doc('tuitionAccounts/S6STUDENT/cycles/cycle-001').set({
+    schemaVersion: 1, version: 1, studentId: 'S6STUDENT', classId: 'S6CLASS',
+    tuitionMonth: 7, tuitionYear: 2026, target: 4, collectionThreshold: 2,
+    amountDue: 600000, status: 'due', actualPaidAmount: 0,
+  });
   results.payment = await executeFinanceWrite(db, actor, paymentInput);
   results.paymentReplay = await executeFinanceWrite(db, actor, paymentInput);
   results.voidPayment = await executeFinanceWrite(db, actor, {
@@ -238,6 +243,7 @@ try {
     'students/S6STUDENT', 'teachers/S6TEACHER', 'classes/S6CLASS',
     'lessonSessions/S6LESSON', 'assessments/S6ASSESS',
     'payments/S6PAY', 'expenses/S6EXP',
+    'tuitionAccounts/S6STUDENT/cycles/cycle-001', 'tuitionAccounts/S6STUDENT',
     ...(rentalSlotId ? [`rentalSlots/${rentalSlotId}`] : []),
     ...(rentalPeriodId ? [`rentalPeriods/${rentalPeriodId}`] : []),
     ...(rentalPaymentId ? [`rentalPayments/${rentalPaymentId}`] : []),
