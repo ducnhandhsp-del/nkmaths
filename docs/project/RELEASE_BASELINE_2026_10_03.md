@@ -1,0 +1,60 @@
+# Baseline production — 03/10/2026
+
+## Bản phát hành đã chốt
+
+- Production: https://ltnk-prod-20260728.web.app/app
+- Project: `ltnk-prod-20260728`; branch: `codex/firebase-foundation`.
+- Commit code đã deploy: `facd779`. Commit bằng chứng audit: `008ad41`.
+- Hosting Admin được deploy ngày 03/10/2026, lúc 07:50 giờ Việt Nam.
+- Bundle: `/assets/app-D8K5SIhT.js`.
+- SHA-256: `d5258ab7fc555198f109b18cda320e3a6f2048fe3767da7bf643ed20b2044de9`.
+- Đợt sửa này chỉ deploy Hosting; không ghi Firestore, không migration, không deploy Functions.
+- Đây là baseline để review tiếp; không phải xác nhận toàn app đã hết lỗi.
+
+## Thay đổi đã phát hành
+
+1. Học sinh chưa có kỳ/thỏa thuận không bị tạo nợ legacy chỉ vì có điểm danh. Fallback legacy cần phiếu thu xác nhận, số tiền dương và chưa gắn kỳ tháng.
+2. Các màn Tổng quan, Học phí, Báo cáo, Học sinh, Lớp và Giáo viên dùng chung điều kiện bằng chứng legacy trong `src/measures.ts`.
+3. `App.tsx` truyền kỳ và thỏa thuận học phí vào Báo cáo, khắc phục báo cáo hiện 0 kỳ dù dữ liệu tồn tại.
+4. Lưu giáo viên chỉ báo thành công khi phản hồi Firebase xác nhận đúng ID. Chưa tái hiện thao tác ghi của người dùng để xác nhận nguyên nhân lỗi lưu ban đầu đã được xử lý.
+
+## Nghiệp vụ cần giữ khi review
+
+- Firestore là nguồn dữ liệu; cache không phải nguồn ghi.
+- Ưu tiên kỳ tháng; không cộng cycle cũ thành nợ trùng khi học sinh đã có kỳ tháng.
+- Ngày thu quyết định báo cáo tiền thực thu; tháng nghiệp vụ của kỳ quyết định nhóm học phí. Giữ nguyên khoảng ngày của kỳ.
+- Không tính nợ trước ngày bắt đầu, sau ngày kết thúc hoặc kỳ tương lai.
+- Mức cá nhân ưu tiên mức lớp; 18 mức cá nhân 500.000đ tiếp tục được giữ.
+- Số buổi để tham khảo, không khóa thu. Cho phép nhiều phiếu và số tiền người dùng nhập.
+- Kỳ còn nợ mặc định số còn thiếu; kỳ đã đủ phải nhập tiền bổ sung rõ ràng.
+- Ngày hiển thị `02/10/2026`; tiền chính xác `600.000đ`, tổng hợp `52,5 triệu`.
+
+## Kiểm chứng đã hoàn tất
+
+- Lint, build, domain tests và Functions tests đạt trong lượt sửa trước khi chốt tài liệu.
+- Build Admin production và safe deploy đạt; bundle remote khớp SHA-256.
+- Smoke production chỉ đọc đạt: 323 kỳ; 185 cycle trong kiểm tra không trùng nợ; 18/18 mức cá nhân; 33 phiếu tháng 8/kỳ T7; 13 kỳ nhiều phiếu.
+- Parity: 172 phiếu xác nhận, tổng 105.350.000đ, khớp số kỳ vọng.
+- Bằng chứng: [Smoke production](../audits/TUITION_PRODUCTION_SMOKE_TEST_2026-10-03.json).
+- Không có học sinh bắt đầu đúng 10/8 trong production; ca ngày này được kiểm tra bằng dữ liệu giả lập, chưa phải thao tác thực trên production.
+
+## Số liệu quan sát, không phải hằng số
+
+Tại lần kiểm tra ngày 03/10/2026: Tổng quan cần thu 93.750.000đ; 80/81 học sinh trong tập tính học phí cần thu; 88 học sinh đang học/105 hồ sơ. Bộ đếm khác nhau do phạm vi khác nhau, không được tự đồng nhất chúng.
+
+Báo cáo có 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát, tổng 6.000.000đ. Đây là danh sách cần xác minh; chưa tự điều chỉnh tiền hoặc lịch sử. Công nợ cộng số dư từng kỳ không nhất thiết bằng tổng phải thu trừ tổng thu khi có nộp dư hoặc phân bổ khác kỳ.
+
+## Việc tiếp theo, theo thứ tự
+
+1. Tái hiện lưu giáo viên trên staging: sửa trường cụ thể, lưu, tải lại và đối chiếu Firestore. Kiểm tra mapping trường và trạng thái; chưa coi phản hồi đúng ID là đủ chứng minh dữ liệu đã lưu đúng.
+2. Xác minh lớp 11B đang thiếu giáo viên; chỉ phân công khi có thông tin nghiệp vụ đúng.
+3. Audit đọc 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát; đề xuất riêng trước mọi sửa lịch sử.
+4. Regression form thu: mức cá nhân khác lớp, kỳ trả đủ, trả một phần, nhiều phiếu, nhập lịch sử cho học sinh nghỉ.
+5. Review từng domain với Source Map và Consistency Matrix; ưu tiên sai tiền, mất/trùng dữ liệu, phân quyền, race condition và regression. Giữ giao diện hiện có.
+
+## Quy tắc phát hành tiếp
+
+- Dùng `scripts/firebase-ready/deploy-safe.mjs`; build production sau build tổng và trước deploy.
+- Mỗi sửa code cần lint/build và regression đúng phạm vi.
+- Mọi sửa dữ liệu production cần dry-run, backup, apply có guard/idempotency và parity riêng. Chốt baseline này không cho phép thêm migration mới.
+- Rollback Hosting chỉ xử lý frontend; không khôi phục Firestore hay Functions. Không restore dữ liệu từ baseline này vì đợt sửa không mutation dữ liệu.

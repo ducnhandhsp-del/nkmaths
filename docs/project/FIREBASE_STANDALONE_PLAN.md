@@ -1,5 +1,8 @@
 # Firebase Standalone Plan
 
+
+> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Code da deploy: `facd779`; audit: `008ad41`. Cac so lieu/gate 26/07 ben duoi la lich su, khong phai snapshot production hien tai.
+
 Cap nhat: 26/07/2026
 
 ## 1. Quyet dinh kien truc

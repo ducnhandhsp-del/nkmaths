@@ -1,5 +1,8 @@
 # PROJECT_CONTEXT.md
 
+
+> Trang thai production moi nhat: [Baseline 03/10/2026](docs/project/RELEASE_BASELINE_2026_10_03.md). Code da deploy: `facd779`; audit: `008ad41`. Cac so lieu/gate 26/07 ben duoi la lich su, khong phai snapshot production hien tai.
+
 Cap nhat trang thai: 26/07/2026. Doc `docs/project/AI_HANDOFF_CURRENT.md` va `docs/project/FIREBASE_STANDALONE_PLAN.md` truoc file nay trong mot cuoc tro chuyen moi.
 
 ## Overview
