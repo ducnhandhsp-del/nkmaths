@@ -150,3 +150,13 @@ Kết quả pilot cũ không đủ chứng minh lỗi thuộc rental: harness d�
 - Mở pilot ngắn để khôi phục dữ liệu gốc; lưu thành công. Read-back cuối: `teacherId=GV0002`, version `6`, lịch và trường ẩn nguyên trạng.
 
 Artifacts routing tương ứng nằm tại `output/ready/routing-staging-class-teacher-pilot-20261003.json`, `output/ready/routing-staging-class-draft-error-lock-20261003.json`, `output/ready/routing-staging-class-teacher-final-lock-20261003.json` và `output/ready/candidate-qa-staging-after-final-strict-20261003.json`.
+
+## Controlled rental repair và full staging PASS — 03/10/2026
+
+- Tạo rental-specific backup trước repair khi staging đã khóa: backup `rental-backup-2026-10-03T07-51-43-519Z-0528b47836cc`, 99 documents, checksum `0528b47836ccaac9cb9c09abefbb2b84ead93fbc5e833f58e2b8472ecba0443b`.
+- Guard repair yêu cầu đúng project staging, backup có target, global/rental write lock, version, status, dueDate quá hạn, `amountPaid=0`, `balance=amountDue`, không có `paymentId` và không có payment confirmed. Mỗi transaction chỉ đổi `status`, tăng version và ghi audit `rental.repairPeriodStatus` với `changedFields=['status']`.
+- Đã sửa có kiểm soát 9 period: một period tháng 07 và tám period tháng 08–09, tất cả `unpaid → overdue`, version `1→2`; không đổi amount/payment. Read-back từng apply đạt.
+- Rental integrity sweep sau repair: `ok=true`, `12/12` tháng, `driftMonths=0`.
+- Full S6 rerun: `output/standalone/s6-write-pilot-staging-20261003-after-rental-repair.json`; tất cả check `true`, gồm `rentalFixture`, `rentalReconciled`, replay, void, cleanup và count trước/sau. `verified=true`.
+- Sau pilot, staging đã khóa lại `globalWriteLocked=true`, 7/7 domain `FIREBASE_READ`, `writesEnabled=false`.
+- Candidate QA lần đầu sau commit tooling báo artifact cũ; đây là trạng thái deploy chưa đồng bộ, không dùng làm PASS. Phải deploy lại candidate staging từ commit chứa repair CLI, sau đó chạy candidate QA và xác nhận artifact mới trước production.
