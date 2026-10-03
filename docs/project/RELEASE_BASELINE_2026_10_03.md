@@ -1,5 +1,9 @@
 # Baseline production — 03/10/2026
 
+> Follow-up staging (không thay baseline production): `edd98db` triển khai direct
+> edit confirmed thu/chi; monthly pilot và full S6 đạt. Staging đã cleanup/khóa ghi.
+> [Báo cáo và gate còn thiếu](../audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md).
+
 ## Bản phát hành đã chốt
 
 - Production: https://ltnk-prod-20260728.web.app/app

@@ -161,7 +161,11 @@ finally {
       else {
         route('lock');
         const routing = await read('settings/backendRouting'); assert.equal(routing.globalWriteLocked,true);
-        assert.equal(Object.values(routing.domains).filter(domain=>domain.state==='FIREBASE_READ' && domain.writesEnabled===false).length,7);
+        for (const key of ['training','enrollment','operations','scores','finance','reports','rental']) {
+          assert.equal(routing.domains[key]?.state,'FIREBASE_READ',`Read-only routing ${key}`);
+          assert.equal(routing.domains[key]?.writesEnabled,false,`Writes disabled ${key}`);
+        }
+        assert(Object.values(routing.domains).every(domain=>domain.writesEnabled!==true),'No extra domain may remain writable');
         await assert.rejects(requireDomainWritesEnabled(db,'finance','finance-v1'),failure=>failure.code==='failed-precondition');
         report.stagingLockVerified = true;
       }

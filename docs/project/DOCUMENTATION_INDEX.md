@@ -42,6 +42,9 @@ Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/
 
 ## Domain
 
+- [Contract sửa trực tiếp confirmed thu/chi](../specs/FINANCE_CONFIRMED_DIRECT_EDIT_CONTRACT_2026_10_03.md).
+- [Báo cáo triển khai và pilot staging direct edit](../audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md) — staging `edd98db`, monthly/S6 đạt; chưa thay baseline production hay chốt toàn màn PASS.
+
 ### Dao tao
 
 - `docs/specs/FIREBASE_GATE_A_TRAINING_IDENTITY_CONTRACT.md`

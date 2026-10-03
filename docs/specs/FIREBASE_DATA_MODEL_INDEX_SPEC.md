@@ -519,7 +519,7 @@ interface PaymentDocument extends DocumentMeta {
 }
 ```
 
-Không hard delete confirmed payment. Nếu baseline hiện cho edit/delete, migration phải map lịch sử hoặc ghi audit đầy đủ; target model ưu tiên void/adjustment. `documentSnapshot` là dữ liệu hiển thị bất biến được chốt cùng chứng từ; renderer không được thay bằng lớp, học phí hoặc thông tin học sinh hiện tại.
+Không hard delete confirmed payment. Từ 03/10/2026, confirmed receipt và ordinary expense có exception sửa trực tiếp cùng ID theo [direct-edit contract](FINANCE_CONFIRMED_DIRECT_EDIT_CONTRACT_2026_10_03.md), với private revisions/version/audit/read-back. `documentSnapshot` giữ nguyên billing context và field ẩn; chỉ field chứng từ được sửa cập nhật theo phiên bản. Renderer không được thay context bằng lớp, học phí hoặc thông tin học sinh hiện tại. Refund/transfer/void vẫn dùng workflow riêng.
 
 ### 11.4 `expenses/{expenseId}`
 

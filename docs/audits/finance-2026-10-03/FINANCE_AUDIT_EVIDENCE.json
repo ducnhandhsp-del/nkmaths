@@ -1,5 +1,40 @@
 {
   "schemaVersion": "finance-audit-evidence-v1",
+  "implementationFollowUp": {
+    "report": "docs/audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md",
+    "stagingRuntimeRelease": "edd98dbe28055bc7f6350a95c92e2a97e7f80ade",
+    "productionRuntimeUnchanged": "871b69e",
+    "stagingMonthlyPilot": {
+      "layer": "compiled domain service against staging Firestore, not deployed callable/UI",
+      "fixtureId": "FINEDIT_961F1BA4",
+      "verified": true,
+      "cleanupVerified": true,
+      "stagingLockVerified": true,
+      "artifact": "output/audits/finance-2026-10-03/staging-direct-edit-FINEDIT_961F1BA4.json",
+      "sha256": "63B3704BF5508E31E97433A2D66C87E054DC092506F5216B374A42D044A6F027"
+    },
+    "fullS6Regression": {
+      "verified": true,
+      "checksPassed": 10,
+      "artifact": "output/audits/finance-2026-10-03/staging-direct-edit-full-s6.json",
+      "sha256": "2DECC6EFBA564BAB3F9F0215F1F449D8CC024956ACD95FEB2116C2048415ABC5"
+    },
+    "emulatorCallableDirectEdit": {
+      "receiptHttp": 200,
+      "expenseHttp": 200,
+      "versionConflictHttp": 409,
+      "lockedHttp": 400,
+      "failureAuditVerified": true,
+      "clientAbortObserved": true,
+      "retryHttp": 200,
+      "retryReadBackVersion": 1,
+      "successfulAuditCount": 1
+    },
+    "stagingBackupOperationState": "SUCCESSFUL",
+    "wholeScreenAuditPass": false,
+    "remaining": ["authenticated staging UI/callable save/reload/read-back", "mobile", "export", "empty/error UI", "performance profile"],
+    "historicalVerdictBelowUnchanged": true
+  },
   "auditId": "finance-2026-10-03",
   "baseline": {
     "runtimeRelease": "871b69e",

@@ -4,6 +4,13 @@
 > Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Runtime release Functions + Hosting da deploy: `871b69e`; docs commit sau deploy: `eca040c`. Staging S6 sau controlled rental repair dat `verified=true`; cac so lieu/gate 26/07 ben duoi la lich su.
 
 Cap nhat: 03/10/2026
+
+Finance follow-up: runtime **staging** Functions + Hosting `edd98db` đã triển khai
+direct edit phiếu thu/chi confirmed cùng ID. Monthly controlled pilot và full S6
+regression đạt `verified=true`; fixture đã dọn, staging đã khóa lại. Chưa deploy
+production; vẫn `871b69e` / docs release baseline `eca040c`. Chưa đủ evidence UI
+staging authenticated/mobile/export/performance. Xem
+[báo cáo direct edit staging](../audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md).
 Nguon trang thai canonical: file nay, `docs/project/FIREBASE_STANDALONE_PLAN.md`, `PROJECT_CONTEXT.md` va bao cao Gate AG.
 
 ## 1. Doc truoc khi lam viec

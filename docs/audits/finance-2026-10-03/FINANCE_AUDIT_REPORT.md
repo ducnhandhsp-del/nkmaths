@@ -1,10 +1,16 @@
 # Finance Full-Screen Audit Report — 2026-10-03
 
+> Follow-up implementation sau audit: [Direct edit staging report](DIRECT_EDIT_STAGING_REPORT.md).
+> Runtime staging `edd98db` đã hỗ trợ sửa confirmed cùng ID; monthly pilot và full S6
+> đạt `verified=true`, cleanup/lock verified. Production vẫn `871b69e`. Verdict/findings
+> bên dưới là snapshot audit trước triển khai, không phải hiện trạng staging mới.
+> Chưa đủ bằng chứng authenticated UI/mobile/export/performance để chốt toàn màn PASS.
+
 ## Kết luận điều hành
 
 Audit hồ sơ đã **đạt tiêu chí hoàn tất trong phạm vi được phép** (`COMPLETE_WITH_LIMITATIONS`). Hai ca direct edit confirmed đã được tái hiện trên emulator với read-back bất biến; timeout client-abort/retry cũng đã có fixture và audit-count độc lập. Các ca staging mutation, UI mobile/export/empty/error và performance vẫn chưa đủ bằng chứng runtime. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
 
-Verdict sản phẩm hiện tại: **NOT_READY_FOR_OWNER_TARGET**. Ba blocker chính vẫn còn: sửa phiếu thu confirmed cùng ID chưa được hỗ trợ, sửa phiếu chi confirmed cùng ID chưa được hỗ trợ, và mutation pilot staging chưa chạy vì routing đang khóa. Không có bằng chứng production bị mất/trùng tiền trong snapshot read-only; cũng chưa có bằng chứng direct edit mới đã tồn tại.
+Verdict sản phẩm tại thời điểm audit trước triển khai: **NOT_READY_FOR_OWNER_TARGET**. Ba blocker khi đó: sửa phiếu thu confirmed cùng ID chưa được hỗ trợ, sửa phiếu chi confirmed cùng ID chưa được hỗ trợ, và mutation pilot staging chưa chạy vì routing đang khóa. Không có bằng chứng production bị mất/trùng tiền trong snapshot read-only. Kết quả triển khai staging sau audit được ghi riêng ở follow-up phía trên.
 
 Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số liệu cũ như 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát không được dùng lại nếu không có snapshot hiện tại.
 

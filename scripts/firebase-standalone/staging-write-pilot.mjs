@@ -28,6 +28,7 @@ if (arg('--approval') !== 'CONFIRM-STAGING-S6-REVERSIBLE-PILOT') {
   throw new Error('S6 pilot can approval chinh xac.');
 }
 const projectId = 'ltnk-staging-20260715';
+if (process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Staging S6 must not use an emulator.');
 const actor = {
   uid: 'standalone-pilot-s6', role: 'owner',
   capabilities: [
@@ -98,6 +99,15 @@ async function deleteQuery(query, batchSize = 300) {
   return snapshot.size;
 }
 
+// A reversible pilot must never overwrite or clean up preexisting fixture IDs.
+const reservedPaths = ['students/S6STUDENT','teachers/S6TEACHER','classes/S6CLASS','lessonSessions/S6LESSON','assessments/S6ASSESS','payments/S6PAY','expenses/S6EXP','tuitionAccounts/S6STUDENT'];
+for (const path of [...reservedPaths,...Object.values(requestIds).map(id => `idempotencyKeys/${id}`)]) {
+  if ((await db.doc(path).get()).exists) throw new Error(`S6 reserved target already exists: ${path}`);
+}
+for (const path of ['tuitionAccounts/S6STUDENT/cycles','tuitionAccounts/S6STUDENT/periods','lessonSessions/S6LESSON/attendance','assessments/S6ASSESS/scores']) {
+  if (!(await db.collection(path).limit(1).get()).empty) throw new Error(`S6 orphan fixture already exists: ${path}`);
+}
+if (!(await db.collection('auditLogs').where('actorUid','==',actor.uid).limit(1).get()).empty) throw new Error('Preexisting S6 actor audit must be preserved.');
 const beforeCounts = await counts();
 try {
   const routing = (await db.doc('settings/backendRouting').get()).data() || {};
