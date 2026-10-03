@@ -2,7 +2,7 @@
 
 ## Kết luận điều hành
 
-Audit hồ sơ đã **đạt tiêu chí hoàn tất trong phạm vi được phép** (`COMPLETE_WITH_LIMITATIONS`). Các ca logic/backend có thể chạy local hoặc emulator đã được chạy lại và có actual output; các ca cần direct edit confirmed, staging mutation, timeout giả lập, UI mobile/export và performance vẫn được giữ đúng trạng thái chưa đủ bằng chứng. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
+Audit hồ sơ đã **đạt tiêu chí hoàn tất trong phạm vi được phép** (`COMPLETE_WITH_LIMITATIONS`). Hai ca direct edit confirmed đã được tái hiện trên emulator với read-back bất biến; timeout client-abort/retry cũng đã có fixture và audit-count độc lập. Các ca staging mutation, UI mobile/export/empty/error và performance vẫn chưa đủ bằng chứng runtime. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
 
 Verdict sản phẩm hiện tại: **NOT_READY_FOR_OWNER_TARGET**. Ba blocker chính vẫn còn: sửa phiếu thu confirmed cùng ID chưa được hỗ trợ, sửa phiếu chi confirmed cùng ID chưa được hỗ trợ, và mutation pilot staging chưa chạy vì routing đang khóa. Không có bằng chứng production bị mất/trùng tiền trong snapshot read-only; cũng chưa có bằng chứng direct edit mới đã tồn tại.
 
@@ -22,7 +22,7 @@ Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số li�
 | Staging | `ltnk-staging-20260715`, `globalWriteLocked=true`, read-only |
 | Mutation/deploy/correction | Không thực hiện |
 
-Đã bao phủ static source map, domain/monthly calculation, Functions, bridge, Rules, emulator integration, production read-only, staging routing/candidate QA, desktop UI và dữ liệu audit. Mobile, export, performance profile và mutation staging không được giả lập bằng giá trị thiếu.
+Đã bao phủ static source map, domain/monthly calculation, Functions, bridge, Rules, emulator integration, direct-edit rejection/read-back, timeout/retry idempotency, production read-only, staging routing/candidate QA, desktop UI và dữ liệu audit. Mobile, export, performance profile và mutation staging không được giả lập bằng giá trị thiếu.
 
 ## Coverage và trạng thái ca kiểm thử
 
@@ -35,21 +35,21 @@ Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số li�
 | DE-03 | PASS | Monthly reporting + cutover tests | Ngoài enrollment, review, kỳ tương lai và cancelled được kiểm tra. |
 | RC-01 | NOT_RUN | Production read-only + unit contracts | Chưa mutation thu thiếu/nhiều phiếu/nộp dư trên fixture audit. |
 | RC-02 | PASS | `monthlyTuitionReporting.test.ts`, Functions integration, production read-only | As-of/date/period và key scope được kiểm tra độc lập. |
-| RC-03 | FAIL | `service.ts:121-123`, bridge, production UI | Confirmed receipt không sửa cùng ID; draft path có. |
+| RC-03 | FAIL | `financeDirectEdit.audit.cjs`, `service.ts:121-123`, bridge, production UI | Confirmed receipt bị từ chối khi sửa cùng ID; read-back giữ nguyên amount/method/status/version. |
 | RC-04 | NOT_RUN | — | Chưa mutation amount khi kỳ có nhiều phiếu. |
 | RC-05 | NOT_RUN | — | Chưa mutation đổi học sinh/kỳ và read-back nguyên tử. |
 | RC-06 | FAIL | `service.ts`, `App.tsx`, `ModalFinance.tsx` | Có guard adjustment/void nhưng chưa có direct-edit contract. |
-| EX-01 | FAIL | `service.ts:1073-1076`, bridge, production UI | Confirmed expense không sửa cùng ID; mapping canonical đã được kiểm tra. |
+| EX-01 | FAIL | `financeDirectEdit.audit.cjs`, `service.ts:1073-1076`, bridge, production UI | Confirmed expense bị từ chối khi sửa cùng ID; read-back giữ nguyên amount/content/status/version; mapping canonical đã được kiểm tra. |
 | EX-02 | PASS | Functions emulator integration | Refund/reversal, linked cycle, reconciliation và tách expense đã read-back. |
 | WR-01 | BLOCKED | Staging candidate QA/routing | Lock được chứng minh; optimistic rollback/draft preservation chưa chạy mutation. |
 | WR-02 | NOT_RUN | `expectedVersion` contract | Chưa chạy hai phiên sửa cùng version trên staging. |
-| WR-03 | NOT_RUN | Emulator replay + bridge identity | Replay sau commit PASS; timeout trước/sau commit chưa giả lập nên chưa nâng PASS. |
+| WR-03 | PASS | `financeDirectEdit.audit.cjs`, emulator replay + bridge identity | Client abort được mô phỏng; retry cùng requestId trả 200, read-back version 1 và audit count 1. Đây là PASS của cơ chế hiện tại, không phải PASS cho direct edit. |
 | WR-04 | BLOCKED | `useDomains.ts` error path | Chưa tạo transaction error trong form finance để kiểm tra draft/reload. |
 | XS-01 | NOT_RUN | Read path/source map | Chưa có save hợp lệ để đối chiếu toàn bộ consumer sau read-back. |
 | UI-01 | BLOCKED | Production desktop read-only | Desktop debt/receipt/expense/paging đã xem; mobile/export/empty/error chưa chạy. |
 | PF-01 | NOT_RUN | Build output | Chưa có cold/warm/request/reads measurement hợp lệ. |
 
-**Tổng hợp: 5 PASS, 3 FAIL, 7 NOT_RUN, 3 BLOCKED.** Coverage đã được cập nhật sau lượt chạy lại; các ca composite chỉ được nâng khi toàn bộ assertion bắt buộc có actual độc lập.
+**Tổng hợp: 6 PASS, 3 FAIL, 6 NOT_RUN, 3 BLOCKED.** Coverage đã được cập nhật sau lượt chạy lại; các ca composite chỉ được nâng khi toàn bộ assertion bắt buộc có actual độc lập.
 
 ## Bằng chứng thực thi và dữ liệu
 
@@ -64,11 +64,12 @@ Các lệnh oracle đã chạy:
 - `node tests/firebase/consistency/bridgeConsistency.audit.cjs` — exit `0`, 10/10.
 - `node tests/firebase/consistency/classSaveConsistency.audit.cjs` — exit `0`, 12/12.
 - `npm.cmd run firebase:candidate:qa -- --env staging --expect-routing locked --artifact dist/firebase-staging-admin --report output/audits/finance-2026-10-03/candidate-qa-staging.json` — exit `0`, `verified=true`.
+- `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080; GCLOUD_PROJECT=demo-nk-local; node tests/firebase/consistency/financeDirectEdit.audit.cjs` — exit `0`; confirmed receipt/expense direct edit trả `400`, read-back giữ nguyên dữ liệu và version; client abort + retry cùng requestId cho `retryStatus=200`, `auditCount=1`.
 - `NODE_OPTIONS=--max-old-space-size=4096 npm.cmd run lint` — exit `0`.
 - `npm.cmd run build` — exit `0`; main chunk khoảng 1,006 kB trước gzip.
 - `npm.cmd run build:admin:staging` — exit `0`; candidate build được tạo.
 
-Lượt emulator mới cũng đạt: `npm.cmd run test:firebase:rules` exit `0`, `npx.cmd tsx tests/firebase/integration/functions.integration.test.ts` exit `0`, recovery drill exit `0` với `restored=8 verified=8`. Integration read-back đã xác nhận payment/cycle/account/expense, refund reversal, reconciliation, tuition snapshot, monthly summary và settings.
+Lượt emulator mới cũng đạt: `npm.cmd run test:firebase:rules` exit `0`, `npx.cmd tsx tests/firebase/integration/functions.integration.test.ts` exit `0`, recovery drill exit `0` với `restored=8 verified=8`. Integration read-back đã xác nhận payment/cycle/account/expense, refund reversal, reconciliation, tuition snapshot, monthly summary và settings. Harness direct-edit/timeout chạy trên commit `d45c02f` và dùng fixture `AUDIT_*` tự dọn sau kiểm thử.
 
 Wrapper `npm.cmd run test:firebase:emulated` từng exit `1` vì recovery drill không kế thừa `FIRESTORE_EMULATOR_HOST`; các thành phần Rules, Functions integration và recovery đã được chạy riêng với biến môi trường rõ ràng và đều PASS. Wrapper không được dùng làm oracle duy nhất.
 
@@ -89,12 +90,12 @@ Production payment invariant: 191 confirmed, 2 draft, 1 voided; 193/194 có `tui
 - Classification: reproduced / code-risk / UX.
 - Confidence và status: high / OPEN.
 - Khu vực, action, case IDs: Phiếu thu; `updatePayment`; RC-03, RC-06.
-- Điều kiện, fixture và bước tái hiện: mở receipt confirmed trên production read-only; UI chỉ có `Xem biên lai`, `Điều chỉnh`, `Đóng`; static trace `useDomains → adminWriteBridge → savePayment → service`.
-- Actual / expected và nguồn expected: service từ chối confirmed (`Phiếu thu đã xác nhận là bất biến`); expected của owner là mở phiếu, sửa, lưu cùng ID, tăng version và read-back. Expected lấy từ mục 1/7 của audit spec.
+- Điều kiện, fixture và bước tái hiện: fixture `AUDIT_DIRECT_EDIT_PAYMENT` confirmed trên emulator; gọi `financeWrite/updatePayment` với cùng ID và expectedVersion; production UI cũng chỉ có `Xem biên lai`, `Điều chỉnh`, `Đóng`; static trace `useDomains → adminWriteBridge → savePayment → service`.
+- Actual / expected và nguồn expected: service trả `400` và read-back giữ `amount=500000`, `method=cash`, `status=confirmed`, `version=1`; expected của owner là mở phiếu, sửa, lưu cùng ID, tăng version và read-back. Expected lấy từ mục 1/7 của audit spec.
 - Ảnh hưởng: không thể sửa metadata/amount/date và chứng minh phân bổ kỳ/tổng tháng cũ-mới trong một command; không phải bằng chứng production đang mất tiền.
 - File/function/dòng tại commit audit: `functions/src/finance/service.ts:121-123`, `src/data/adapters/firebase/adminWriteBridge.ts:51`, `src/App.tsx:1002-1010`, `src/ModalFinance.tsx:1302-1306`.
 - Nguyên nhân đã chứng minh; giả thuyết còn lại: đã chứng minh contract immutable và UI không nối direct edit; chưa có giả thuyết lỗi dữ liệu.
-- Evidence IDs và test commands/exit codes: `EV-SOURCE-RECEIPT`, `EV-UI-PROD-RECEIPT`, `EV-EMULATOR-INTEGRATION`; source trace, CUA read-only, Functions integration exit 0.
+- Evidence IDs và test commands/exit codes: `EV-FRESH-DIRECT-EDIT`, `EV-SOURCE-RECEIPT`, `EV-UI-PROD-RECEIPT`, `EV-EMULATOR-INTEGRATION`; harness exit 0, source trace, CUA read-only, Functions integration exit 0.
 - Hướng sửa: action `updatePayment` riêng, whitelist field, transaction allocation old/new, version/idempotency/audit/read-back; không alias ngầm vào `savePayment`.
 - Regression và rủi ro: refund/adjustment/void phụ thuộc phải được khóa policy; đổi student/period có nguy cơ chuyển sai công nợ.
 - Quyết định cần model/owner chốt: field nào confirmed được sửa và policy khi đã có refund/transfer/adjustment.
@@ -105,12 +106,12 @@ Production payment invariant: 191 confirmed, 2 draft, 1 voided; 193/194 có `tui
 - Classification: reproduced / code-risk / UX.
 - Confidence và status: high / OPEN.
 - Khu vực, action, case IDs: Phiếu chi; `updateExpense`; EX-01.
-- Điều kiện, fixture và bước tái hiện: mở expense confirmed; UI không có edit; bridge map `updateExpense → saveExpense`; service từ chối confirmed.
-- Actual / expected và nguồn expected: actual immutable; expected giữ cùng ID, sửa và lưu theo owner/audit spec.
+- Điều kiện, fixture và bước tái hiện: fixture `AUDIT_DIRECT_EDIT_EXPENSE` confirmed trên emulator; gọi `financeWrite/updateExpense` với cùng ID và expectedVersion; UI không có edit; bridge map `updateExpense → saveExpense`; service từ chối confirmed.
+- Actual / expected và nguồn expected: service trả `400` và read-back giữ `amount=100000`, `content=Audit fixture`, `status=confirmed`, `version=1`; expected giữ cùng ID, sửa và lưu theo owner/audit spec.
 - Ảnh hưởng: không sửa được amount/date/category/payee/content theo flow đơn giản; chưa chứng minh lỗi tổng chi production.
 - File/function/dòng tại commit audit: `functions/src/finance/service.ts:1073-1076`, `src/data/adapters/firebase/adminWriteBridge.ts:59`, `src/ModalFinance.tsx:1348-1360`.
 - Nguyên nhân đã chứng minh; giả thuyết còn lại: mapping canonical không phải nguyên nhân mất dữ liệu.
-- Evidence IDs và test commands/exit codes: `EV-SOURCE-EXPENSE`, `EV-UI-PROD-EXPENSE`, `EV-PROD-READ`; source trace và query read-only.
+- Evidence IDs và test commands/exit codes: `EV-FRESH-DIRECT-EDIT`, `EV-SOURCE-EXPENSE`, `EV-UI-PROD-EXPENSE`, `EV-PROD-READ`; harness exit 0, source trace và query read-only.
 - Hướng sửa: `updateExpense` transaction riêng, canonical `voucherNumber`, giữ field ẩn/created metadata, audit before/after và read-back.
 - Regression và rủi ro: phải phân biệt sửa thường với void/hoàn tiền; cần kiểm tra category/report scope.
 - Quyết định cần model/owner chốt: field nhạy cảm và quyền sửa confirmed expense.
@@ -159,12 +160,18 @@ Production payment invariant: 191 confirmed, 2 draft, 1 voided; 193/194 có `tui
 - Regression và rủi ro: tối ưu cache trước khi chốt invalidation có thể làm stale totals.
 - Quyết định cần model/owner chốt: ngưỡng chấp nhận và mẫu đo.
 
+### Bằng chứng UI runtime còn thiếu
+
+- Production `/app` đã mở được tới màn đăng nhập `Đăng nhập Admin`; phiên audit không có tài khoản owner/admin nên không thể quan sát authenticated mobile, export, empty và error state.
+- Static source có nhánh responsive/mobile, `EmptyState`, pager và export receipt/expense; đây là bằng chứng code, không thay thế UI runtime evidence.
+- Vì vậy `UI-01` vẫn `BLOCKED`, `PF-01` vẫn `NOT_RUN`; không nâng status từ static inspection hoặc từ optimistic state.
+
 ## Đề xuất direct edit và gate tiếp theo
 
 1. Owner chốt field policy cho receipt/expense confirmed; giữ void/refund/adjustment là nghiệp vụ riêng.
 2. Implement action `updatePayment` và `updateExpense` thật sự, không alias; transaction đọc bản ghi hiện tại, allocation/period/cycle cũ-mới và dependent adjustment/refund.
 3. Ghi `requestId`, actor, previous/next version, changedFields, before/after hash, idempotency; response chỉ thành công sau commit và read-back.
-4. Bổ sung emulator cases RC-03/04/05/06, EX-01/02, WR-02/03/04, XS-01; tạo staging fixture và chạy pilot theo runbook.
+4. Bổ sung emulator cases RC-03/04/05/06, EX-01/02, WR-02/04, XS-01; direct-edit rejection và WR-03 timeout/retry đã có bằng chứng nhưng vẫn cần contract mới nếu owner muốn direct edit; tạo staging fixture và chạy pilot theo runbook.
 5. Đo PF-01 sau khi invalidation đã rõ. Chỉ xem xét production khi P1 blocker đóng, JSON assertions PASS, parity/read-back PASS và staging đã cleanup/khóa lại.
 
 ## Tuyên bố bàn giao
