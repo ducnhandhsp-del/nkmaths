@@ -1,9 +1,9 @@
 # AI Handoff - Current Project State
 
 
-> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Code Functions + Hosting da deploy: `d3ad655`; audit: `008ad41`. Cac so lieu/gate 26/07 ben duoi la lich su, khong phai snapshot production hien tai.
+> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Runtime release Functions + Hosting da deploy: `871b69e`; docs commit sau deploy: `eca040c`. Staging S6 sau controlled rental repair dat `verified=true`; cac so lieu/gate 26/07 ben duoi la lich su.
 
-Cap nhat: 26/07/2026  
+Cap nhat: 03/10/2026
 Nguon trang thai canonical: file nay, `docs/project/FIREBASE_STANDALONE_PLAN.md`, `PROJECT_CONTEXT.md` va bao cao Gate AG.
 
 ## 1. Doc truoc khi lam viec
@@ -46,6 +46,17 @@ checkpoint Gate AG: b8046f9
 - Region: `asia-southeast1`.
 - Admin staging: `https://ltnk-staging-20260715.web.app/app`.
 
+### Post-release 03/10/2026
+
+- Runtime release production: `871b69e`; documentation commit: `eca040c`.
+- Staging controlled repair: 9 rental period `unpaid → overdue`, version `1→2`, có backup/guard/audit/read-back.
+- Rental integrity sau repair: `12/12` tháng đạt, `driftMonths=0`.
+- Full S6 staging post-deploy: `verified=true`, gồm replay, rental fixture/reconcile, void, cleanup và count trước/sau.
+- Staging đã khóa ghi sau pilot: `globalWriteLocked=true`, 7/7 domain `FIREBASE_READ`.
+- Candidate QA staging sau deploy đạt `verified=true`, `candidateArtifact=true`.
+- Production health sau deploy đạt HTTP 200, `environment=prod`, contract `system-capabilities-v1`.
+- Chi tiết và artifact: `docs/specs/FIREBASE_WRITE_CONSISTENCY_EXECUTION_REPORT_2026_10_03.md`.
+
 ## 3. Trang thai hien tai
 
 ### Data authority
@@ -61,7 +72,7 @@ checkpoint Gate AG: b8046f9
 - App Check tach cho Admin va Parent Portal.
 - Firestore, Cloud Functions, Security Rules, Hosting, monitoring va budget alert da co.
 - Admin app doc du lieu Firebase.
-- Staging dang o `readyRouting.mode=standalone`; 7/7 domain doc/ghi Firebase.
+- Staging dang o `readyRouting.mode=locked` sau post-deploy pilot; 7/7 domain doc Firebase, ghi dang khoa.
 - Flag legacy `productionCutover=false` van co the ton tai nhu environment guard, nhung cutover khong con la muc tieu san pham.
 - Parent Portal Firebase tiep tuc de sau khi Admin app on dinh.
 
@@ -125,7 +136,7 @@ docs/specs/FIREBASE_GATE_S2_STANDALONE_DATA_AUTHORITY_REPORT_2026_07_26.md
 - S5: managed backup, controlled apply, audit, replay, parity va recovery dat.
 - S6: reversible staging write pilot cho tat ca domain, cleanup va desktop/mobile smoke dat.
 - S7: Functions/Hosting health, regression, Cloud Logging, runbook va final verifier dat.
-- Routing staging hien la `standalone`; `globalWriteLocked=false`, 7/7 domain ghi Firebase.
+- Routing staging hien la `locked` sau post-deploy S6; `globalWriteLocked=true`, 7/7 domain ghi dang khoa. Mo lai chi theo runbook khi co pilot/repair duoc phe duyet.
 
 ### Dot dong thieu sot he thong 26/07/2026
 

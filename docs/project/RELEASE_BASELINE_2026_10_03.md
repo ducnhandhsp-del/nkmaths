@@ -4,11 +4,12 @@
 
 - Production: https://ltnk-prod-20260728.web.app/app
 - Project: `ltnk-prod-20260728`; branch: `codex/firebase-foundation`.
-- Commit code đã deploy: `d3ad65538920f58a57f4437b19479e7bf33c5928`.
-- Functions và Hosting Admin production đã deploy ngày 03/10/2026 từ cùng commit.
+- Runtime release đã deploy: `871b69ef6ad0d929d2215792f84a5691fff9e982` (`871b69e`). Runtime Functions giữ bản sửa nghiệp vụ từ `d3ad655` và được phát hành lại qua commit release này.
+- Functions và Hosting Admin production đã deploy ngày 03/10/2026 từ release `871b69e`.
+- Commit tài liệu bàn giao sau deploy: `eca040c`.
 - Bundle mới: `/assets/app-jzOiVtQY.js`; SHA-256: `32094e3faf3194ece2e813829c0411278a17c2545db3a7f06a9b4ff05c701343`.
 - Functions artifact SHA-256: `982ca5f79c48a5ee99240d91d18555213efaec7eaeb01c1bee39c4038810ecc9`.
-- Đợt sửa không ghi Firestore và không migration dữ liệu; safe wrapper xác minh remote Hosting bundle khớp artifact local.
+- Production release không ghi Firestore và không migration dữ liệu. Staging đã có controlled repair riêng cho 9 rental period, có backup, guard, audit và read-back; safe wrapper xác minh remote Hosting bundle khớp artifact local.
 - Đây là baseline để review tiếp; không phải xác nhận toàn app đã hết lỗi.
 
 ## Thay đổi đã phát hành
@@ -16,7 +17,17 @@
 1. Học sinh chưa có kỳ/thỏa thuận không bị tạo nợ legacy chỉ vì có điểm danh. Fallback legacy cần phiếu thu xác nhận, số tiền dương và chưa gắn kỳ tháng.
 2. Các màn Tổng quan, Học phí, Báo cáo, Học sinh, Lớp và Giáo viên dùng chung điều kiện bằng chứng legacy trong `src/measures.ts`.
 3. `App.tsx` truyền kỳ và thỏa thuận học phí vào Báo cáo, khắc phục báo cáo hiện 0 kỳ dù dữ liệu tồn tại.
-4. Lưu giáo viên chỉ báo thành công khi phản hồi Firebase xác nhận đúng ID. Chưa tái hiện thao tác ghi của người dùng để xác nhận nguyên nhân lỗi lưu ban đầu đã được xử lý.
+4. Lưu giáo viên chỉ báo thành công khi phản hồi Firebase xác nhận đúng ID; pilot trực tiếp lớp `10B` đã xác nhận save, reload, Firestore read-back, bảo toàn lịch/trường ẩn và giữ draft khi staging bị khóa.
+
+## Xác minh sau phát hành — 03/10/2026
+
+- Rental repair staging: 9 period `unpaid → overdue`, version `1→2`; không đổi amount/payment.
+- Rental integrity staging: `12/12` tháng, `driftMonths=0`.
+- Full S6 staging post-deploy: `verified=true`; replay, rental fixture/reconcile, void, cleanup và count trước/sau đều PASS.
+- Staging đã khóa lại: `globalWriteLocked=true`, 7/7 domain `FIREBASE_READ`, `writesEnabled=false`.
+- Candidate QA staging sau deploy: `verified=true`, `candidateArtifact=true`.
+- Functions production health: HTTP 200, `environment=prod`, `asia-southeast1`, contract `system-capabilities-v1`.
+- Bằng chứng chi tiết: [báo cáo consistency và controlled repair](../specs/FIREBASE_WRITE_CONSISTENCY_EXECUTION_REPORT_2026_10_03.md).
 
 ## Nghiệp vụ cần giữ khi review
 
@@ -46,7 +57,7 @@ Báo cáo có 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát, t
 
 ## Việc tiếp theo, theo thứ tự
 
-1. Tái hiện lưu giáo viên trên staging: sửa trường cụ thể, lưu, tải lại và đối chiếu Firestore. Kiểm tra mapping trường và trạng thái; chưa coi phản hồi đúng ID là đủ chứng minh dữ liệu đã lưu đúng.
+1. Theo dõi production sau release: health, callable errors, audit `FAILED`, retry/idempotency và rental integrity.
 2. Xác minh lớp 11B đang thiếu giáo viên; chỉ phân công khi có thông tin nghiệp vụ đúng.
 3. Audit đọc 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát; đề xuất riêng trước mọi sửa lịch sử.
 4. Regression form thu: mức cá nhân khác lớp, kỳ trả đủ, trả một phần, nhiều phiếu, nhập lịch sử cho học sinh nghỉ.
