@@ -98,3 +98,55 @@ Chưa chạy trọn C01–C13 theo từng action hoặc X01–X09, chưa bấm d
 - Pilot đạt replay lesson, scores, payment và reports; **không đạt toàn pilot** vì nhánh rental dừng với `Cannot read properties of undefined (reading 'includes')` trước khi tạo fixture rental. Do đó rental replay/void/reconcile chưa được kiểm chứng trong staging. Đây là lỗi harness/nhánh rental cần điều tra tiếp, chưa kết luận lỗi dữ liệu production.
 - `firebase:candidate:qa --env staging --expect-routing locked` xác nhận HTTP staging và routing khóa, nhưng `candidateArtifact=false` vì Hosting staging chưa được deploy commit mới; không dùng kết quả đó làm PASS release.
 - Bằng chứng local: `output/standalone/s6-write-pilot-staging-20261003.json`, `output/ready/routing-staging-pilot-20261003.json`, `output/ready/routing-staging-lock-after-pilot-20261003.json`. Các artifact output bị ignore, không thay thế read-back production.
+
+## Điều tra strict pilot và deploy staging — 03/10/2026
+
+Kết quả pilot cũ không đủ chứng minh lỗi thuộc rental: harness dừng trước fixture rental và các phép so sánh replay có thể coi hai giá trị `undefined` là bằng nhau. Đã sửa harness theo ba điểm:
+
+- replay chỉ PASS khi cả hai kết quả đều tồn tại và JSON bằng nhau;
+- actor pilot có capability tài chính/báo cáo/cài đặt cần thiết;
+- payment fixture tạo `tuitionCycleId` hợp lệ và thêm cờ `rentalFixture`, tách khỏi đối soát toàn tháng staging.
+
+### Stack trace đã tái hiện và nguyên nhân
+
+1. Lần chạy strict đầu báo:
+
+   ```text
+   TypeError: Cannot read properties of undefined (reading 'includes')
+       at hasCapability (functions/lib/shared/permissions.js:44:31)
+       at requireCapability (functions/lib/shared/permissions.js:47:10)
+       at Object.execute (functions/lib/finance/service.js:112:53)
+       at scripts/firebase-standalone/staging-write-pilot.mjs:170:21
+   ```
+
+   Đây là lỗi harness actor thiếu `capabilities`, không phải lỗi rental. Đã sửa tại commit `c2b8e3d`.
+
+2. Sau khi bổ sung capability, pilot dừng ở:
+
+   ```text
+   Error: Phiếu thu học phí phải gắn với một tuitionCycleId hợp lệ.
+       at resolvePaymentCycle (functions/lib/finance/tuitionCycles.js:48:15)
+       at Object.execute (functions/lib/finance/service.js:200:77)
+       at scripts/firebase-standalone/staging-write-pilot.mjs:177:21
+   ```
+
+   Đây là fixture payment thiếu liên kết kỳ học phí; không phải lỗi runtime rental. Đã bổ sung cycle fixture và `tuitionCycleId` tại `33510ca`/`5d26952`.
+
+### Deploy và strict rerun
+
+- Runtime staging đã deploy đúng bản sửa Functions từ `d3ad655` và Admin Hosting từ candidate commit `9eb77ef`; bundle `app-DfNLAVOY.js`, SHA-256 `57bcbf8abf7b81981b9defd32fcd5bd84d4936ccf69e0663ead93ce660b0c27e`. Candidate QA sau deploy xác nhận `verified=true`, `candidateArtifact=true`, HTTP 200, routing locked và không liên kết Vercel.
+- Strict report cuối: `output/standalone/s6-write-pilot-staging-20261003-final-strict.json`.
+- `noRunError`, count trước/sau, lesson/scores/payment/reports replay, rental replay, `rentalFixture` và bốn ca void đều **PASS**.
+- `rentalFixture=true` chứng minh create/replay/rebuild/collect/void của fixture rental đã chạy. `rentalReconciled=false` do dữ liệu có sẵn trước pilot còn một `PERIOD_MISMATCH`: period `slot-ccf6fab88215df995b153746_2026-07`, `status` expected `overdue`, actual `unpaid`. Đây là integrity issue của staging tồn tại trước fixture, không dùng để kết luận lỗi production; chưa tự ý sửa dữ liệu.
+- Cleanup hoàn tất, count trước/sau khớp; staging đã khóa lại `globalWriteLocked=true`, 7/7 domain `FIREBASE_READ` và `writesEnabled=false`.
+
+### Kiểm thử trực tiếp cập nhật giáo viên trong lớp
+
+Đã kiểm thử trên Hosting staging với lớp `10B`, ban đầu `teacherId=GV0002`, version `4`, lịch T2/T4/T6 17:30–19:30, `schoolYear=""`, `startDate=null`, `endDate=null`, `note=""`, `status=active`.
+
+- Chọn tên `Lê Đức Nhân` trên form, lưu thành công; UI báo cập nhật, Firestore read-back trả `teacherId=GV0001`, version `5`. Lịch và toàn bộ trường ẩn nêu trên không mất.
+- Reload app, mở lại lớp: UI hiển thị `Lê Đức Nhân` và đủ ba lịch học.
+- Mở form, chọn lại `Nguyễn Thị Kiên`, khóa staging trước khi submit; UI báo `Ghi Firebase đang bị khóa (GLOBAL_WRITE_LOCKED)`, form không đóng, draft giáo viên và lịch vẫn giữ nguyên.
+- Mở pilot ngắn để khôi phục dữ liệu gốc; lưu thành công. Read-back cuối: `teacherId=GV0002`, version `6`, lịch và trường ẩn nguyên trạng.
+
+Artifacts routing tương ứng nằm tại `output/ready/routing-staging-class-teacher-pilot-20261003.json`, `output/ready/routing-staging-class-draft-error-lock-20261003.json`, `output/ready/routing-staging-class-teacher-final-lock-20261003.json` và `output/ready/candidate-qa-staging-after-final-strict-20261003.json`.

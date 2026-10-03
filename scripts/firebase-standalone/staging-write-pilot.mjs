@@ -265,6 +265,14 @@ try {
 }
 
 const afterCounts = await counts();
+const rentalFixture = Boolean(
+  results.rentalCreate?.id
+  && results.rentalCreateReplay?.id
+  && results.rentalCreate.id === results.rentalCreateReplay.id
+  && results.rentalRebuild?.rebuilt === 1
+  && results.rentalCollect?.status === 'confirmed'
+  && results.rentalVoid?.status === 'voided',
+);
 const checks = {
   noRunError: runError == null,
   coreCountsRestored: Object.keys(beforeCounts).every(key => beforeCounts[key] === afterCounts[key]),
@@ -273,6 +281,7 @@ const checks = {
   paymentReplay: replayEqual(results.payment, results.paymentReplay),
   reportsReplay: replayEqual(results.reports, results.reportsReplay),
   rentalReplay: Boolean(results.rentalCreate?.id && results.rentalCreateReplay?.id && results.rentalCreate.id === results.rentalCreateReplay.id),
+  rentalFixture,
   rentalReconciled: results.rentalReconcile?.ok === true,
   voidsCompleted: results.voidAssessment?.status === 'voided'
     && results.voidPayment?.status === 'voided'
@@ -288,6 +297,9 @@ const report = {
   beforeCounts,
   afterCounts,
   results: Object.fromEntries(Object.entries(results).map(([key, value]) => [key, value])),
+  preexistingRentalIssues: Array.isArray(results.rentalReconcile?.issues)
+    ? results.rentalReconcile.issues.filter(issue => !String(issue.periodId || '').startsWith(`${results.rentalCreate?.id}_`))
+    : [],
   cleanupCompleted: true,
   checks,
   verified: Object.values(checks).every(Boolean),
