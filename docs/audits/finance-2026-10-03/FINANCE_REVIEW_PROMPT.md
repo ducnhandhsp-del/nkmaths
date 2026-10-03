@@ -11,6 +11,8 @@ Bạn là reviewer cấp cao cho audit màn **Học phí & Thu chi** của app F
 
 ## Nhiệm vụ phân tích
 
+Hồ sơ này đã hoàn tất ở mức `COMPLETE_WITH_LIMITATIONS`; không được diễn giải nhãn này thành application PASS. Chỉ hai case trong JSON có status `PASS`; mọi `NOT_RUN`/`BLOCKED` phải được giữ nguyên cho tới khi có fixture, mutation và read-back độc lập.
+
 - Xác minh finding FI-001/FI-002: owner muốn mở phiếu đã xác nhận, sửa và lưu cùng ID; hãy phân biệt rõ thiếu khả năng với lỗi dữ liệu.
 - Thiết kế contract `updatePayment` và `updateExpense` an toàn: quyền, expectedVersion, requestId/idempotency, before/after, changedFields, documentSnapshot.
 - Nêu transaction invariant cho các trường hợp: đổi amount, đổi ngày, đổi tuitionPeriod, đổi student, nhiều phiếu cùng kỳ, refund/transfer/adjustment, void.
@@ -19,6 +21,7 @@ Bạn là reviewer cấp cao cho audit màn **Học phí & Thu chi** của app F
 - Chỉ ra test emulator cần bổ sung để biến các case `NOT_RUN/BLOCKED` thành bằng chứng hợp lệ; không coi fixture thiếu hoặc optimistic state là PASS.
 - Đề xuất cách tạo fixture monthly staging và runbook mở/khóa ghi, không dùng production mutation.
 - Đánh giá cảnh báo bundle khoảng 1 MB và lập kế hoạch đo cold/warm/read/request trước khi tối ưu.
+- Kiểm tra từng assertion trong `FINANCE_AUDIT_EVIDENCE.json`: expected/actual/pass phải truy được về evidence có source commit; không dùng hai giá trị thiếu, optimistic UI hoặc số liệu UI đã làm tròn làm oracle.
 
 ## Format kết quả mong muốn
 
@@ -32,4 +35,3 @@ Trả về:
 6. Gate rõ ràng trước staging pilot và trước production deploy.
 
 Ràng buộc: không đề xuất xóa lịch sử, không biến receipt/expense cũ thành dữ liệu khác ID, không ghi đè production, không dùng `undefined` hoặc thiếu bằng chứng để kết luận PASS.
-

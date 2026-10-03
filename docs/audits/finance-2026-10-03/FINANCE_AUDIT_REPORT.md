@@ -2,109 +2,168 @@
 
 ## Kết luận điều hành
 
-Audit đã chạy ở chế độ read-only trên production và staging, kèm static review và test local. **Chưa đủ điều kiện tuyên bố toàn màn Học phí PASS**, và chưa chạy mutation pilot vì staging đang khóa ghi.
+Audit hồ sơ đã **hoàn tất với giới hạn được công bố** (`COMPLETE_WITH_LIMITATIONS`). Bằng chứng đã đủ để model cao hơn kiểm tra lại nguồn expected, đường đi dữ liệu, verdict từng case và các blocker. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
 
-Finding chặn mục tiêu mới của owner:
+Verdict sản phẩm hiện tại: **NOT_READY_FOR_OWNER_TARGET**. Ba blocker chính vẫn còn: sửa phiếu thu confirmed cùng ID chưa được hỗ trợ, sửa phiếu chi confirmed cùng ID chưa được hỗ trợ, và mutation pilot staging chưa chạy vì routing đang khóa. Không có bằng chứng production bị mất/trùng tiền trong snapshot read-only; cũng chưa có bằng chứng direct edit mới đã tồn tại.
 
-- Phiếu nháp có đường sửa cùng ID.
-- Phiếu đã xác nhận hiện vẫn bất biến ở Functions; `updatePayment`/`updateExpense` từ UI được bridge thành `savePayment`/`saveExpense`, sau đó service từ chối bản ghi đã `confirmed`.
-- UI production của phiếu thu đã xác nhận chỉ hiển thị `Điều chỉnh` và `Đóng`; phiếu chi đã xác nhận không có nút sửa.
-- Vì vậy yêu cầu “mở phiếu → sửa → lưu cùng ID” **chưa được triển khai**, không nên deploy thêm hay pilot mutation trước khi có contract sửa trực tiếp và transaction cập nhật phân bổ/kỳ.
+Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số liệu cũ như 7 học sinh thiếu thỏa thuận và 12 kỳ cần rà soát không được dùng lại nếu không có snapshot hiện tại.
 
-Đây là lỗi thiếu khả năng theo yêu cầu mới, không phải bằng chứng dữ liệu production đang hỏng. Cơ chế hiện tại vẫn nhất quán với spec cũ: phiếu xác nhận bất biến, sửa sai qua hủy/thay thế hoặc adjustment.
-
-## Baseline và phạm vi
+## Baseline, thời gian và phạm vi
 
 | Mục | Giá trị |
 |---|---|
 | Ngày audit | 03/10/2026 |
 | Runtime baseline | `871b69e` |
 | Docs baseline | `eca040c` |
-| Audit HEAD | `a5e62a7ac15e113c1a5fd2bdc5b760ea1ff164af` |
+| Audit HEAD | `65236228bd6605ed8da5289ee89a101d61cf294b` |
+| Bắt đầu/kết thúc | `2026-10-03T09:23:15Z` → `2026-10-03T09:33:26Z` |
 | Spec | `docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md` |
 | Production | `ltnk-prod-20260728`, Firebase Standalone, read-only |
 | Staging | `ltnk-staging-20260715`, `globalWriteLocked=true`, read-only |
-| Mutation/deploy | Không thực hiện trong audit này |
+| Mutation/deploy/correction | Không thực hiện |
 
-Audit cố ý phân biệt baseline tháng 10 với lịch sử tháng 7; không dùng các báo cáo tháng 7 để kết luận parity hiện tại.
+Đã bao phủ static source map, domain/monthly calculation, Functions, bridge, Rules, emulator integration, production read-only, staging routing/candidate QA, desktop UI và dữ liệu audit. Mobile, export, performance profile và mutation staging không được giả lập bằng giá trị thiếu.
 
 ## Coverage và trạng thái ca kiểm thử
 
-`PASS` chỉ dùng khi có bằng chứng đủ cho assertion của ca. Ca có mutation nhưng staging khóa hoặc chưa có fixture được đánh dấu `BLOCKED`/`NOT_RUN`, không nâng thành PASS.
+`PASS` chỉ dùng khi assertion có expected/actual độc lập và evidence liên kết. `NOT_RUN` là chưa có điều kiện chạy; `BLOCKED` là ca cần quyền/fixture hoặc đang bị điều kiện môi trường chặn; `FAIL` là actual trái expected của owner/spec audit.
 
 | Case | Trạng thái | Bằng chứng chính | Ghi chú |
 |---|---|---|---|
-| DE-01 | PASS | `monthlyTuitionReporting.test.ts` | Có kiểm tra thiếu agreement, legacy và không tạo nợ giả. |
-| DE-02 | PASS | `monthlyTuitionReporting.test.ts`, Functions monthly tuition tests | Period boundary, amount và adjustment được kiểm tra ở local. |
-| DE-03 | PASS | `monthlyTuitionReporting.test.ts` | Ngoài enrollment/kỳ tương lai không thành công nợ. |
-| RC-01 | PASS | `monthlyTuitionReporting.test.ts`, `financePaymentUi.test.ts` | Thu đủ/thiếu và số dư UI có test; overpayment live chưa mutation. |
-| RC-02 | PASS | `monthlyTuitionReporting.test.ts`, production read-only | Receipt date và tuition period tách nhau; production 193/194 phiếu có period. |
-| RC-03 | FAIL | `functions/src/finance/service.ts:121-123`, `src/data/adapters/firebase/adminWriteBridge.ts:51`, production UI | Không sửa confirmed cùng ID; draft path có. Đây là FAIL so với quyết định mới của owner. |
-| RC-04 | NOT_RUN | — | Cần mutation amount trên kỳ có nhiều phiếu; staging khóa. |
-| RC-05 | NOT_RUN | — | Cần mutation đổi student/period và read-back nguyên tử. |
-| RC-06 | FAIL | `functions/src/finance/service.ts:340+`, `src/App.tsx:1007-1010` | Có guard adjustment/void nhưng không có direct edit; `onCorrect` không được nối từ App. |
-| EX-01 | FAIL | `functions/src/finance/service.ts:1075-1076`, `src/data/adapters/firebase/adminWriteBridge.ts:59`, production UI | Phiếu chi confirmed không sửa cùng ID; form chỉ mở sửa nháp. |
-| EX-02 | BLOCKED | Functions refund/void code review | Chưa chạy mutation refund/void do staging khóa; cần verify không double-count bằng read-back. |
-| WR-01 | BLOCKED | Candidate QA staging, routing read-back | Routing lock PASS; chưa được phép thử save để chứng minh optimistic rollback/draft preservation. |
-| WR-02 | NOT_RUN | `expectedVersion` static contract | Chưa chạy hai phiên sửa cùng version trên staging. |
-| WR-03 | BLOCKED | `functions/src/shared/idempotency.ts`, foundation tests | Shared idempotency PASS local; finance replay live chưa chạy. |
-| WR-04 | BLOCKED | `src/useDomains.ts:130-162` | Có `propagateError`; chưa thử transaction error + reload trong finance form. |
-| XS-01 | NOT_RUN | — | Cần một save hợp lệ rồi read-back/reload/chuyển màn; staging khóa. |
-| UI-01 | BLOCKED | Production desktop read-only | Desktop đã kiểm tra công nợ/thu/chi và paging; mobile, export, empty/error chưa chạy. |
-| PF-01 | NOT_RUN | — | Browser session không cung cấp Performance API; chưa có cold/warm profile chuẩn. |
+| DE-01 | PASS | `tests/domainRules.test.ts`, `tests/monthlyTuitionReporting.test.ts` | Không tạo nợ giả từ attendance/legacy thiếu điều kiện. |
+| DE-02 | NOT_RUN | Source map + unit coverage gián tiếp | Chưa đủ fixture mức cá nhân/lớp, thay mức và ngày biên. |
+| DE-03 | NOT_RUN | Source map | Chưa có fixture nghỉ/chuyển lớp đầy đủ cho audit này. |
+| RC-01 | NOT_RUN | Production read-only + unit contracts | Chưa mutation thu thiếu/nhiều phiếu/nộp dư trên fixture audit. |
+| RC-02 | PASS | `monthlyTuitionReporting.test.ts`, Functions integration, production read-only | As-of/date/period và key scope được kiểm tra độc lập. |
+| RC-03 | FAIL | `service.ts:121-123`, bridge, production UI | Confirmed receipt không sửa cùng ID; draft path có. |
+| RC-04 | NOT_RUN | — | Chưa mutation amount khi kỳ có nhiều phiếu. |
+| RC-05 | NOT_RUN | — | Chưa mutation đổi học sinh/kỳ và read-back nguyên tử. |
+| RC-06 | FAIL | `service.ts`, `App.tsx`, `ModalFinance.tsx` | Có guard adjustment/void nhưng chưa có direct-edit contract. |
+| EX-01 | FAIL | `service.ts:1073-1076`, bridge, production UI | Confirmed expense không sửa cùng ID; mapping canonical đã được kiểm tra. |
+| EX-02 | NOT_RUN | Source review + emulator refund code path | Chưa chạy mutation refund/void để chứng minh không double-count. |
+| WR-01 | BLOCKED | Staging candidate QA/routing | Lock được chứng minh; optimistic rollback/draft preservation chưa chạy mutation. |
+| WR-02 | NOT_RUN | `expectedVersion` contract | Chưa chạy hai phiên sửa cùng version trên staging. |
+| WR-03 | NOT_RUN | Idempotency unit/source | Chưa replay finance command live/emulator theo fixture audit. |
+| WR-04 | BLOCKED | `useDomains.ts` error path | Chưa tạo transaction error trong form finance để kiểm tra draft/reload. |
+| XS-01 | NOT_RUN | Read path/source map | Chưa có save hợp lệ để đối chiếu toàn bộ consumer sau read-back. |
+| UI-01 | BLOCKED | Production desktop read-only | Desktop debt/receipt/expense/paging đã xem; mobile/export/empty/error chưa chạy. |
+| PF-01 | NOT_RUN | Build output | Chưa có cold/warm/request/reads measurement hợp lệ. |
 
-Tổng hợp theo JSON: 5 PASS, 3 FAIL, 5 NOT_RUN, 5 BLOCKED. WR-01 được giữ `BLOCKED` vì routing lock đã kiểm tra nhưng chưa được phép chạy mutation để chứng minh đầy đủ guard/draft preservation.
+**Tổng hợp: 2 PASS, 3 FAIL, 10 NOT_RUN, 3 BLOCKED.** Coverage được hạ từ báo cáo cũ vì các ca chưa có fixture/mutation/read-back không đủ điều kiện PASS.
 
-## Bằng chứng dữ liệu read-only
+## Bằng chứng thực thi và dữ liệu
+
+Các lệnh oracle đã chạy:
+
+- `npm.cmd run test:domain` — exit `0`.
+- `npm.cmd run test:firebase:contracts` — exit `0`.
+- `npm.cmd run test:firebase:rules` — exit `0`.
+- `npx.cmd tsx tests/firebase/integration/functions.integration.test.ts` — exit `0` trên emulator mới, chạy tuần tự sau Rules.
+- `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080; GCLOUD_PROJECT=demo-nk-local; node functions/lib/rental/recoveryEmulatorDrill.js` — exit `0`, `restored=8 verified=8`.
+- `node tests/firebase/consistency/bridgeConsistency.audit.cjs` — exit `0`, 10/10.
+- `node tests/firebase/consistency/classSaveConsistency.audit.cjs` — exit `0`, 12/12.
+- `npm.cmd run firebase:candidate:qa -- --env staging --expect-routing locked --artifact dist/firebase-staging-admin --report output/audits/finance-2026-10-03/candidate-qa-staging.json` — exit `0`, `verified=true`.
+- `NODE_OPTIONS=--max-old-space-size=4096 npm.cmd run lint` — exit `0`.
+- `npm.cmd run build` — exit `0`; main chunk khoảng 1,006 kB trước gzip.
+- `npm.cmd run build:admin:staging` — exit `0`; candidate build được tạo.
+
+Wrapper `npm.cmd run test:firebase:emulated` từng exit `1` vì recovery drill không kế thừa `FIRESTORE_EMULATOR_HOST`; các thành phần Rules, Functions integration và recovery đã được chạy riêng với biến môi trường rõ ràng và đều PASS. Wrapper không được dùng làm oracle duy nhất.
+
+Snapshot read-only:
 
 | Environment | Students | Classes | Teachers | Payments | Expenses | Finance adjustments | Tuition periods | Routing |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | staging | 86 | 10 | 2 | 61 | 3 | 0 | 0 | locked |
 | production | 106 | 11 | 2 | 194 | 6 | 0 | 323 | standalone |
 
-Production payment invariant tổng hợp: 191 confirmed, 2 draft, 1 voided; 193/194 có `tuitionPeriodId`; không trùng `receiptNumber`; core amount/date/student fields hợp lệ theo query audit. Staging có 60 confirmed và 1 voided, nhưng toàn bộ 61 phiếu là legacy/no `tuitionPeriodId`, nên không dùng làm bằng chứng cho flow monthly edit.
+Production payment invariant: 191 confirmed, 2 draft, 1 voided; 193/194 có `tuitionPeriodId`; không trùng `receiptNumber`; core amount/date/student fields hợp lệ trong query audit. Production expense: 6 confirmed, amount dương; không trùng **`voucherNumber`**. Đây là field canonical của expense; `docNum` chỉ là tên cũ/raw được báo cáo trước đó và không được dùng làm oracle.
 
-Production expense query: 6 confirmed, amount là số nguyên dương, raw contract dùng `expenseDate/content/spenderName`; adapter map về `date/description/spender` cho UI. Không trùng `docNum` được phát hiện.
+## Findings theo mẫu bàn giao
 
-## Findings
+### FI-001 — Direct edit confirmed receipt chưa tồn tại
 
-### FI-001 — Direct edit confirmed receipt chưa tồn tại — P1 / release blocker cho owner target
+- Severity: P1, release blocker cho owner target.
+- Classification: reproduced / code-risk / UX.
+- Confidence và status: high / OPEN.
+- Khu vực, action, case IDs: Phiếu thu; `updatePayment`; RC-03, RC-06.
+- Điều kiện, fixture và bước tái hiện: mở receipt confirmed trên production read-only; UI chỉ có `Xem biên lai`, `Điều chỉnh`, `Đóng`; static trace `useDomains → adminWriteBridge → savePayment → service`.
+- Actual / expected và nguồn expected: service từ chối confirmed (`Phiếu thu đã xác nhận là bất biến`); expected của owner là mở phiếu, sửa, lưu cùng ID, tăng version và read-back. Expected lấy từ mục 1/7 của audit spec.
+- Ảnh hưởng: không thể sửa metadata/amount/date và chứng minh phân bổ kỳ/tổng tháng cũ-mới trong một command; không phải bằng chứng production đang mất tiền.
+- File/function/dòng tại commit audit: `functions/src/finance/service.ts:121-123`, `src/data/adapters/firebase/adminWriteBridge.ts:51`, `src/App.tsx:1002-1010`, `src/ModalFinance.tsx:1302-1306`.
+- Nguyên nhân đã chứng minh; giả thuyết còn lại: đã chứng minh contract immutable và UI không nối direct edit; chưa có giả thuyết lỗi dữ liệu.
+- Evidence IDs và test commands/exit codes: `EV-SOURCE-RECEIPT`, `EV-UI-PROD-RECEIPT`, `EV-EMULATOR-INTEGRATION`; source trace, CUA read-only, Functions integration exit 0.
+- Hướng sửa: action `updatePayment` riêng, whitelist field, transaction allocation old/new, version/idempotency/audit/read-back; không alias ngầm vào `savePayment`.
+- Regression và rủi ro: refund/adjustment/void phụ thuộc phải được khóa policy; đổi student/period có nguy cơ chuyển sai công nợ.
+- Quyết định cần model/owner chốt: field nào confirmed được sửa và policy khi đã có refund/transfer/adjustment.
 
-`useDomains` gọi `updatePayment` khi đang edit, bridge chuyển về `financeWrite/savePayment`. Functions kiểm tra trạng thái và từ chối confirmed: “Phiếu thu đã xác nhận là bất biến; không thể sửa trực tiếp.” `InvoiceModal` cũng chỉ có edit cho draft; App nối confirmed sang `onAdjust`, không nối `onCorrect`.
+### FI-002 — Direct edit confirmed expense chưa tồn tại
 
-Hệ quả: sửa note/method/date/amount cùng ID chưa thể kiểm thử PASS; không thể chứng minh cập nhật lại `amountPaid/balance`, tổng tháng cũ/mới, snapshot và audit cùng một transaction.
+- Severity: P1.
+- Classification: reproduced / code-risk / UX.
+- Confidence và status: high / OPEN.
+- Khu vực, action, case IDs: Phiếu chi; `updateExpense`; EX-01.
+- Điều kiện, fixture và bước tái hiện: mở expense confirmed; UI không có edit; bridge map `updateExpense → saveExpense`; service từ chối confirmed.
+- Actual / expected và nguồn expected: actual immutable; expected giữ cùng ID, sửa và lưu theo owner/audit spec.
+- Ảnh hưởng: không sửa được amount/date/category/payee/content theo flow đơn giản; chưa chứng minh lỗi tổng chi production.
+- File/function/dòng tại commit audit: `functions/src/finance/service.ts:1073-1076`, `src/data/adapters/firebase/adminWriteBridge.ts:59`, `src/ModalFinance.tsx:1348-1360`.
+- Nguyên nhân đã chứng minh; giả thuyết còn lại: mapping canonical không phải nguyên nhân mất dữ liệu.
+- Evidence IDs và test commands/exit codes: `EV-SOURCE-EXPENSE`, `EV-UI-PROD-EXPENSE`, `EV-PROD-READ`; source trace và query read-only.
+- Hướng sửa: `updateExpense` transaction riêng, canonical `voucherNumber`, giữ field ẩn/created metadata, audit before/after và read-back.
+- Regression và rủi ro: phải phân biệt sửa thường với void/hoàn tiền; cần kiểm tra category/report scope.
+- Quyết định cần model/owner chốt: field nhạy cảm và quyền sửa confirmed expense.
 
-### FI-002 — Direct edit confirmed expense chưa tồn tại — P1
+### FI-003 — Spec cũ và quyết định owner xung đột
 
-`updateExpense` được bridge thành `saveExpense`, nhưng service từ chối confirmed. `ExpenseModal` chỉ đưa `onEditDraft` khi status là draft. Đây là cùng một contract gap như phiếu thu.
+- Severity: P1.
+- Classification: policy / code-risk.
+- Confidence và status: high / OPEN.
+- Khu vực, action, case IDs: receipt/expense; RC-03, RC-06, EX-01.
+- Điều kiện, fixture và bước tái hiện: spec cũ yêu cầu confirmed immutable; owner yêu cầu direct edit cùng ID.
+- Actual / expected và nguồn expected: runtime đang theo spec cũ; expected mới là direct edit có version/audit/history.
+- Ảnh hưởng: nếu chỉ đổi action name sẽ làm hở invariant allocation/refund và lịch sử báo cáo.
+- File/function/dòng: `docs/specs/TUITION_MONTHLY_AGREEMENT_AND_CASH_LEDGER_SPEC.md`, finance service và flow map.
+- Nguyên nhân đã chứng minh; giả thuyết còn lại: policy overpayment/as-of và quyền field-level còn cần owner chốt.
+- Evidence IDs: `EV-SPEC-CONFLICT`, `EV-SOURCE-RECEIPT`, `EV-SOURCE-EXPENSE`.
+- Hướng sửa: chốt policy trước, sau đó implement contract/transaction/tests/rollout theo gate.
+- Regression và rủi ro: báo cáo lịch sử cần phân biệt current state với as-of revision.
+- Quyết định cần model/owner chốt: field whitelist, dependent adjustment/refund, audit history và rollback.
 
-### FI-003 — Spec cũ và quyết định owner đang xung đột — P1 quyết định nghiệp vụ
+### FI-004 — Staging thiếu fixture monthly và đang khóa ghi
 
-Spec cũ quy định confirmed receipt/expense immutable và sửa sai bằng void/replacement. Quyết định mới yêu cầu sửa và lưu cùng ID, nhưng chưa có quy định cuối cho snapshot, lịch sử giá trị cũ, adjustment/refund đang tồn tại, hay quyền sửa amount/period/student. Không được sửa backend chỉ bằng đổi action name.
+- Severity: P1 cho audit mutation.
+- Classification: data-review / environment.
+- Confidence và status: high / BLOCKED.
+- Khu vực, action, case IDs: staging write gate; RC-03/04/05/06, EX-01/02, WR-01/02/03/04, XS-01.
+- Điều kiện: `globalWriteLocked=true`, finance writes disabled, 0 tuition periods và 61 payment legacy.
+- Actual / expected: candidate QA/routing đúng trạng thái locked; expected của mutation là fixture được owner duyệt, mở theo runbook, snapshot/cleanup/read-back rồi khóa lại.
+- Ảnh hưởng: không được dùng staging để tuyên bố direct edit, rollback, conflict hay cross-screen parity PASS.
+- Evidence IDs: `EV-CANDIDATE-QA`, `EV-STAGING-LOCK`, `EV-STAGING-READ`.
+- Hướng sửa: tạo fixture monthly tối thiểu và chạy pilot được phê duyệt; không mở ghi tự phát trong audit.
+- Regression và rủi ro: mutation không cleanup có thể làm lệch staging.
+- Quyết định cần owner chốt: fixture IDs, quyền mở ghi, thời gian pilot và cleanup query.
 
-### FI-004 — Staging không đủ fixture monthly để audit mutation — P1 audit blocker
+### FI-005 — Performance audit chưa có số đo
 
-Staging hiện khóa ghi và read-only query không có `tuitionPeriods`; 61 payment đều legacy. Cần fixture được owner duyệt hoặc mở pilot theo runbook trước khi chạy RC-03/RC-06/EX-01/WR/XS.
+- Severity: P2.
+- Classification: performance / not-measured.
+- Confidence và status: high / OPEN.
+- Khu vực, action, case IDs: load/filter/save/reload; PF-01.
+- Điều kiện: browser session không cung cấp Performance API usable; chưa có raw samples cold/warm.
+- Actual / expected: chỉ có build-size signal; expected là median/request/read/payload theo spec, không suy ra billed reads.
+- Ảnh hưởng: chưa định lượng tối ưu/invalidation giữa FinanceTab và consumers.
+- Evidence IDs: `EV-BUILD`, `EV-PERF-LIMIT`.
+- Hướng sửa: chạy measurement harness với dataset/viewport/network cố định sau khi mutation contract ổn định.
+- Regression và rủi ro: tối ưu cache trước khi chốt invalidation có thể làm stale totals.
+- Quyết định cần model/owner chốt: ngưỡng chấp nhận và mẫu đo.
 
-### FI-005 — Performance audit chưa có số đo — P2
+## Đề xuất direct edit và gate tiếp theo
 
-Cold/warm load và request/read count chưa đo được trong phiên browser hiện tại. Build có cảnh báo chunk lớn: chunk chính khoảng 1,006 kB trước gzip. Đây là tín hiệu tối ưu tiếp theo, không phải bằng chứng regression runtime.
+1. Owner chốt field policy cho receipt/expense confirmed; giữ void/refund/adjustment là nghiệp vụ riêng.
+2. Implement action `updatePayment` và `updateExpense` thật sự, không alias; transaction đọc bản ghi hiện tại, allocation/period/cycle cũ-mới và dependent adjustment/refund.
+3. Ghi `requestId`, actor, previous/next version, changedFields, before/after hash, idempotency; response chỉ thành công sau commit và read-back.
+4. Bổ sung emulator cases RC-03/04/05/06, EX-01/02, WR-02/03/04, XS-01; tạo staging fixture và chạy pilot theo runbook.
+5. Đo PF-01 sau khi invalidation đã rõ. Chỉ xem xét production khi P1 blocker đóng, JSON assertions PASS, parity/read-back PASS và staging đã cleanup/khóa lại.
 
-## Khuyến nghị kiến trúc direct edit
+## Tuyên bố bàn giao
 
-1. Giữ cùng document ID và tăng `version`; không tạo void/replacement cho chỉnh sửa thông thường.
-2. Thêm action contract rõ ràng `updatePayment` và `updateExpense` ở bridge + Functions, không alias ngầm vào `save*`.
-3. Transaction phải đọc bản ghi hiện tại, kỳ/cycle cũ, kỳ/cycle mới, adjustment/refund liên quan; kiểm tra `expectedVersion`; tính delta từ before/after; cập nhật period/account và document snapshot cùng transaction.
-4. Ghi audit `UPDATE` gồm `requestId`, actor, previousVersion/nextVersion, changedFields, before/after hash và lý do; idempotency theo command giữ nguyên.
-5. Khóa sửa các field nhạy cảm khi đã có refund/transfer/adjustment cho tới khi có policy rõ; không cho đổi student/period nếu chưa có migration allocation.
-6. UI chỉ đóng modal sau response + read-back; lỗi giữ nguyên draft, không dùng optimistic state để báo thành công cuối.
-
-## Gate tiếp theo
-
-Audit này **không phê duyệt deploy production**. Trình tự đề nghị:
-
-1. Owner chốt policy direct edit và field-level permissions.
-2. Implement contract + transaction + audit/read-back cho receipt và expense.
-3. Bổ sung emulator tests RC-03/04/05/06, EX-01/02, WR-02/03/04, XS-01.
-4. Tạo fixture monthly staging, mở ghi theo runbook, chạy pilot rồi khóa lại.
-5. Chỉ khi JSON audit mới không còn P1 blocker và parity/read-back PASS mới xem xét deploy production.
+Hồ sơ audit đã hoàn tất ở mức bằng chứng hiện có; các giới hạn và ca chưa chạy được liên kết trong `FINANCE_AUDIT_EVIDENCE.json`. Không deploy, không ghi production và không sửa dữ liệu trong audit này. Kết luận “audit hoàn tất” không đồng nghĩa “toàn màn Học phí PASS”.

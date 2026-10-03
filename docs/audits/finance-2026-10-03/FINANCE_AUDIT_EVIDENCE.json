@@ -1,103 +1,92 @@
 {
-  "contractVersion": "finance-full-screen-audit-v1",
+  "schemaVersion": "finance-audit-evidence-v1",
   "auditId": "finance-2026-10-03",
-  "auditedAt": "2026-10-03",
-  "runtimeBaseline": "871b69e",
-  "docsBaseline": "eca040c",
-  "auditHead": "a5e62a7ac15e113c1a5fd2bdc5b760ea1ff164af",
-  "worktreeAtStart": {
-    "modified": ["docs/project/DOCUMENTATION_INDEX.md"],
-    "untracked": ["docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md"]
+  "baseline": {
+    "runtimeRelease": "871b69e",
+    "docsCommit": "eca040c",
+    "auditedHead": "65236228bd6605ed8da5289ee89a101d61cf294b",
+    "dirtyFiles": []
   },
-  "policy": {
-    "productionMutation": false,
-    "stagingMutation": false,
-    "firestoreSourceOfTruth": true,
-    "missingEvidenceIsPass": false
+  "startedAt": "2026-10-03T09:23:15.4984098Z",
+  "completedAt": "2026-10-03T09:33:26.0437125Z",
+  "environment": {
+    "projectId": "ltnk-prod-20260728",
+    "mode": "production-readonly",
+    "stagingProjectId": "ltnk-staging-20260715",
+    "stagingMode": "locked",
+    "emulatorProjectId": "demo-nk-local",
+    "asOf": "2026-10-03",
+    "timezone": "Asia/Saigon"
   },
-  "environments": {
-    "staging": {
-      "projectId": "ltnk-staging-20260715",
-      "hosting": "https://ltnk-staging-20260715.web.app/app",
-      "routing": {
-        "globalWriteLocked": true,
-        "mode": "locked",
-        "finance": {"state": "FIREBASE_READ", "writeSource": "locked", "writesEnabled": false}
-      },
-      "counts": {"students": 86, "classes": 10, "teachers": 2, "payments": 61, "expenses": 3, "financeAdjustments": 0, "tuitionPeriods": 0},
-      "paymentSummary": {"confirmed": 60, "voided": 1, "draft": 0, "withTuitionPeriodId": 0},
-      "mutationStatus": "BLOCKED_BY_RUNBOOK_LOCK"
-    },
-    "production": {
-      "projectId": "ltnk-prod-20260728",
-      "hosting": "https://ltnk-prod-20260728.web.app/app",
-      "routing": {
-        "globalWriteLocked": false,
-        "mode": "standalone",
-        "finance": {"state": "FIREBASE_WRITE", "writeSource": "firebase", "writesEnabled": true}
-      },
-      "counts": {"students": 106, "classes": 11, "teachers": 2, "payments": 194, "expenses": 6, "financeAdjustments": 0, "tuitionPeriods": 323},
-      "paymentSummary": {"confirmed": 191, "draft": 2, "voided": 1, "withTuitionPeriodId": 193, "duplicateReceiptNumbers": 0, "invalidCoreFields": 0},
-      "expenseSummary": {"confirmed": 6, "duplicateDocumentNumbers": 0, "invalidCoreFields": 0, "schemaFields": ["expenseDate", "content", "spenderName", "amount", "category", "status", "version"]},
-      "mutationStatus": "NOT_RUN_PRODUCTION_READ_ONLY"
-    }
+  "verdict": {
+    "auditStatus": "COMPLETE_WITH_LIMITATIONS",
+    "productStatus": "NOT_READY_FOR_OWNER_TARGET",
+    "counts": {"PASS": 2, "FAIL": 3, "NOT_RUN": 10, "BLOCKED": 3}
   },
-  "commands": [
-    {"id": "CMD-01", "command": "npm.cmd run test:domain", "exitCode": 0, "result": "PASS", "evidence": ["tests/domainRules.test.ts", "tests/monthlyTuitionReporting.test.ts", "tests/financePaymentUi.test.ts"]},
-    {"id": "CMD-02", "command": "npm.cmd run test:firebase:contracts", "exitCode": 0, "result": "PASS", "evidence": ["tests/firebase/contracts", "functions/src/finance/monthlyTuition.test.ts", "functions/src/finance/tuitionCycles.test.ts"]},
-    {"id": "CMD-03", "command": "npm.cmd run build", "exitCode": 0, "result": "PASS_WITH_BUNDLE_WARNING", "details": "main chunk about 1,006 kB before gzip"},
-    {"id": "CMD-04", "command": "NODE_OPTIONS=--max-old-space-size=4096 npm.cmd run lint", "exitCode": 0, "result": "PASS", "details": "tsc --noEmit completed after increasing heap"},
-    {"id": "CMD-05", "command": "npm.cmd run build:admin:staging", "exitCode": 0, "result": "PASS_WITH_BUNDLE_WARNING", "details": "dist/firebase-staging-admin created; main app chunk about 995 kB before gzip"},
-    {"id": "CMD-06", "command": "npm.cmd run firebase:candidate:qa -- --env staging --expect-routing locked --artifact dist/firebase-staging-admin", "exitCode": 0, "result": "PASS", "details": "HTTP 200, candidateArtifact=true, routingExpected=true, productionCutoverDisabled=true"},
-    {"id": "CMD-07", "command": "Firestore read-only aggregate query", "exitCode": 0, "result": "PASS", "details": "staging/production routing, counts and finance invariants read without writes"}
-  ],
   "cases": [
-    {"caseId":"DE-01","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY"]},
-    {"caseId":"DE-02","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-TEST-FUNCTIONS"]},
-    {"caseId":"DE-03","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY"]},
-    {"caseId":"RC-01","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-TEST-UI"]},
-    {"caseId":"RC-02","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-PROD-READ"]},
-    {"caseId":"RC-03","status":"FAIL","findingIds":["FI-001"],"evidenceIds":["E-SERVICE-IMMUTABLE","E-BRIDGE-ALIAS","E-UI-CONFIRMED"]},
-    {"caseId":"RC-04","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
-    {"caseId":"RC-05","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
-    {"caseId":"RC-06","status":"FAIL","findingIds":["FI-001","FI-003"],"evidenceIds":["E-SERVICE-VOID-GUARD","E-APP-NO-CORRECT"]},
-    {"caseId":"EX-01","status":"FAIL","findingIds":["FI-002"],"evidenceIds":["E-SERVICE-EXPENSE-IMMUTABLE","E-UI-EXPENSE-CONFIRMED"]},
-    {"caseId":"EX-02","status":"BLOCKED","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
-    {"caseId":"WR-01","status":"BLOCKED","findingIds":[],"evidenceIds":["E-STAGING-LOCK","E-CANDIDATE-QA"]},
-    {"caseId":"WR-02","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
-    {"caseId":"WR-03","status":"BLOCKED","findingIds":[],"evidenceIds":["E-IDEMPOTENCY-CODE","E-STAGING-LOCK"]},
-    {"caseId":"WR-04","status":"BLOCKED","findingIds":[],"evidenceIds":["E-WITHSAVE-CODE","E-STAGING-LOCK"]},
-    {"caseId":"XS-01","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
-    {"caseId":"UI-01","status":"BLOCKED","findingIds":[],"evidenceIds":["E-UI-DEBT","E-UI-RECEIPT","E-UI-EXPENSE"]},
-    {"caseId":"PF-01","status":"NOT_RUN","findingIds":["FI-005"],"evidenceIds":["E-BUILD-WARNING"]}
-  ],
-  "findings": [
-    {"id":"FI-001","severity":"P1","status":"CONFIRMED_BY_CODE_AND_UI","title":"Confirmed receipt direct edit not implemented","evidenceIds":["E-SERVICE-IMMUTABLE","E-BRIDGE-ALIAS","E-UI-CONFIRMED"]},
-    {"id":"FI-002","severity":"P1","status":"CONFIRMED_BY_CODE_AND_UI","title":"Confirmed expense direct edit not implemented","evidenceIds":["E-SERVICE-EXPENSE-IMMUTABLE","E-UI-EXPENSE-CONFIRMED"]},
-    {"id":"FI-003","severity":"P1","status":"CONFIRMED_SPEC_CONFLICT","title":"Old immutable/void-replacement spec conflicts with owner direct-edit decision","evidenceIds":["E-OLD-SPEC","E-SERVICE-IMMUTABLE"]},
-    {"id":"FI-004","severity":"P1","status":"CONFIRMED_BY_ENVIRONMENT","title":"Staging has no monthly period fixtures and is write-locked","evidenceIds":["E-STAGING-LOCK","E-STAGING-COUNTS"]},
-    {"id":"FI-005","severity":"P2","status":"NOT_MEASURED","title":"Cold/warm finance performance not measured","evidenceIds":["E-BUILD-WARNING"]}
+    {"caseId":"DE-01","status":"PASS","findingIds":[],"fixtureId":"domain-rules-minimal","expectedSource":"audit-spec-5","assertions":[{"id":"no-false-debt","expected":"Attendance alone, missing agreement and legacy absence do not create debt","actual":"Unit/domain assertions passed","pass":true,"source":"EV-TEST-DOMAIN"}],"evidenceIds":["EV-TEST-DOMAIN","EV-TEST-MONTHLY"],"command":"npm.cmd run test:domain","exitCode":0},
+    {"caseId":"DE-02","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-MONTHLY"],"command":null,"exitCode":null},
+    {"caseId":"DE-03","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-MONTHLY"],"command":null,"exitCode":null},
+    {"caseId":"RC-01","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-PROD-READ"],"command":null,"exitCode":null},
+    {"caseId":"RC-02","status":"PASS","findingIds":[],"fixtureId":"as-of-period-scope","expectedSource":"audit-spec-5","assertions":[{"id":"date-period-split","expected":"Cash-flow as-of uses confirmed paidDate while tuition attribution uses explicit period","actual":"Monthly tests and Functions integration passed separate paidDate/tuitionPeriodId assertions","pass":true,"source":"EV-TEST-MONTHLY"},{"id":"student-period-key","expected":"Same period ID across students remains isolated","actual":"Reporting test passed student/period key isolation","pass":true,"source":"EV-TEST-MONTHLY"}],"evidenceIds":["EV-TEST-MONTHLY","EV-EMULATOR-INTEGRATION","EV-PROD-READ"],"command":"npm.cmd run test:domain; npx.cmd tsx tests/firebase/integration/functions.integration.test.ts","exitCode":0},
+    {"caseId":"RC-03","status":"FAIL","findingIds":["FI-001","FI-003"],"fixtureId":"confirmed-receipt-code-path","expectedSource":"owner-direct-edit","assertions":[{"id":"confirmed-direct-edit","expected":"Confirmed receipt can update in place with same ID","actual":"Functions rejects confirmed receipt as immutable; UI exposes adjustment, not direct edit","pass":false,"source":"EV-SOURCE-RECEIPT"}],"evidenceIds":["EV-SOURCE-RECEIPT","EV-SOURCE-WRITE-BRIDGE","EV-SOURCE-MODAL","EV-UI-PROD-RECEIPT","EV-EMULATOR-INTEGRATION"],"command":"static trace + production read-only UI","exitCode":0},
+    {"caseId":"RC-04","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-RECEIPT"],"command":null,"exitCode":null},
+    {"caseId":"RC-05","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-RECEIPT"],"command":null,"exitCode":null},
+    {"caseId":"RC-06","status":"FAIL","findingIds":["FI-001","FI-003"],"fixtureId":"confirmed-receipt-dependent-actions","expectedSource":"audit-spec-7","assertions":[{"id":"dependent-edit-policy","expected":"Direct edit has explicit guard for refund/transfer/adjustment/void dependencies","actual":"Existing guard covers adjustment/void paths, but no direct-edit command or field policy exists","pass":false,"source":"EV-SOURCE-RECEIPT"}],"evidenceIds":["EV-SOURCE-RECEIPT","EV-SOURCE-APP"],"command":"static source review","exitCode":0},
+    {"caseId":"EX-01","status":"FAIL","findingIds":["FI-002","FI-003"],"fixtureId":"confirmed-expense-code-path","expectedSource":"owner-direct-edit","assertions":[{"id":"canonical-expense-map","expected":"UI expense fields map to voucherNumber, expenseDate, content and spenderName without loss","actual":"adminDataBridge maps canonical fields correctly","pass":true,"source":"EV-SOURCE-EXPENSE-MAP"},{"id":"confirmed-expense-edit","expected":"Confirmed expense can update in place with same ID","actual":"Functions rejects confirmed expense as immutable and UI only edits draft","pass":false,"source":"EV-SOURCE-EXPENSE"}],"evidenceIds":["EV-SOURCE-EXPENSE","EV-SOURCE-EXPENSE-MAP","EV-SOURCE-WRITE-BRIDGE","EV-SOURCE-MODAL","EV-UI-PROD-EXPENSE"],"command":"static trace + production read-only UI","exitCode":0},
+    {"caseId":"EX-02","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-FINANCE"],"command":null,"exitCode":null},
+    {"caseId":"WR-01","status":"BLOCKED","findingIds":["FI-004"],"fixtureId":"staging-locked","expectedSource":"audit-spec-5","assertions":[{"id":"routing-locked","expected":"Staging blocks writes and candidate QA reports locked routing","actual":"globalWriteLocked=true, finance writes disabled, candidate QA verified=true","pass":true,"source":"EV-CANDIDATE-QA"},{"id":"draft-preservation-on-block","expected":"Blocked save proves no optimistic success and draft preservation","actual":"Mutation not run because staging is locked","pass":false,"source":"EV-STAGING-LOCK"}],"evidenceIds":["EV-CANDIDATE-QA","EV-STAGING-LOCK","EV-STAGING-READ"],"command":"npm.cmd run firebase:candidate:qa -- --env staging --expect-routing locked --artifact dist/firebase-staging-admin --report output/audits/finance-2026-10-03/candidate-qa-staging.json","exitCode":0},
+    {"caseId":"WR-02","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-IDEMPOTENCY"],"command":null,"exitCode":null},
+    {"caseId":"WR-03","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-IDEMPOTENCY","EV-TEST-CONTRACTS"],"command":null,"exitCode":null},
+    {"caseId":"WR-04","status":"BLOCKED","findingIds":["FI-004"],"fixtureId":"finance-error-path","expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-DOMAINS"],"command":null,"exitCode":null},
+    {"caseId":"XS-01","status":"NOT_RUN","findingIds":[],"fixtureId":null,"expectedSource":"audit-spec-6","assertions":[],"evidenceIds":["EV-SOURCE-MONTHLY","EV-SOURCE-CONSUMERS"],"command":null,"exitCode":null},
+    {"caseId":"UI-01","status":"BLOCKED","findingIds":["FI-004"],"fixtureId":"production-desktop-readonly","expectedSource":"audit-spec-6","assertions":[{"id":"desktop-readonly","expected":"Debt, receipt and expense screens render filters, totals and paging","actual":"Production desktop screens and paging were observed read-only","pass":true,"source":"EV-UI-PROD-DESKTOP"},{"id":"full-surface","expected":"Desktop/mobile/export/empty/error paths are all observed","actual":"Mobile, export, empty and error paths not run","pass":false,"source":"EV-UI-PROD-DESKTOP"}],"evidenceIds":["EV-UI-PROD-DESKTOP","EV-UI-PROD-RECEIPT","EV-UI-PROD-EXPENSE"],"command":"production read-only browser observation","exitCode":0},
+    {"caseId":"PF-01","status":"NOT_RUN","findingIds":["FI-005"],"fixtureId":null,"expectedSource":"audit-spec-8","assertions":[],"evidenceIds":["EV-BUILD","EV-PERF-LIMIT"],"command":null,"exitCode":null}
   ],
   "evidence": [
-    {"id":"E-TEST-MONTHLY","type":"test","source":"tests/monthlyTuitionReporting.test.ts","result":"PASS","details":"monthly as-of, future period, enrollment boundary, payment attribution"},
-    {"id":"E-TEST-UI","type":"test","source":"tests/financePaymentUi.test.ts","result":"PASS","details":"payment action/amount UI contract"},
-    {"id":"E-TEST-FUNCTIONS","type":"test","source":"functions/src/finance/monthlyTuition.test.ts; functions/src/finance/tuitionCycles.test.ts","result":"PASS"},
-    {"id":"E-SERVICE-IMMUTABLE","type":"source","source":"functions/src/finance/service.ts:121-123","result":"CONFIRMED","details":"savePayment rejects confirmed and voided documents"},
-    {"id":"E-BRIDGE-ALIAS","type":"source","source":"src/data/adapters/firebase/adminWriteBridge.ts:51,59","result":"CONFIRMED","details":"updatePayment/updateExpense map to save actions"},
-    {"id":"E-SERVICE-EXPENSE-IMMUTABLE","type":"source","source":"functions/src/finance/service.ts:1075-1076","result":"CONFIRMED","details":"saveExpense rejects confirmed documents"},
-    {"id":"E-SERVICE-VOID-GUARD","type":"source","source":"functions/src/finance/service.ts:340+","result":"CONFIRMED","details":"void guard blocks confirmed payment with active adjustments"},
-    {"id":"E-APP-NO-CORRECT","type":"source","source":"src/App.tsx:1002-1010","result":"CONFIRMED","details":"InvoiceModal receives onAdjust/onVoid but no onCorrect"},
-    {"id":"E-WITHSAVE-CODE","type":"source","source":"src/useDomains.ts:130-162","result":"CONFIRMED","details":"propagateError path exists; live finance error preservation not executed"},
-    {"id":"E-IDEMPOTENCY-CODE","type":"source_and_test","source":"functions/src/shared/idempotency.ts; functions/src/shared/foundation.test.ts","result":"PASS_LOCAL_SHARED_CONTRACT"},
-    {"id":"E-OLD-SPEC","type":"source","source":"docs/specs/TUITION_MONTHLY_AGREEMENT_AND_CASH_LEDGER_SPEC.md:315-321,457+","result":"CONFLICT","details":"confirmed receipt/expense immutable; void/replacement workflow"},
-    {"id":"E-STAGING-LOCK","type":"firestore_read","source":"settings/backendRouting in ltnk-staging-20260715","result":"CONFIRMED","details":"globalWriteLocked=true; finance writesEnabled=false"},
-    {"id":"E-STAGING-COUNTS","type":"firestore_read","source":"ltnk-staging-20260715","result":"CONFIRMED","details":"61 payments, 3 expenses, 0 tuition periods"},
-    {"id":"E-PROD-READ","type":"firestore_read","source":"ltnk-prod-20260728","result":"PASS_READ_ONLY","details":"194 payments, 6 expenses, 323 tuition periods; no duplicate receipt/document number"},
-    {"id":"E-CANDIDATE-QA","type":"command","source":"scripts/firebase-ready/candidate-qa.mjs; output/audits/finance-2026-10-03/candidate-qa-staging.json","result":"PASS","details":"HTTP 200, candidateArtifact=true, locked routing and production cutover disabled"},
-    {"id":"E-UI-DEBT","type":"browser_read","source":"production /app FinanceTab","result":"PASS_DESKTOP_READ_ONLY","details":"month/class filters, KPI and 1–25/88 pagination visible"},
-    {"id":"E-UI-RECEIPT","type":"browser_read","source":"production /app Phiếu thu","result":"PASS_DESKTOP_READ_ONLY","details":"194-record ledger and confirmed receipt detail inspected"},
-    {"id":"E-UI-CONFIRMED","type":"browser_read","source":"production confirmed receipt detail","result":"CONFIRMED","details":"visible actions: Xem biên lai, Điều chỉnh, Đóng; no direct edit"},
-    {"id":"E-UI-EXPENSE","type":"browser_read","source":"production /app Phiếu chi","result":"PASS_DESKTOP_READ_ONLY","details":"6-record ledger and confirmed expense detail inspected; no edit action"},
-    {"id":"E-BUILD-WARNING","type":"build","source":"npm.cmd run build","result":"PASS_WITH_WARNING","details":"main chunk about 1,006 kB before gzip"}
-  ]
+    {"id":"EV-TEST-DOMAIN","kind":"test","capturedAt":"2026-10-03T09:27:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"tests/domainRules.test.ts","sha256":"7B246C103579AA0487C1673D3319B38A502A3E3542D70666A78D6F791302E4AD","redacted":true},
+    {"id":"EV-TEST-MONTHLY","kind":"test","capturedAt":"2026-10-03T09:27:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"tests/monthlyTuitionReporting.test.ts","sha256":"06DD510604CD6131089BDE58E4BF27705EE2366A55D8C58A70151C607375EC6E","redacted":true},
+    {"id":"EV-TEST-CONTRACTS","kind":"test","capturedAt":"2026-10-03T09:28:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"tests/firebase; functions/src/finance","sha256":null,"redacted":true},
+    {"id":"EV-EMULATOR-RULES","kind":"test","capturedAt":"2026-10-03T09:29:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"tests/firebase/rules/firestore.rules.test.ts; tests/firebase/integration/adminDataBridge.rules.integration.test.ts","sha256":"013D9D435450F81FD4E1081159CAA5ADCFB19394DCA5B0D959C0A1B23ACAA29D","redacted":true},
+    {"id":"EV-EMULATOR-INTEGRATION","kind":"test","capturedAt":"2026-10-03T09:30:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"tests/firebase/integration/functions.integration.test.ts","sha256":"5EA013A50C1A0D2947B1A8C3301C05869494A72A17B82632A028140076B8B023","redacted":true},
+    {"id":"EV-RECOVERY","kind":"test","capturedAt":"2026-10-03T09:31:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"functions/lib/rental/recoveryEmulatorDrill.js","sha256":null,"redacted":true},
+    {"id":"EV-SOURCE-RECEIPT","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"functions/src/finance/service.ts","sha256":"A7C86B009C255422B96F6ACC211D2854FAE4585F410AAD738F40358E94271603","redacted":true},
+    {"id":"EV-SOURCE-WRITE-BRIDGE","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/data/adapters/firebase/adminWriteBridge.ts","sha256":"F7BC06D90751D5B45DE8CD86A5FF1AC24FE45141BF27A264B297E2969E719888","redacted":true},
+    {"id":"EV-SOURCE-EXPENSE","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"functions/src/finance/service.ts","sha256":"A7C86B009C255422B96F6ACC211D2854FAE4585F410AAD738F40358E94271603","redacted":true},
+    {"id":"EV-SOURCE-EXPENSE-MAP","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/data/adapters/firebase/adminDataBridge.ts","sha256":"FEF008E42086F2A6A816262A47B150C211B77BEB3D0624C6FB2C1F47891FAC84","redacted":true},
+    {"id":"EV-SOURCE-APP","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/App.tsx","sha256":"A0E23F360471558E409B7FA979431BCCCEE8B07798BAFD916426ADE89436E864","redacted":true},
+    {"id":"EV-SOURCE-MODAL","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/ModalFinance.tsx","sha256":"40AEE21FC5DAB6A33E42FA2E545D8302AAB69CD64E630F546592A1B6847952F9","redacted":true},
+    {"id":"EV-SOURCE-DOMAINS","kind":"code","capturedAt":"2026-10-03T09:25:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/useDomains.ts","sha256":"74F7771E1C74E5A90F9A76352EE614DD1B807763715F521BCFD99C66726EC511","redacted":true},
+    {"id":"EV-SOURCE-MONTHLY","kind":"code","capturedAt":"2026-10-03T09:25:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/monthlyTuitionReporting.ts","sha256":"B1159E24222DB0135DD133678C499FC34F9EB6FB50C0631E395158EF4C46F6F9","redacted":true},
+    {"id":"EV-SOURCE-IDEMPOTENCY","kind":"code","capturedAt":"2026-10-03T09:25:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"functions/src/shared/idempotency.ts","sha256":"272A7728459A00C6C327DA2EA173DF84444D40700A9D3283B0DD9539438915F8","redacted":true},
+    {"id":"EV-SOURCE-FINANCE","kind":"code","capturedAt":"2026-10-03T09:25:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/useDomains.ts; functions/src/finance/service.ts","sha256":null,"redacted":true},
+    {"id":"EV-PROD-READ","kind":"Firestore","capturedAt":"2026-10-03T09:26:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"production read-only aggregate query: payments, expenses, financeAdjustments, tuitionPeriods, routing","sha256":null,"redacted":true},
+    {"id":"EV-STAGING-READ","kind":"Firestore","capturedAt":"2026-10-03T09:26:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"staging read-only aggregate query: payments, expenses, tuitionPeriods, routing","sha256":null,"redacted":true},
+    {"id":"EV-STAGING-LOCK","kind":"Firestore","capturedAt":"2026-10-03T09:26:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"staging routing: globalWriteLocked=true; finance writesEnabled=false","sha256":null,"redacted":true},
+    {"id":"EV-CANDIDATE-QA","kind":"test","capturedAt":"2026-10-03T09:28:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"output/audits/finance-2026-10-03/candidate-qa-staging.json","sha256":"37911240312C7DB22E955011F6DA6D1C6DBFC0BB441F556DE8690399DFF5BC75","redacted":true},
+    {"id":"EV-UI-PROD-DESKTOP","kind":"UI","capturedAt":"2026-10-03T09:32:00Z","sourceCommit":"871b69e","path":"production FinanceTab desktop read-only observation","sha256":null,"redacted":true},
+    {"id":"EV-UI-PROD-RECEIPT","kind":"UI","capturedAt":"2026-10-03T09:32:00Z","sourceCommit":"871b69e","path":"production confirmed receipt detail read-only observation","sha256":null,"redacted":true},
+    {"id":"EV-UI-PROD-EXPENSE","kind":"UI","capturedAt":"2026-10-03T09:32:00Z","sourceCommit":"871b69e","path":"production confirmed expense detail read-only observation","sha256":null,"redacted":true},
+    {"id":"EV-BUILD","kind":"measurement","capturedAt":"2026-10-03T09:33:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"npm.cmd run build output","sha256":null,"redacted":true},
+    {"id":"EV-PERF-LIMIT","kind":"measurement","capturedAt":"2026-10-03T09:33:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"browser session limitation: usable Performance API not available","sha256":null,"redacted":true},
+    {"id":"EV-SPEC-CONFLICT","kind":"code","capturedAt":"2026-10-03T09:24:00Z","sourceCommit":"eca040c","path":"docs/specs/TUITION_MONTHLY_AGREEMENT_AND_CASH_LEDGER_SPEC.md; docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md","sha256":null,"redacted":true},
+    {"id":"EV-SOURCE-CONSUMERS","kind":"code","capturedAt":"2026-10-03T09:25:00Z","sourceCommit":"65236228bd6605ed8da5289ee89a101d61cf294b","path":"src/FinanceTab.tsx; src/OverviewTab.tsx; src/monthlyTuitionReporting.ts","sha256":null,"redacted":true}
+  ],
+  "parity": [
+    {"scope":"production payment identity","expected":"receiptNumber unique; confirmed/draft/voided status explicit","actual":"194 total; 191 confirmed, 2 draft, 1 voided; duplicate receiptNumber 0","status":"PASS","evidenceIds":["EV-PROD-READ"]},
+    {"scope":"production expense identity","expected":"voucherNumber unique and positive amount","actual":"6 confirmed; duplicate voucherNumber 0; all amounts positive","status":"PASS","evidenceIds":["EV-PROD-READ"]},
+    {"scope":"staging monthly mutation","expected":"fixture and read-back after authorized pilot","actual":"0 tuitionPeriods; writes locked","status":"BLOCKED","evidenceIds":["EV-STAGING-READ","EV-STAGING-LOCK"]}
+  ],
+  "measurements": [
+    {"name":"build-main-chunk","value":"~1006 kB before gzip","sampleCount":1,"status":"OBSERVED_NOT_PERFORMANCE_VERDICT","evidenceIds":["EV-BUILD"]},
+    {"name":"cold-warm-load","value":null,"sampleCount":0,"status":"NOT_RUN","evidenceIds":["EV-PERF-LIMIT"]}
+  ],
+  "limitations": [
+    "Staging is locked and has no tuitionPeriods fixture; mutation pilot, read-back and cleanup were not run.",
+    "Mobile, export, empty/error UI paths were not observed.",
+    "Cold/warm/request/read measurement was not available in the browser session.",
+    "The emulated wrapper did not propagate FIRESTORE_EMULATOR_HOST to recovery; component commands were rerun with explicit environment and passed.",
+    "No production writes, correction, migration or deploy were performed."
+  ],
+  "cleanup": {"required": false,"verified": true,"details":"Emulator stopped after sequential Rules, Functions integration and recovery runs; no cloud mutation performed."}
 }
