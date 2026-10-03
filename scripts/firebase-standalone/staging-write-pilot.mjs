@@ -71,6 +71,7 @@ let rentalPaymentId = '';
 let rentalPeriodId = '';
 let runError = null;
 const results = {};
+const replayEqual = (left, right) => left !== undefined && right !== undefined && JSON.stringify(left) === JSON.stringify(right);
 
 async function counts() {
   const names = ['students', 'teachers', 'classes', 'enrollments', 'lessonSessions', 'assessments', 'payments', 'expenses', 'rentalSlots', 'rentalPeriods', 'rentalPayments'];
@@ -254,11 +255,11 @@ const afterCounts = await counts();
 const checks = {
   noRunError: runError == null,
   coreCountsRestored: Object.keys(beforeCounts).every(key => beforeCounts[key] === afterCounts[key]),
-  lessonReplay: JSON.stringify(results.lesson) === JSON.stringify(results.lessonReplay),
-  scoresReplay: JSON.stringify(results.scores) === JSON.stringify(results.scoresReplay),
-  paymentReplay: JSON.stringify(results.payment) === JSON.stringify(results.paymentReplay),
-  reportsReplay: JSON.stringify(results.reports) === JSON.stringify(results.reportsReplay),
-  rentalReplay: results.rentalCreate?.id && results.rentalCreate?.id === results.rentalCreateReplay?.id,
+  lessonReplay: replayEqual(results.lesson, results.lessonReplay),
+  scoresReplay: replayEqual(results.scores, results.scoresReplay),
+  paymentReplay: replayEqual(results.payment, results.paymentReplay),
+  reportsReplay: replayEqual(results.reports, results.reportsReplay),
+  rentalReplay: Boolean(results.rentalCreate?.id && results.rentalCreateReplay?.id && results.rentalCreate.id === results.rentalCreateReplay.id),
   rentalReconciled: results.rentalReconcile?.ok === true,
   voidsCompleted: results.voidAssessment?.status === 'voided'
     && results.voidPayment?.status === 'voided'
@@ -278,6 +279,7 @@ const report = {
   checks,
   verified: Object.values(checks).every(Boolean),
   error: runError instanceof Error ? runError.message : null,
+  errorStack: runError instanceof Error ? runError.stack : null,
 };
 const output = resolve(arg('--report') || 'output/standalone/s6-write-pilot-staging.json');
 mkdirSync(dirname(output), { recursive: true });
