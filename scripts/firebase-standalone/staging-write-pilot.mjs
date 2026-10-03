@@ -170,7 +170,7 @@ try {
   const paymentInput = {
     action: 'savePayment',
     ...command(requestIds.payment, {
-      id: 'S6PAY', studentId: 'S6STUDENT', classId: 'S6CLASS', paidDate: '2026-07-05',
+      id: 'S6PAY', studentId: 'S6STUDENT', classId: 'S6CLASS', tuitionCycleId: 'cycle-001', paidDate: '2026-07-05',
       tuitionMonth: 7, tuitionYear: 2026, amount: 1000, method: 'bank', note: 'S6 pilot',
     }),
   };
