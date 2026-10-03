@@ -195,8 +195,8 @@ assert.equal(
 );
 assert.equal(
   hasLegacyTuitionEvidence('HS001', [], [{ attendanceList: [{ maHS: 'HS001' }] } as TeachingLog]),
-  true,
-  'attendance history is legacy evidence when no period-linked receipt exists',
+  false,
+  'attendance history alone does not create legacy debt without a period or receipt',
 );
 
 const invalidAmountPayments: Payment[] = [

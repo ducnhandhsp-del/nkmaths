@@ -153,15 +153,16 @@ export const hasLegacyTuitionEvidence = (
 ): boolean => {
   const id = String(studentId || '').trim();
   if (!id) return false;
+  // Attendance is reference context only. It must not create a collectible
+  // legacy debt account for a student who has no period/agreement or receipt.
+  void tlogs;
   if (payments.some(payment => (
     payment.studentId === id
     && !payment.tuitionPeriodId
     && isConfirmedPayment(payment)
     && Number(payment.amount) > 0
   ))) return true;
-  return tlogs.some(log => (log.attendanceList || []).some(item => (
-    String(item.maHS || item['Mã HS'] || '').trim() === id
-  )));
+  return false;
 };
 
 export const tuitionCycleIdFromOrdinal = (ordinal: number): string =>
