@@ -160,3 +160,12 @@ Artifacts routing tương ứng nằm tại `output/ready/routing-staging-class-
 - Full S6 rerun: `output/standalone/s6-write-pilot-staging-20261003-after-rental-repair.json`; tất cả check `true`, gồm `rentalFixture`, `rentalReconciled`, replay, void, cleanup và count trước/sau. `verified=true`.
 - Sau pilot, staging đã khóa lại `globalWriteLocked=true`, 7/7 domain `FIREBASE_READ`, `writesEnabled=false`.
 - Candidate QA lần đầu sau commit tooling báo artifact cũ; đây là trạng thái deploy chưa đồng bộ, không dùng làm PASS. Phải deploy lại candidate staging từ commit chứa repair CLI, sau đó chạy candidate QA và xác nhận artifact mới trước production.
+
+## Post-deploy staging và production — 03/10/2026
+
+- Commit tooling/report: `871b69ef6ad0d929d2215792f84a5691fff9e982`.
+- Đã deploy lại staging Functions và Admin Hosting từ commit này; candidate QA sau deploy `verified=true`, `candidateArtifact=true`, HTTP 200, routing locked. Post-deploy S6 smoke lại đạt `verified=true` với toàn bộ check; staging được khóa lại.
+- Production Functions đã deploy qua safe wrapper với approval `CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728`.
+- Production Admin Hosting đã deploy thành công qua `hosting:production-admin`; bundle `/assets/app-jzOiVtQY.js`, SHA-256 `32094e3faf3194ece2e813829c0411278a17c2545db3a7f06a9b4ff05c701343`; config rental `/assets/rental-C3FfyZjj.js`, SHA-256 `30508ed52c45bf26987d9f822c9d4d1e6f16d762c306eb0020b9e5f04ec34143`.
+- Production health read-back: HTTP 200, `environment=prod`, region `asia-southeast1`, contract `system-capabilities-v1`.
+- Không có mutation production data trong repair; repair chỉ áp dụng staging. Production deploy là code/runtime release sau khi staging đạt full PASS.
