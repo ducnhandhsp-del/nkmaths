@@ -4,11 +4,11 @@
 
 - Production: https://ltnk-prod-20260728.web.app/app
 - Project: `ltnk-prod-20260728`; branch: `codex/firebase-foundation`.
-- Commit code đã deploy: `facd779`. Commit bằng chứng audit: `008ad41`.
-- Hosting Admin được deploy ngày 03/10/2026, lúc 07:50 giờ Việt Nam.
-- Bundle: `/assets/app-D8K5SIhT.js`.
-- SHA-256: `d5258ab7fc555198f109b18cda320e3a6f2048fe3767da7bf643ed20b2044de9`.
-- Đợt sửa này chỉ deploy Hosting; không ghi Firestore, không migration, không deploy Functions.
+- Commit code đã deploy: `d3ad65538920f58a57f4437b19479e7bf33c5928`.
+- Functions và Hosting Admin production đã deploy ngày 03/10/2026 từ cùng commit.
+- Bundle mới: `/assets/app-jzOiVtQY.js`; SHA-256: `32094e3faf3194ece2e813829c0411278a17c2545db3a7f06a9b4ff05c701343`.
+- Functions artifact SHA-256: `982ca5f79c48a5ee99240d91d18555213efaec7eaeb01c1bee39c4038810ecc9`.
+- Đợt sửa không ghi Firestore và không migration dữ liệu; safe wrapper xác minh remote Hosting bundle khớp artifact local.
 - Đây là baseline để review tiếp; không phải xác nhận toàn app đã hết lỗi.
 
 ## Thay đổi đã phát hành

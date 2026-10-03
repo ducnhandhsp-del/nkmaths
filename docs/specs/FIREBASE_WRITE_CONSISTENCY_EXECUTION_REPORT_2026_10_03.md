@@ -82,3 +82,11 @@ Chưa chạy trọn C01–C13 theo từng action hoặc X01–X09, chưa bấm d
 - Lint PASS, build PASS, contract suite (bao gồm Functions build/test) PASS. **Emulator cuối PASS, exit 0**: Rules, adminDataBridge integration, toàn bộ callable integration và rental recovery drill (`restored=8 verified=8`). Không deploy hoặc mutation staging/production.
 - Read-back fixture hủy phiếu `PT001`: `status=voided`, version 2, cycle actualPaidAmount 0/status due, outstandingAmount 600000. Replay cùng request `00000000-0000-4000-8000-000000000503` trả cùng result, payment version vẫn 2 và chỉ một audit theo requestId. Ca admin không có quyền hủy vẫn bị từ chối.
 - W04 và W05 đạt regression trong phạm vi trên; không coi đây là hoàn tất matrix toàn app. Bản sửa W05 nằm ở Functions, bản sửa W04 nằm ở frontend: khi triển khai môi trường thật phải triển khai đúng cả hai tầng, không chỉ Hosting. Trước production vẫn cần staging pilot/read-back theo runbook.
+
+## Kết quả triển khai production
+
+- Commit triển khai: `d3ad65538920f58a57f4437b19479e7bf33c5928`.
+- Functions production deploy thành công; `financeWrite`, `trainingWrite`, `scoresWrite`, `operationsWrite`, reports và rental cập nhật thành công.
+- Hosting Admin production deploy thành công tại [ltnk-prod-20260728.web.app/app](https://ltnk-prod-20260728.web.app/app). Safe wrapper xác minh bundle `/assets/app-jzOiVtQY.js` và SHA-256 `32094e3faf3194ece2e813829c0411278a17c2545db3a7f06a9b4ff05c701343` khớp remote; project ID đúng production; cache `no-store`.
+- Health endpoint Functions trả HTTP 200, environment `prod`, region `asia-southeast1`, contract `system-capabilities-v1`.
+- Không có mutation Firestore, migration hoặc pilot production trong đợt deploy. Staging pilot/read-back vẫn là bước kiểm chứng tiếp theo.
