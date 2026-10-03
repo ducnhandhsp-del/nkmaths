@@ -1,15 +1,18 @@
 # AI Handoff - Current Project State
 
 
-> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Runtime release Functions + Hosting da deploy: `871b69e`; docs commit sau deploy: `eca040c`. Staging S6 sau controlled rental repair dat `verified=true`; cac so lieu/gate 26/07 ben duoi la lich su.
+> Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Runtime Functions + Hosting: `327ff54`. Audit finance production chưa PASS; xem báo cáo phía dưới. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
 
 Cap nhat: 03/10/2026
 
 Finance follow-up: runtime **staging** Functions + Hosting `edd98db` đã triển khai
 direct edit phiếu thu/chi confirmed cùng ID. Monthly controlled pilot và full S6
-regression đạt `verified=true`; fixture đã dọn, staging đã khóa lại. Chưa deploy
-production; vẫn `871b69e` / docs release baseline `eca040c`. Chưa đủ evidence UI
+regression đạt `verified=true`; fixture đã dọn, staging đã khóa lại. Production đã deploy
+Functions + Hosting từ `327ff54`. Audit Edge read-only phát hiện người thu không được
+khởi tạo trong form sửa confirmed, cột kỳ phí lấy ngày thu, và một period paid lệch
+phiếu confirmed (pre-existing). Không lưu phiếu thật, không repair production. Chưa đủ evidence UI
 staging authenticated/mobile/export/performance. Xem
+[deployment và audit production](../audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md) và
 [báo cáo direct edit staging](../audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md).
 Nguon trang thai canonical: file nay, `docs/project/FIREBASE_STANDALONE_PLAN.md`, `PROJECT_CONTEXT.md` va bao cao Gate AG.
 

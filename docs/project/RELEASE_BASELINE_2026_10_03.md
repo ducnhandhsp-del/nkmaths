@@ -1,10 +1,12 @@
 # Baseline production — 03/10/2026
 
-> Follow-up staging (không thay baseline production): `edd98db` triển khai direct
-> edit confirmed thu/chi; monthly pilot và full S6 đạt. Staging đã cleanup/khóa ghi.
-> [Báo cáo và gate còn thiếu](../audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md).
+> Baseline mới nhất: runtime Functions + Hosting production `327ff54`, direct edit
+> confirmed thu/chi đã phát hành. Audit finance **chưa PASS**, không sửa dữ liệu thật.
+> [Deployment evidence, findings và coverage](../audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md).
+> Staging `edd98db`: monthly pilot/S6 đạt, cleanup/khóa ghi. Phần release `871b69e`
+> bên dưới giữ làm lịch sử, không phải runtime hiện tại.
 
-## Bản phát hành đã chốt
+## Bản phát hành trước — lịch sử `871b69e`
 
 - Production: https://ltnk-prod-20260728.web.app/app
 - Project: `ltnk-prod-20260728`; branch: `codex/firebase-foundation`.

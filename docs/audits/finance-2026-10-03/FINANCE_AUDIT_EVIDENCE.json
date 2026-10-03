@@ -1,5 +1,19 @@
 {
   "schemaVersion": "finance-audit-evidence-v1",
+  "productionFollowUp": {
+    "report": "docs/audits/finance-2026-10-03/DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md",
+    "runtimeRelease": "327ff5404927dc4dda8d15413c4a8fe72e2d7eef",
+    "hostingDeployVerified": true,
+    "functionsDeployVerified": true,
+    "businessHashesUnchangedAcrossCapturedWindow": true,
+    "productionBusinessWritesPerformedByAudit": false,
+    "financeAuditVerified": false,
+    "findings": ["FIN-PROD-01", "FIN-PROD-02", "FIN-PROD-03", "FIN-PROD-04", "FIN-PROD-05"],
+    "confirmedPaymentCount": 191,
+    "confirmedPaymentTotal": 116550000,
+    "periodPaidDriftCount": 1,
+    "notRun": ["productionMutationTests", "mobile", "exportVisualQA", "errorUI", "browserPerformance"]
+  },
   "implementationFollowUp": {
     "report": "docs/audits/finance-2026-10-03/DIRECT_EDIT_STAGING_REPORT.md",
     "stagingRuntimeRelease": "edd98dbe28055bc7f6350a95c92e2a97e7f80ade",

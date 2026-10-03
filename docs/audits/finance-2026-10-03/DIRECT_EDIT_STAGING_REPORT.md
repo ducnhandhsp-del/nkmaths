@@ -1,5 +1,7 @@
 # Direct edit confirmed — triển khai và pilot staging
 
+> Follow-up: production đã deploy từ `327ff54`; [audit production chưa PASS](DIRECT_EDIT_PRODUCTION_DEPLOY_AUDIT_REPORT.md). Trạng thái production bên dưới là tại thời điểm báo cáo staging, không phải trạng thái hiện tại.
+
 Ngày: 03/10/2026. Runtime staging: `edd98dbe28055bc7f6350a95c92e2a97e7f80ade`.
 Production vẫn là `871b69e` / docs baseline `eca040c`; **không deploy production** trong lượt này.
 
