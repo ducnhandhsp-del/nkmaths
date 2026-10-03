@@ -1,0 +1,103 @@
+{
+  "contractVersion": "finance-full-screen-audit-v1",
+  "auditId": "finance-2026-10-03",
+  "auditedAt": "2026-10-03",
+  "runtimeBaseline": "871b69e",
+  "docsBaseline": "eca040c",
+  "auditHead": "a5e62a7ac15e113c1a5fd2bdc5b760ea1ff164af",
+  "worktreeAtStart": {
+    "modified": ["docs/project/DOCUMENTATION_INDEX.md"],
+    "untracked": ["docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md"]
+  },
+  "policy": {
+    "productionMutation": false,
+    "stagingMutation": false,
+    "firestoreSourceOfTruth": true,
+    "missingEvidenceIsPass": false
+  },
+  "environments": {
+    "staging": {
+      "projectId": "ltnk-staging-20260715",
+      "hosting": "https://ltnk-staging-20260715.web.app/app",
+      "routing": {
+        "globalWriteLocked": true,
+        "mode": "locked",
+        "finance": {"state": "FIREBASE_READ", "writeSource": "locked", "writesEnabled": false}
+      },
+      "counts": {"students": 86, "classes": 10, "teachers": 2, "payments": 61, "expenses": 3, "financeAdjustments": 0, "tuitionPeriods": 0},
+      "paymentSummary": {"confirmed": 60, "voided": 1, "draft": 0, "withTuitionPeriodId": 0},
+      "mutationStatus": "BLOCKED_BY_RUNBOOK_LOCK"
+    },
+    "production": {
+      "projectId": "ltnk-prod-20260728",
+      "hosting": "https://ltnk-prod-20260728.web.app/app",
+      "routing": {
+        "globalWriteLocked": false,
+        "mode": "standalone",
+        "finance": {"state": "FIREBASE_WRITE", "writeSource": "firebase", "writesEnabled": true}
+      },
+      "counts": {"students": 106, "classes": 11, "teachers": 2, "payments": 194, "expenses": 6, "financeAdjustments": 0, "tuitionPeriods": 323},
+      "paymentSummary": {"confirmed": 191, "draft": 2, "voided": 1, "withTuitionPeriodId": 193, "duplicateReceiptNumbers": 0, "invalidCoreFields": 0},
+      "expenseSummary": {"confirmed": 6, "duplicateDocumentNumbers": 0, "invalidCoreFields": 0, "schemaFields": ["expenseDate", "content", "spenderName", "amount", "category", "status", "version"]},
+      "mutationStatus": "NOT_RUN_PRODUCTION_READ_ONLY"
+    }
+  },
+  "commands": [
+    {"id": "CMD-01", "command": "npm.cmd run test:domain", "exitCode": 0, "result": "PASS", "evidence": ["tests/domainRules.test.ts", "tests/monthlyTuitionReporting.test.ts", "tests/financePaymentUi.test.ts"]},
+    {"id": "CMD-02", "command": "npm.cmd run test:firebase:contracts", "exitCode": 0, "result": "PASS", "evidence": ["tests/firebase/contracts", "functions/src/finance/monthlyTuition.test.ts", "functions/src/finance/tuitionCycles.test.ts"]},
+    {"id": "CMD-03", "command": "npm.cmd run build", "exitCode": 0, "result": "PASS_WITH_BUNDLE_WARNING", "details": "main chunk about 1,006 kB before gzip"},
+    {"id": "CMD-04", "command": "NODE_OPTIONS=--max-old-space-size=4096 npm.cmd run lint", "exitCode": 0, "result": "PASS", "details": "tsc --noEmit completed after increasing heap"},
+    {"id": "CMD-05", "command": "npm.cmd run build:admin:staging", "exitCode": 0, "result": "PASS_WITH_BUNDLE_WARNING", "details": "dist/firebase-staging-admin created; main app chunk about 995 kB before gzip"},
+    {"id": "CMD-06", "command": "npm.cmd run firebase:candidate:qa -- --env staging --expect-routing locked --artifact dist/firebase-staging-admin", "exitCode": 0, "result": "PASS", "details": "HTTP 200, candidateArtifact=true, routingExpected=true, productionCutoverDisabled=true"},
+    {"id": "CMD-07", "command": "Firestore read-only aggregate query", "exitCode": 0, "result": "PASS", "details": "staging/production routing, counts and finance invariants read without writes"}
+  ],
+  "cases": [
+    {"caseId":"DE-01","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY"]},
+    {"caseId":"DE-02","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-TEST-FUNCTIONS"]},
+    {"caseId":"DE-03","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY"]},
+    {"caseId":"RC-01","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-TEST-UI"]},
+    {"caseId":"RC-02","status":"PASS","findingIds":[],"evidenceIds":["E-TEST-MONTHLY","E-PROD-READ"]},
+    {"caseId":"RC-03","status":"FAIL","findingIds":["FI-001"],"evidenceIds":["E-SERVICE-IMMUTABLE","E-BRIDGE-ALIAS","E-UI-CONFIRMED"]},
+    {"caseId":"RC-04","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
+    {"caseId":"RC-05","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
+    {"caseId":"RC-06","status":"FAIL","findingIds":["FI-001","FI-003"],"evidenceIds":["E-SERVICE-VOID-GUARD","E-APP-NO-CORRECT"]},
+    {"caseId":"EX-01","status":"FAIL","findingIds":["FI-002"],"evidenceIds":["E-SERVICE-EXPENSE-IMMUTABLE","E-UI-EXPENSE-CONFIRMED"]},
+    {"caseId":"EX-02","status":"BLOCKED","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
+    {"caseId":"WR-01","status":"BLOCKED","findingIds":[],"evidenceIds":["E-STAGING-LOCK","E-CANDIDATE-QA"]},
+    {"caseId":"WR-02","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
+    {"caseId":"WR-03","status":"BLOCKED","findingIds":[],"evidenceIds":["E-IDEMPOTENCY-CODE","E-STAGING-LOCK"]},
+    {"caseId":"WR-04","status":"BLOCKED","findingIds":[],"evidenceIds":["E-WITHSAVE-CODE","E-STAGING-LOCK"]},
+    {"caseId":"XS-01","status":"NOT_RUN","findingIds":[],"evidenceIds":["E-STAGING-LOCK"]},
+    {"caseId":"UI-01","status":"BLOCKED","findingIds":[],"evidenceIds":["E-UI-DEBT","E-UI-RECEIPT","E-UI-EXPENSE"]},
+    {"caseId":"PF-01","status":"NOT_RUN","findingIds":["FI-005"],"evidenceIds":["E-BUILD-WARNING"]}
+  ],
+  "findings": [
+    {"id":"FI-001","severity":"P1","status":"CONFIRMED_BY_CODE_AND_UI","title":"Confirmed receipt direct edit not implemented","evidenceIds":["E-SERVICE-IMMUTABLE","E-BRIDGE-ALIAS","E-UI-CONFIRMED"]},
+    {"id":"FI-002","severity":"P1","status":"CONFIRMED_BY_CODE_AND_UI","title":"Confirmed expense direct edit not implemented","evidenceIds":["E-SERVICE-EXPENSE-IMMUTABLE","E-UI-EXPENSE-CONFIRMED"]},
+    {"id":"FI-003","severity":"P1","status":"CONFIRMED_SPEC_CONFLICT","title":"Old immutable/void-replacement spec conflicts with owner direct-edit decision","evidenceIds":["E-OLD-SPEC","E-SERVICE-IMMUTABLE"]},
+    {"id":"FI-004","severity":"P1","status":"CONFIRMED_BY_ENVIRONMENT","title":"Staging has no monthly period fixtures and is write-locked","evidenceIds":["E-STAGING-LOCK","E-STAGING-COUNTS"]},
+    {"id":"FI-005","severity":"P2","status":"NOT_MEASURED","title":"Cold/warm finance performance not measured","evidenceIds":["E-BUILD-WARNING"]}
+  ],
+  "evidence": [
+    {"id":"E-TEST-MONTHLY","type":"test","source":"tests/monthlyTuitionReporting.test.ts","result":"PASS","details":"monthly as-of, future period, enrollment boundary, payment attribution"},
+    {"id":"E-TEST-UI","type":"test","source":"tests/financePaymentUi.test.ts","result":"PASS","details":"payment action/amount UI contract"},
+    {"id":"E-TEST-FUNCTIONS","type":"test","source":"functions/src/finance/monthlyTuition.test.ts; functions/src/finance/tuitionCycles.test.ts","result":"PASS"},
+    {"id":"E-SERVICE-IMMUTABLE","type":"source","source":"functions/src/finance/service.ts:121-123","result":"CONFIRMED","details":"savePayment rejects confirmed and voided documents"},
+    {"id":"E-BRIDGE-ALIAS","type":"source","source":"src/data/adapters/firebase/adminWriteBridge.ts:51,59","result":"CONFIRMED","details":"updatePayment/updateExpense map to save actions"},
+    {"id":"E-SERVICE-EXPENSE-IMMUTABLE","type":"source","source":"functions/src/finance/service.ts:1075-1076","result":"CONFIRMED","details":"saveExpense rejects confirmed documents"},
+    {"id":"E-SERVICE-VOID-GUARD","type":"source","source":"functions/src/finance/service.ts:340+","result":"CONFIRMED","details":"void guard blocks confirmed payment with active adjustments"},
+    {"id":"E-APP-NO-CORRECT","type":"source","source":"src/App.tsx:1002-1010","result":"CONFIRMED","details":"InvoiceModal receives onAdjust/onVoid but no onCorrect"},
+    {"id":"E-WITHSAVE-CODE","type":"source","source":"src/useDomains.ts:130-162","result":"CONFIRMED","details":"propagateError path exists; live finance error preservation not executed"},
+    {"id":"E-IDEMPOTENCY-CODE","type":"source_and_test","source":"functions/src/shared/idempotency.ts; functions/src/shared/foundation.test.ts","result":"PASS_LOCAL_SHARED_CONTRACT"},
+    {"id":"E-OLD-SPEC","type":"source","source":"docs/specs/TUITION_MONTHLY_AGREEMENT_AND_CASH_LEDGER_SPEC.md:315-321,457+","result":"CONFLICT","details":"confirmed receipt/expense immutable; void/replacement workflow"},
+    {"id":"E-STAGING-LOCK","type":"firestore_read","source":"settings/backendRouting in ltnk-staging-20260715","result":"CONFIRMED","details":"globalWriteLocked=true; finance writesEnabled=false"},
+    {"id":"E-STAGING-COUNTS","type":"firestore_read","source":"ltnk-staging-20260715","result":"CONFIRMED","details":"61 payments, 3 expenses, 0 tuition periods"},
+    {"id":"E-PROD-READ","type":"firestore_read","source":"ltnk-prod-20260728","result":"PASS_READ_ONLY","details":"194 payments, 6 expenses, 323 tuition periods; no duplicate receipt/document number"},
+    {"id":"E-CANDIDATE-QA","type":"command","source":"scripts/firebase-ready/candidate-qa.mjs; output/audits/finance-2026-10-03/candidate-qa-staging.json","result":"PASS","details":"HTTP 200, candidateArtifact=true, locked routing and production cutover disabled"},
+    {"id":"E-UI-DEBT","type":"browser_read","source":"production /app FinanceTab","result":"PASS_DESKTOP_READ_ONLY","details":"month/class filters, KPI and 1–25/88 pagination visible"},
+    {"id":"E-UI-RECEIPT","type":"browser_read","source":"production /app Phiếu thu","result":"PASS_DESKTOP_READ_ONLY","details":"194-record ledger and confirmed receipt detail inspected"},
+    {"id":"E-UI-CONFIRMED","type":"browser_read","source":"production confirmed receipt detail","result":"CONFIRMED","details":"visible actions: Xem biên lai, Điều chỉnh, Đóng; no direct edit"},
+    {"id":"E-UI-EXPENSE","type":"browser_read","source":"production /app Phiếu chi","result":"PASS_DESKTOP_READ_ONLY","details":"6-record ledger and confirmed expense detail inspected; no edit action"},
+    {"id":"E-BUILD-WARNING","type":"build","source":"npm.cmd run build","result":"PASS_WITH_WARNING","details":"main chunk about 1,006 kB before gzip"}
+  ]
+}
