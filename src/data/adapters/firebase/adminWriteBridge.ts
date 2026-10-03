@@ -18,8 +18,10 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
  pending.set(key,identity);
  try {
   const data=await invokeAdminCallable<Row,any>(config,name,{action,command:{requestId:identity,payload,...(expectedVersion!==undefined?{expectedVersion}:{}),...(reason?{reason}:{})}});
+  const result={ok:true,...(data?.data||data||{})};
+  const acknowledged=action==='updatePayment'||action==='updateExpense' ? await confirmedEditReadBack(config,action==='updatePayment'?'payments':'expenses',result) : result;
   pending.delete(key);
-  return {ok:true,...(data?.data||data||{})};
+  return acknowledged;
  } catch(error) {
   const code=String((error as {code?:unknown})?.code||'').replace(/^functions\//,'');
   // Definitive rejections are not retryable commands. Unknown/network failures
@@ -29,6 +31,16 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
  }
 };
 const expected=(body:Row)=>{const value=Number(body.expectedVersion??body.version);return Number.isInteger(value)&&value>=0?value:undefined;};
+const confirmedEditReadBack = async (config:FirebaseClientConfig, collection:string, result:Row) => {
+ const {getAdminFirestore} = await import('../../../firebase/firestore');
+ const {doc,getDocFromServer} = await import('firebase/firestore');
+ const db=await getAdminFirestore(config);
+ const snapshot=await getDocFromServer(doc(db,collection,result.id));
+ if(!snapshot.exists() || Number(snapshot.get('version'))!==Number(result.version) || snapshot.get('status')!=='confirmed') {
+  throw Object.assign(new Error('Không xác minh được phiên bản phiếu vừa lưu; hãy tải lại trước khi sửa tiếp.'),{code:'functions/unavailable'});
+ }
+ return {...result,document:snapshot.data(),readBackVerified:true};
+};
 export const normalizeAdminTime=(value:any)=>{
  const match=String(value||'').trim().match(/(?:^|\s)(\d{1,2})(?:h|:)([0-5]\d)?(?:\s|$)/i);
  if(!match)return '';
@@ -48,7 +60,8 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(action==='deleteClass')return send(config,'trainingWrite','deactivateClass',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(action==='transferStudents')return send(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
  if(['saveDiary','updateDiary'].includes(action))return send(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
- if(['savePayment','updatePayment'].includes(action))return send(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,tuitionCycleId:body.tuitionCycleId,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
+ if(action==='savePayment')return send(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,tuitionCycleId:body.tuitionCycleId,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
+ if(action==='updatePayment')return send(config,'financeWrite','updatePayment',{id:body.soCT,receiptNumber:body.soCT,paidDate:body.date,amount:body.soTien,method:body.method,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description??body.dienGiai,note:body.note??body.ghiChu},expected(body));
  if(action==='saveTuitionAgreement')return send(config,'financeWrite',action,{...body,id:body.id,studentId:body.studentId,amount:body.amount,effectiveFrom:body.effectiveFrom,anchorDay:body.anchorDay,label:body.label,enrollmentId:body.enrollmentId},expected(body),String(body.reason||'').trim()||'Tạo thỏa thuận học phí');
  if(action==='ensureTuitionPeriod')return send(config,'financeWrite',action,{...body,studentId:body.studentId,agreementId:body.agreementId,periodStart:body.periodStart},expected(body),String(body.reason||'').trim()||'Tạo kỳ học phí theo thỏa thuận');
  if(action==='adjustTuitionPeriod')return send(config,'financeWrite',action,{...body,studentId:body.studentId,periodStart:body.periodStart,amountDue:body.amountDue},expected(body),String(body.reason||'').trim());
@@ -56,7 +69,8 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(action==='saveFinanceAdjustment')return send(config,'financeWrite','saveAdjustment',{id:body.id,adjustmentNumber:body.adjustmentNumber,paymentId:body.paymentId,type:body.type,targetClassId:body.targetClassId,direction:body.direction,amount:body.amount,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());
  if(action==='reverseFinanceAdjustment')return send(config,'financeWrite','reverseAdjustment',{id:body.id,adjustmentId:body.adjustmentId,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());
  if(action==='reconcileFinance')return send(config,'financeWrite','reconcileFinance',{id:body.id});
- if(['saveExpense','updateExpense'].includes(action))return send(config,'financeWrite','saveExpense',{...body,id:body.soCT,voucherNumber:body.soCT,expenseDate:body.date,amount:body.amount,content:body.description,description:body.description,spenderName:body.spender,note:body.note},expected(body));
+ if(action==='saveExpense')return send(config,'financeWrite','saveExpense',{...body,id:body.soCT,voucherNumber:body.soCT,expenseDate:body.date,amount:body.amount,content:body.description,description:body.description,spenderName:body.spender,note:body.note},expected(body));
+ if(action==='updateExpense')return send(config,'financeWrite','updateExpense',{id:body.soCT,voucherNumber:body.soCT,expenseDate:body.date,amount:body.amount,category:body.category,content:body.description,spenderName:body.spender,note:body.note,method:body.method},expected(body));
  if(action==='deleteExpense')return send(config,'financeWrite','voidExpense',{id:body.docNum},body.expectedVersion,String(body.reason||'').trim()||'Hủy từ giao diện Admin');
  throw new Error(`Thao tác ${action} chưa được phép trên Firebase.`);
 };}

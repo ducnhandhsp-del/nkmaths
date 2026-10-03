@@ -282,6 +282,8 @@ export type TechnicalIssueTarget =
   | { type: 'screen'; screen: Screen; sub?: string };
 
 export interface Expense {
+  note?: string;
+  method?: string;
   id:          string;
   date:        string;
   docNum:      string;

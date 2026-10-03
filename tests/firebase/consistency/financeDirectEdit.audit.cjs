@@ -1,6 +1,11 @@
-/* Read-only audit assertion: direct edit of confirmed finance documents is not yet supported. */
+/* Emulator integration: confirmed finance direct edit, aggregate read-back and retry idempotency. */
 const assert = require('node:assert/strict');
-const admin = require('C:/Users/Admin/QUAN_LY_TOAN_NK_FIREBASE/functions/node_modules/firebase-admin');
+const { createRequire } = require('node:module');
+const { resolve } = require('node:path');
+const { randomUUID } = require('node:crypto');
+const admin = createRequire(resolve('functions/package.json'))('firebase-admin');
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080', 'Emulator only');
+assert.equal(process.env.GCLOUD_PROJECT, 'demo-nk-local', 'Demo project only');
 
 const projectId = 'demo-nk-local';
 const callableBase = `http://127.0.0.1:5001/${projectId}/asia-southeast1`;
@@ -32,10 +37,15 @@ async function createOwnerToken() {
 }
 
 async function call(name, data, token) {
+  data.command.requestId = requests[data.command.requestId] ||= randomUUID();
+  requests[data.command.requestId] = data.command.requestId;
   return jsonPost(`${callableBase}/${name}`, { data }, { Authorization: `Bearer ${token}` });
 }
+const requests = {};
 
 async function callWithAbort(name, data, token, timeoutMs = 1) {
+  data.command.requestId = requests[data.command.requestId] ||= randomUUID();
+  requests[data.command.requestId] = data.command.requestId;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -66,27 +76,47 @@ async function main() {
     written.push(`payments/${ids.payment}`);
     const paymentBefore = (await db.doc(`payments/${ids.payment}`).get()).data();
     const paymentEdit = await call('financeWrite', { action: 'updatePayment', command: { requestId: '00000000-0000-4000-8000-000000009902', expectedVersion: paymentBefore.version, payload: { id: ids.payment, studentId: ids.student, classId: ids.class, paidDate: '2026-07-05', tuitionMonth: 7, tuitionYear: 2026, amount: 550000, method: 'bank', tuitionCycleId: 'cycle-001' } } }, owner.idToken);
-    assert.notEqual(paymentEdit.response.status, 200, JSON.stringify(paymentEdit.body));
+    assert.equal(paymentEdit.response.status, 200, JSON.stringify(paymentEdit.body));
     const paymentAfter = (await db.doc(`payments/${ids.payment}`).get()).data();
-    assert.equal(paymentAfter.amount, paymentBefore.amount);
-    assert.equal(paymentAfter.method, paymentBefore.method);
+    const cycleAfterPaymentEdit = (await db.doc(ids.cycle).get()).data();
+    const accountAfterPaymentEdit = (await db.doc(ids.account).get()).data();
+    assert.equal(paymentAfter.amount, 550000);
+    assert.equal(paymentAfter.method, 'bank');
     assert.equal(paymentAfter.status, 'confirmed');
-    assert.equal(paymentAfter.version, paymentBefore.version);
+    assert.equal(paymentAfter.version, paymentBefore.version + 1);
+    assert.equal(cycleAfterPaymentEdit.actualPaidAmount, 550000);
+    assert.equal(accountAfterPaymentEdit.outstandingAmount, 50000);
+    const stale = { action:'updatePayment', command:{requestId:randomUUID(),expectedVersion:paymentBefore.version,payload:{id:ids.payment,amount:540000}} };
+    const conflict = await call('financeWrite',stale,owner.idToken);
+    assert.equal(conflict.response.status,409,JSON.stringify(conflict.body));
+    assert.equal((await db.doc(`payments/${ids.payment}`).get()).get('amount'),550000);
+    const conflictAudit = await db.collection('auditLogs').where('requestId','==',stale.command.requestId).get();
+    assert.equal(conflictAudit.size,1);
+    assert.equal(conflictAudit.docs[0].get('resultCode'),'FAILED');
+    await db.doc('settings/backendRouting').update({globalWriteLocked:true});
+    const locked = {action:'updatePayment',command:{requestId:randomUUID(),expectedVersion:paymentAfter.version,payload:{id:ids.payment,note:'Locked'}}};
+    const lockedResult = await call('financeWrite',locked,owner.idToken);
+    assert.equal(lockedResult.response.status,400,JSON.stringify(lockedResult.body));
+    assert.equal((await db.doc(`payments/${ids.payment}`).get()).get('version'),paymentAfter.version);
+    const lockedAudit = await db.collection('auditLogs').where('requestId','==',locked.command.requestId).get();
+    assert.equal(lockedAudit.size,1); assert.equal(lockedAudit.docs[0].get('resultCode'),'FAILED');
+    await db.doc('settings/backendRouting').update({globalWriteLocked:false});
 
     const expenseCreate = await call('financeWrite', { action: 'saveExpense', command: { requestId: '00000000-0000-4000-8000-000000009903', payload: { id: ids.expense, expenseDate: '2026-07-05', category: 'Audit', amount: 100000, content: 'Audit fixture' } } }, owner.idToken);
     assert.equal(expenseCreate.response.status, 200, JSON.stringify(expenseCreate.body));
     written.push(`expenses/${ids.expense}`);
     const expenseBefore = (await db.doc(`expenses/${ids.expense}`).get()).data();
     const expenseEdit = await call('financeWrite', { action: 'updateExpense', command: { requestId: '00000000-0000-4000-8000-000000009904', expectedVersion: expenseBefore.version, payload: { id: ids.expense, expenseDate: '2026-07-05', category: 'Audit', amount: 120000, content: 'Audit changed' } } }, owner.idToken);
-    assert.notEqual(expenseEdit.response.status, 200, JSON.stringify(expenseEdit.body));
+    assert.equal(expenseEdit.response.status, 200, JSON.stringify(expenseEdit.body));
     const expenseAfter = (await db.doc(`expenses/${ids.expense}`).get()).data();
-    assert.equal(expenseAfter.amount, expenseBefore.amount);
-    assert.equal(expenseAfter.content, expenseBefore.content);
+    assert.equal(expenseAfter.amount, 120000);
+    assert.equal(expenseAfter.content, 'Audit changed');
     assert.equal(expenseAfter.status, 'confirmed');
-    assert.equal(expenseAfter.version, expenseBefore.version);
+    assert.equal(expenseAfter.version, expenseBefore.version + 1);
 
     const timeoutRequest = { action: 'saveExpense', command: { requestId: '00000000-0000-4000-8000-000000009905', payload: { id: ids.timeoutExpense, expenseDate: '2026-07-05', category: 'Audit', amount: 110000, content: 'Timeout replay fixture' } } };
     const uncertain = await callWithAbort('financeWrite', timeoutRequest, owner.idToken);
+    assert.equal(uncertain.aborted,true,'Timeout simulation must actually abort client request');
     const retry = await call('financeWrite', timeoutRequest, owner.idToken);
     assert.equal(retry.response.status, 200, JSON.stringify(retry.body));
     written.push(`expenses/${ids.timeoutExpense}`);
@@ -97,9 +127,9 @@ async function main() {
     assert.equal(timeoutReadBack.amount, 110000);
     assert.equal(timeoutAuditCount, 1);
 
-    console.log(JSON.stringify({ caseId: 'RC-03/EX-01/WR-03', status: 'PASS_FOR_CURRENT_CONTRACT', directEditExpected: 'unsupported', payment: { responseStatus: paymentEdit.response.status, before: { id: ids.payment, amount: paymentBefore.amount, method: paymentBefore.method, status: paymentBefore.status, version: paymentBefore.version }, after: { amount: paymentAfter.amount, method: paymentAfter.method, status: paymentAfter.status, version: paymentAfter.version } }, expense: { responseStatus: expenseEdit.response.status, before: { id: ids.expense, amount: expenseBefore.amount, content: expenseBefore.content, status: expenseBefore.status, version: expenseBefore.version }, after: { amount: expenseAfter.amount, content: expenseAfter.content, status: expenseAfter.status, version: expenseAfter.version } }, timeoutReplay: { clientAborted: uncertain.aborted, retryStatus: retry.response.status, readBack: { id: ids.timeoutExpense, amount: timeoutReadBack.amount, status: timeoutReadBack.status, version: timeoutReadBack.version }, auditCount: timeoutAuditCount } }, null, 2));
+    console.log(JSON.stringify({ caseId: 'RC-03/EX-01/WR-03', status: 'PASS', directEditExpected: 'supported', payment: { responseStatus: paymentEdit.response.status, before: { id: ids.payment, amount: paymentBefore.amount, method: paymentBefore.method, status: paymentBefore.status, version: paymentBefore.version }, after: { amount: paymentAfter.amount, method: paymentAfter.method, status: paymentAfter.status, version: paymentAfter.version, cyclePaid: cycleAfterPaymentEdit.actualPaidAmount, accountOutstanding: accountAfterPaymentEdit.outstandingAmount } }, expense: { responseStatus: expenseEdit.response.status, before: { id: ids.expense, amount: expenseBefore.amount, content: expenseBefore.content, status: expenseBefore.status, version: expenseBefore.version }, after: { amount: expenseAfter.amount, content: expenseAfter.content, status: expenseAfter.status, version: expenseAfter.version } }, timeoutReplay: { clientAborted: uncertain.aborted, retryStatus: retry.response.status, readBack: { id: ids.timeoutExpense, amount: timeoutReadBack.amount, status: timeoutReadBack.status, version: timeoutReadBack.version }, auditCount: timeoutAuditCount } }, null, 2));
   } finally {
-    for (const path of written) await db.doc(path).delete();
+    for (const path of written) await db.recursiveDelete(db.doc(path));
     await db.doc(ids.cycle).delete();
     await db.doc(ids.account).delete();
     await db.doc(`students/${ids.student}`).delete();

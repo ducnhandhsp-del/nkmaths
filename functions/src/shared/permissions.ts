@@ -5,6 +5,7 @@ import type { Actor } from './contracts';
 export const ACTION_CAPABILITIES = [
   'finance.view',
   'finance.create',
+  'finance.edit',
   'finance.confirm',
   'finance.void',
   'finance.adjust',
@@ -27,6 +28,7 @@ const ADMIN_BASE_CAPABILITIES: ActionCapability[] = [
   'reports.view',
 ];
 const ADMIN_DELEGABLE_CAPABILITIES = new Set<ActionCapability>([
+  'finance.edit',
   'finance.confirm',
   'finance.void',
 ]);

@@ -7,6 +7,8 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 
 import { requireAdminActor } from './shared/auth';
+import type { Actor } from './shared/contracts';
+import { payloadHash } from './shared/idempotency';
 import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent, safeErrorMetadata } from './shared/logging';
@@ -161,7 +163,27 @@ export const financeWrite = onCall({ region: REGION, enforceAppCheck: !emulator 
   const data=request.data&&typeof request.data==='object'?request.data as Record<string,unknown>:{};
   const command=data.command&&typeof data.command==='object'?data.command as Record<string,unknown>:{};
   const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';
-  try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'finance','finance-v1');const result=await executeFinanceWrite(db,actor,data);logEvent('finance_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(FINANCE_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('finance_write',{requestId,action,outcome:'rejected',...safeErrorMetadata(error)});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác tài chính.');}
+  let actor: Actor | undefined;
+  try {
+    actor = await requireAdminActor(request, db);
+    await requireDomainWritesEnabled(db, 'finance', 'finance-v1');
+    const result = await executeFinanceWrite(db, actor, data);
+    logEvent('finance_write', { requestId, action, actorRole: actor.role, outcome: 'success' });
+    return successEnvelope(FINANCE_WRITE_CONTRACT, requestId, result);
+  } catch (error) {
+    logEvent('finance_write', { requestId, action, outcome: 'rejected', ...safeErrorMetadata(error) });
+    if (actor && ['updatePayment', 'updateExpense'].includes(action)) {
+      const errorCode = error instanceof HttpsError ? error.code : 'internal';
+      const failureId = payloadHash({ uid: actor.uid, requestId, action, errorCode });
+      try {
+        await db.doc(`auditLogs/FAILED-${failureId}`).set({ schemaVersion: 2, actorUid: actor.uid, actorRole: actor.role, requestId, action: `finance.${action}`, resultCode: 'FAILED', errorCode, occurredAt: new Date(), source: 'admin-web', changedFields: [], ...(Number.isSafeInteger(command.expectedVersion) ? { expectedVersion: command.expectedVersion } : {}) });
+      } catch (auditError) {
+        logEvent('finance_failed_audit_error', { requestId, ...safeErrorMetadata(auditError) });
+      }
+    }
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'Không thực hiện được thao tác tài chính.');
+  }
 });
 
 export const reportsWrite = onCall({region:REGION,enforceAppCheck:!emulator},async request=>{const data=request.data&&typeof request.data==='object'?request.data as Record<string,unknown>:{};const command=data.command&&typeof data.command==='object'?data.command as Record<string,unknown>:{};const requestId=typeof command.requestId==='string'?command.requestId:crypto.randomUUID(),action=typeof data.action==='string'?data.action:'';try{const actor=await requireAdminActor(request,db);await requireDomainWritesEnabled(db,'reports','reports-v1');const result=await executeReportsWrite(db,actor,data);logEvent('reports_write',{requestId,action,actorRole:actor.role,outcome:'success'});return successEnvelope(REPORTS_WRITE_CONTRACT,requestId,result);}catch(error){logEvent('reports_write',{requestId,action,outcome:'rejected'});if(error instanceof HttpsError)throw error;throw new HttpsError('internal','Không thực hiện được thao tác báo cáo/cài đặt.');}});

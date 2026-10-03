@@ -315,8 +315,8 @@ An operator who receives money for two periods creates one receipt for each peri
 ### 7.5 Receipt lifecycle
 
 - Draft receipts may be edited.
-- Confirmed receipts are immutable.
-- A confirmed receipt error is corrected by voiding the original and issuing a replacement.
+- Confirmed receipts support same-ID direct edits under [the 03/10/2026 direct-edit contract](FINANCE_CONFIRMED_DIRECT_EDIT_CONTRACT_2026_10_03.md), with version guard, audit, private revisions and Firestore read-back.
+- Ordinary amount/date/method/name/note corrections use edit/save. Linkage changes, refunds and transfers retain their dedicated workflows; void/replacement remains available when appropriate.
 - A voided receipt remains visible in history and does not contribute to paid totals.
 - A refund is a separate immutable cash-out record linked to the original receipt and tuition period.
 
@@ -476,7 +476,7 @@ classId or teacherId when relevant
 note
 ```
 
-Suggested categories may be provided, but custom text remains allowed. Confirmed expense documents are immutable and are corrected through void and replacement.
+Suggested categories may be provided, but custom text remains allowed. Ordinary confirmed expenses support same-ID direct edits under the 03/10/2026 direct-edit contract. Refund-derived expenses are excluded. Void/replacement remains a separate operation, not the mandatory edit flow.
 
 A tuition refund appears as cash out in the Cash ledger but remains linked to its source receipt. It is not treated as an ordinary operating expense in category reports.
 
@@ -614,7 +614,7 @@ Existing finance permission separation remains:
 - refund a receipt;
 - reconcile finance data.
 
-All confirmed financial operations are immutable. Corrections create auditable records with actor, timestamp and reason.
+Confirmed receipts and ordinary expenses support the scoped direct-edit exception above. Other confirmed financial operations remain immutable. Edits create auditable revisions with actor, timestamp, version and changed fields automatically; an ordinary edit does not require a manually entered reason.
 
 The daily UI hides actions that the current actor cannot perform. Technical reconciliation remains available to authorized owners/admins and is not part of normal collection flow.
 

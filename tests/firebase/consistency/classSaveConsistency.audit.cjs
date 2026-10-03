@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Execute useDomains with deterministic hook state; effects/DOM/network are excluded.
-function harness(fail = false) {
+function harness(fail = false, overrides = {}) {
   let cursor = 0;
   const slots = [], calls = [], notifications = [];
   const react = {
@@ -34,6 +34,7 @@ function harness(fail = false) {
     scriptUrl: '', adminToken: '', schoolYear: '2026-2027', students: [], payments: [], expenses: [], tlogs: [], uClasses: [], teachers: [{ id: 'GV0001', name: 'Lê Đức Nhân' }, { id: 'GV0002', name: 'Nguyễn Thị Kiên' }], materials: [],
     loadData: async () => {}, silentRef: { current: false }, lastLoadTimeRef: { current: 0 }, isSavingRef: { current: false } };
   for (const field of ['Students', 'Payments', 'Expenses', 'Tlogs', 'UClasses', 'Teachers', 'Materials', 'LeaveRequests']) cfg[`set${field}`] = () => {};
+  Object.assign(cfg, overrides);
   return { calls, notifications, render: () => { cursor = 0; return exports.useDomains(cfg); } };
 }
 async function run() {
@@ -64,4 +65,5 @@ async function run() {
   const path = resolve('output/consistency/consistency-2026-10-03/class-hook-audit.json'); mkdirSync(resolve(path, '..'), { recursive: true }); writeFileSync(path, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2)); if (report.fail) process.exitCode = 2;
 }
-run().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {harness};
+if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -6,14 +6,14 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Execute the production mapper with only the network boundary replaced.
-function bridgeHarness(invoke) {
+function bridgeHarness(invoke, readBack) {
   const calls = [];
   const source = readFileSync('src/data/adapters/firebase/adminWriteBridge.ts', 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
     exports, crypto: { randomUUID },
-    require: () => ({ invokeAdminCallable: async (_config, name, input) => {
+    require: module => module === '../../../firebase/firestore' ? {getAdminFirestore: async () => ({})} : module === 'firebase/firestore' ? {doc: (_db, collection, id) => ({collection,id}), getDocFromServer: async ref => readBack ? readBack(ref) : {exists:()=>true,get:field=>field==='version'?2:'confirmed',data:()=>({version:2,status:'confirmed'})}} : ({ invokeAdminCallable: async (_config, name, input) => {
       calls.push(JSON.parse(JSON.stringify({ name, input })));
       if (invoke) return invoke(name, input);
       return { data: { id: input.command.payload.id || 'fixture', version: 2 } };
@@ -27,6 +27,24 @@ async function run() {
   const admin = exports.createAdminWriteBridge({});
   const scores = exports.createScoresWriteBridge({});
   const results = [];
+  let failReadBack = true;
+  const editHarness = bridgeHarness(undefined, async () => {
+    if (failReadBack) throw new Error('Read-back network failure');
+    return {exists:()=>true,get:field=>field==='version'?2:'confirmed',data:()=>({version:2,status:'confirmed',hidden:'keep'})};
+  });
+  const edit = editHarness.exports.createAdminWriteBridge({});
+  const editBody = {action:'updatePayment',soCT:'PT_EDIT',date:'2026-10-03',soTien:500000,method:'cash',expectedVersion:1,maHS:'DO_NOT_RELINK',tuitionPeriodId:'DO_NOT_RELINK'};
+  await assert.rejects(edit(editBody));
+  const editRequestId = editHarness.calls.at(-1).input.command.requestId;
+  failReadBack = false;
+  const acknowledged = await edit(editBody);
+  assert.equal(editHarness.calls.at(-1).input.command.requestId,editRequestId);
+  assert.equal(editHarness.calls.at(-1).input.action,'updatePayment');
+  assert.equal(editHarness.calls.at(-1).input.command.payload.studentId,undefined);
+  assert.equal(editHarness.calls.at(-1).input.command.payload.tuitionPeriodId,undefined);
+  assert.equal(acknowledged.readBackVerified,true);
+  assert.equal(acknowledged.document.hidden,'keep');
+  results.push({caseId:'FIN-READBACK-RETRY',name:'confirmed update waits for server read-back; failed read-back retains retry identity; linkage not sent',status:'PASS'});
   const check = async (caseId, name, input, invoke, verify) => {
     await invoke(input);
     const actual = calls.at(-1);

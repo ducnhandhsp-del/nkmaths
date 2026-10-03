@@ -154,6 +154,7 @@ export function mapFirebasePayment(item: Row): Row {
 
 export function mapFirebaseExpense(item: Row): Row {
   return {
+    method: item.method ?? item.documentSnapshot?.method ?? '',
     id: item.id,
     MaPhieuChi: item.voucherNumber || item.id,
     NgayChi: item.expenseDate || '',

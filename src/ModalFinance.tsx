@@ -320,6 +320,9 @@ export function PaymentFormModal({
         docNum: editingPayment.docNum || '',
         tuitionCycleId: editingPayment.tuitionCycleId || '',
         tuitionPeriodId: editingPayment.tuitionPeriodId || '',
+        description: editingPayment.description || '',
+        periodStart: editingPayment.documentSnapshot?.periodStart || '',
+        periodEndExclusive: editingPayment.documentSnapshot?.periodEndExclusive || '',
       });
       setManualPayer(!!editingPayment.payer);
       setManualClass(!!(editingPayment as any).maLop);
@@ -380,7 +383,7 @@ export function PaymentFormModal({
     .filter(item => String(item.status || '') !== 'cancelled')
     .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || ''))), [selectedStudent?.id, tuitionPeriods]);
   const studentHasMonthlyRecords = tuitionPeriods.some(item => String(item.studentId || '') === String(selectedStudent?.id || ''));
-  const monthlyModelAvailable = studentHasMonthlyRecords || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
+  const monthlyModelAvailable = editingPayment ? Boolean(editingPayment.tuitionPeriodId) : studentHasMonthlyRecords || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
   const classTuition = getClassTuition(selectedClass, baseTuition);
   const intendedCycle = useMemo(() => {
     if (!selectedAccount || selectedAccount.target <= 0) return null;
@@ -429,7 +432,7 @@ export function PaymentFormModal({
   }, [intendedCycle?.cycleId, monthlyModelAvailable, open]);
 
   useEffect(() => {
-    if (!open || !selectedStudent) return;
+    if (!open || !selectedStudent || editingPayment?.status === 'confirmed') return;
     const nextPayer = selectedStudent.parentName?.trim() || selectedStudent.name?.trim() || '';
     const nextClass = selectedStudent.classId || '';
     const nextCollector = teacherOf(selectedClass) || selectedStudent.teacher || '';
@@ -439,7 +442,7 @@ export function PaymentFormModal({
       ...(!manualClass && nextClass ? { maLop: nextClass } : {}),
       ...(!manualCollector && nextCollector ? { nguoiThu: nextCollector } : {}),
     }));
-  }, [open, selectedStudent, selectedClass, manualPayer, manualClass, manualCollector]);
+  }, [open, selectedStudent, selectedClass, manualPayer, manualClass, manualCollector, editingPayment]);
 
   useEffect(() => {
     if (!open || editingPayment || !selectedStudent || form.tuitionPeriodId || initialPayment?.tuitionPeriodId || initialPayment?.periodSelectionRequired) return;
@@ -524,8 +527,8 @@ export function PaymentFormModal({
     if (!form.soTien || Number(form.soTien) <= 0) { toast.error('Số tiền không hợp lệ'); return; }
     if (monthlyPeriod && !form.tuitionPeriodId) { toast.error('Vui lòng chọn kỳ học phí cụ thể'); return; }
     if (!monthlyPeriod && !form.thangHP) { toast.error('Vui lòng chọn tháng học phí'); return; }
-    if (!monthlyPeriod && (!intendedCycle?.cycleId || !form.tuitionCycleId)) { toast.error('Chưa xác định được chu kỳ học phí hợp lệ'); return; }
-    if (!monthlyPeriod && form.tuitionCycleId !== intendedCycle?.cycleId) { toast.error('Chu kỳ học phí đã thay đổi. Vui lòng mở lại form.'); return; }
+    if (!monthlyPeriod && editingPayment?.status !== 'confirmed' && (!intendedCycle?.cycleId || !form.tuitionCycleId)) { toast.error('Chưa xác định được chu kỳ học phí hợp lệ'); return; }
+    if (!monthlyPeriod && editingPayment?.status !== 'confirmed' && form.tuitionCycleId !== intendedCycle?.cycleId) { toast.error('Chu kỳ học phí đã thay đổi. Vui lòng mở lại form.'); return; }
     if (!editingPayment && Number(initialPayment?.cycleIndex) > 0) {
       const liveCycle = selectedAccount?.oldestUnpaidCollectibleCycle || selectedAccount?.currentCycle;
       if (!liveCycle || liveCycle.cycleIndex !== Number(initialPayment.cycleIndex)) {
@@ -534,9 +537,9 @@ export function PaymentFormModal({
       }
     }
     const maLop = String(form.maLop || selectedStudent?.classId || '').trim();
-    const nguoiThu = String(form.nguoiThu || selectedStudent?.teacher || teacherOf(selectedClass) || '').trim();
+    const nguoiThu = editingPayment?.status === 'confirmed' ? String(form.nguoiThu ?? '').trim() : String(form.nguoiThu || selectedStudent?.teacher || teacherOf(selectedClass) || '').trim();
     try {
-      await onSave({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, ...(monthlyPeriod ? {} : { tuitionCycleId: intendedCycle!.cycleId }), nguoiThu, collector: nguoiThu });
+      await onSave({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, ...(monthlyPeriod || editingPayment?.status === 'confirmed' ? {} : { tuitionCycleId: intendedCycle!.cycleId }), nguoiThu, collector: nguoiThu });
       onClose();
     } catch {
       // Domain layer đã hiển thị lỗi; giữ modal và dữ liệu để người dùng thử lại.
@@ -555,7 +558,7 @@ export function PaymentFormModal({
         <>
           <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
           <Button intent={editingPayment ? 'primary' : 'success'} loading={isSaving} icon={<Save size={14} />} onClick={submit}>
-            {isSaving ? 'Đang lưu...' : canConfirm ? 'Xác nhận phiếu thu' : 'Lưu phiếu thu nháp'}
+            {isSaving ? 'Đang lưu...' : editingPayment?.status === 'confirmed' ? 'Lưu thay đổi' : canConfirm ? 'Xác nhận phiếu thu' : 'Lưu phiếu thu nháp'}
           </Button>
         </>
       )}
@@ -590,7 +593,7 @@ export function PaymentFormModal({
           </div>
           {monthlyPeriod && <div className="ltn-quick-field span-4">
             <label>Kỳ học phí</label>
-            <select value={form.tuitionPeriodId || ''} onChange={e => {
+            <select disabled={Boolean(editingPayment?.status === 'confirmed')} value={form.tuitionPeriodId || ''} onChange={e => {
               const period = studentPeriods.find(item => String(item.id) === e.target.value);
               if (!period) {
                 update('tuitionPeriodId', '');
@@ -622,7 +625,7 @@ export function PaymentFormModal({
           </div>}
           {!monthlyPeriod && <div className="ltn-quick-field span-4">
             <label>Kỳ học phí</label>
-            <select value={tuitionPeriodValue} onChange={e => {
+            <select disabled={Boolean(editingPayment?.status === 'confirmed')} value={tuitionPeriodValue} onChange={e => {
               const [m, y] = e.target.value.split('/').map(Number);
               update('thangHP', m);
               update('namHP', y);
@@ -662,6 +665,7 @@ export function PaymentFormModal({
             </select>
           </div>
           <div className="ltn-quick-field span-4 compact-note"><label>Ghi chú</label><textarea value={form.note || ''} onChange={e => update('note', e.target.value)} rows={1} placeholder="Đóng trễ, đóng bù..." /></div>
+          {editingPayment?.status === 'confirmed' && <div className="ltn-quick-field full"><label>Nội dung thu</label><textarea value={form.description || ''} onChange={e => update('description', e.target.value)} rows={2} /></div>}
         </div>
       </section>
     </FinanceFormShell>
@@ -702,6 +706,8 @@ export function ExpenseFormModal({
         spender: editingExpense.spender || '',
         date: toInputDate(editingExpense.date),
         docNum: editingExpense.docNum || '',
+        note: editingExpense.note || '',
+        method: editingExpense.method || '',
       });
       setManualSpender(!!editingExpense.spender);
     } else {
@@ -752,7 +758,7 @@ export function ExpenseFormModal({
         <>
           <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
           <Button intent={editingExpense ? 'primary' : 'danger'} loading={isSaving} icon={<Save size={14} />} onClick={submit}>
-            {isSaving ? 'Đang lưu...' : canConfirm ? 'Xác nhận phiếu chi' : 'Lưu phiếu chi nháp'}
+            {isSaving ? 'Đang lưu...' : editingExpense?.status === 'confirmed' ? 'Lưu thay đổi' : canConfirm ? 'Xác nhận phiếu chi' : 'Lưu phiếu chi nháp'}
           </Button>
         </>
       )}
@@ -772,6 +778,8 @@ export function ExpenseFormModal({
             <datalist id="expense-spenders">{spenderOptions.map(item => <option key={item} value={item} />)}</datalist>
           </div>
           <div className="ltn-quick-field full"><label>Nội dung chi</label><textarea value={form.description || ''} onChange={e => update('description', e.target.value)} rows={3} placeholder="VD: In đề kiểm tra, mua bút, trả lương..." /></div>
+          <div className="ltn-quick-field"><label>Hình thức</label><select value={form.method || ''} onChange={e => update('method', e.target.value)}><option value="">Chưa ghi nhận</option><option value="cash">Tiền mặt</option><option value="bank">Chuyển khoản</option></select></div>
+          <div className="ltn-quick-field"><label>Ghi chú</label><input value={form.note || ''} onChange={e => update('note', e.target.value)} /></div>
         </div>
       </section>
     </FinanceFormShell>
@@ -1249,12 +1257,12 @@ export function FABModal({
 /* ══════════════════════════════════════════════════════════════════
    InvoiceModal – Hiển thị chi tiết phiếu thu (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
-export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, accountName, students = [], classes = [], initialView = 'detail', onEditDraft, onAdjust, onCorrect, onVoid }: {
+export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, students = [], classes = [], initialView = 'detail', onEditDraft, onEditConfirmed, onAdjust, onCorrect, onVoid }: {
   payment: Payment; onClose: () => void; centerName: string;
   bankId: string; accountNo: string; accountName: string;
   students?: Student[]; classes?: ClassRecord[];
   initialView?: 'detail' | 'preview';
-  onEditDraft?: () => void; onAdjust?: () => void; onCorrect?: () => void; onVoid?: () => void;
+  onEditDraft?: () => void; onEditConfirmed?: () => void; onAdjust?: () => void; onCorrect?: () => void; onVoid?: () => void;
 }) {
   const r = payment;
   const [view, setView] = useState<'detail' | 'preview'>(initialView);
@@ -1299,10 +1307,10 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
     amount={documentAmount}
     previewLabel="Xem biên lai"
     onPreview={() => setView('preview')}
-    secondaryLabel={r.status === 'draft' ? 'Sửa nháp' : 'Điều chỉnh'}
-    onSecondary={r.status === 'draft' ? onEditDraft : onAdjust}
-    correctionLabel="Sửa sai và nhập lại"
-    onCorrection={r.status === 'confirmed' ? onCorrect : undefined}
+    secondaryLabel={r.status === 'draft' ? 'Sửa nháp' : 'Sửa và lưu'}
+    onSecondary={r.status === 'draft' ? onEditDraft : onEditConfirmed}
+    correctionLabel={onAdjust ? 'Điều chỉnh' : 'Sửa sai và nhập lại'}
+    onCorrection={r.status === 'confirmed' ? onAdjust || onCorrect : undefined}
     onVoid={onVoid}
     onClose={onClose}
   />;
@@ -1319,10 +1327,10 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
 /* ══════════════════════════════════════════════════════════════════
    ExpenseModal – Hiển thị chi tiết phiếu chi + in
 ══════════════════════════════════════════════════════════════════ */
-export function ExpenseModal({ expense, onClose, centerName, initialView = 'detail', onEditDraft, onVoid }: {
+export function ExpenseModal({ expense, onClose, centerName, initialView = 'detail', onEditDraft, onEditConfirmed, onVoid }: {
   expense: Expense; onClose: () => void; centerName: string;
   initialView?: 'detail' | 'preview';
-  onEditDraft?: () => void; onVoid?: () => void;
+  onEditDraft?: () => void; onEditConfirmed?: () => void; onVoid?: () => void;
 }) {
   const e = expense;
   const [view, setView] = useState<'detail' | 'preview'>(initialView);
@@ -1354,8 +1362,8 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
     amount={documentAmount}
     previewLabel="Xem phiếu chi"
     onPreview={() => setView('preview')}
-    secondaryLabel="Sửa nháp"
-    onSecondary={e.status === 'draft' ? onEditDraft : undefined}
+    secondaryLabel={e.status === 'draft' ? 'Sửa nháp' : 'Sửa và lưu'}
+    onSecondary={e.status === 'draft' ? onEditDraft : onEditConfirmed}
     onVoid={onVoid}
     onClose={onClose}
   />;

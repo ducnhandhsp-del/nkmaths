@@ -10,7 +10,7 @@ import { executeMonthlyTuitionWrite, tuitionPeriodBusinessMonth } from './monthl
 
 export const FINANCE_WRITE_CONTRACT = 'finance-write-v1' as const;
 type Row = Record<string, unknown>;
-type FinanceAction = 'savePayment' | 'voidPayment' | 'saveExpense' | 'voidExpense' | 'saveAdjustment' | 'reverseAdjustment' | 'reconcileFinance';
+type FinanceAction = 'savePayment' | 'updatePayment' | 'voidPayment' | 'saveExpense' | 'updateExpense' | 'voidExpense' | 'saveAdjustment' | 'reverseAdjustment' | 'reconcileFinance';
 
 const row = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
 const str = (value: unknown) => String(value ?? '').normalize('NFC').trim();
@@ -90,13 +90,42 @@ const activeAdjustmentChain = (items: Array<{ id: string; data: Row }>) => {
   return ordered.filter(item => item.data.type !== 'reversal' && !reversedIds.has(item.id));
 };
 
+// Read every affected cash month before writing, then publish current totals in
+// the same transaction as the edit. Refunds retain their own transaction dates.
+async function editedCashSummaries(transaction: Transaction, db: Firestore, collection: 'payments' | 'expenses', entityId: string, before: Row, after: Row) {
+  const dateField = collection === 'payments' ? 'paidDate' : 'expenseDate';
+  const months = [...new Set([date(before[dateField]).slice(0, 7), date(after[dateField]).slice(0, 7)])];
+  return Promise.all(months.map(async monthKey => {
+    const start = `${monthKey}-01`;
+    const boundary = new Date(`${start}T00:00:00Z`);
+    boundary.setUTCMonth(boundary.getUTCMonth() + 1);
+    const end = boundary.toISOString().slice(0, 10);
+    const [payments, expenses, adjustments] = await Promise.all([
+      transaction.get(db.collection('payments').where('paidDate', '>=', start).where('paidDate', '<', end)),
+      transaction.get(db.collection('expenses').where('expenseDate', '>=', start).where('expenseDate', '<', end)),
+      transaction.get(db.collection('financeAdjustments').where('effectiveDate', '>=', start).where('effectiveDate', '<', end)),
+    ]);
+    const effective = (items: FirebaseFirestore.QueryDocumentSnapshot[], kind: string) => {
+      const documents = items.filter(item => kind !== collection || item.id !== entityId).map(item => item.data());
+      if (kind === collection && date(after[dateField]).slice(0, 7) === monthKey) documents.push(after);
+      return documents.filter(item => (str(item.status) || 'confirmed') === 'confirmed');
+    };
+    const receipts = effective(payments.docs, 'payments');
+    const costs = effective(expenses.docs, 'expenses');
+    const refunds = adjustments.docs.filter(item => item.get('status') === 'confirmed' && item.get('type') === 'refund');
+    const reversals = adjustments.docs.filter(item => item.get('status') === 'confirmed' && item.get('type') === 'reversal' && item.get('originalType') === 'refund');
+    const refundTotal = refunds.reduce((sum, item) => sum + Number(item.get('amount') || 0), 0) - reversals.reduce((sum, item) => sum + Number(item.get('amount') || 0), 0);
+    return { monthKey, paymentCount: receipts.length, paymentTotal: receipts.reduce((sum, item) => sum + Number(item.amount || 0), 0), expenseCount: costs.length + refunds.length + reversals.length, expenseTotal: costs.reduce((sum, item) => sum + Number(item.amount || 0), 0) + refundTotal, refundCount: refunds.length, refundReversalCount: reversals.length, refundTotal };
+  }));
+}
+
 export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unknown) {
   const input = row(raw);
   const action = str(input.action) as FinanceAction;
   if (['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod'].includes(action)) {
     return executeMonthlyTuitionWrite(db, actor, raw);
   }
-  if (!['savePayment', 'voidPayment', 'saveExpense', 'voidExpense', 'saveAdjustment', 'reverseAdjustment', 'reconcileFinance'].includes(action)) {
+  if (!['savePayment', 'updatePayment', 'voidPayment', 'saveExpense', 'updateExpense', 'voidExpense', 'saveAdjustment', 'reverseAdjustment', 'reconcileFinance'].includes(action)) {
     throw new HttpsError('invalid-argument', 'Thao tác tài chính không hợp lệ.');
   }
   const command = parseWriteCommand<Row>(input.command);
@@ -107,10 +136,134 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
     actor,
     requestId: command.requestId,
     action: `finance.${action}`,
-    payload,
+    payload: action === 'updatePayment' || action === 'updateExpense' ? { payload, expectedVersion: command.expectedVersion } : payload,
     entityType: action === 'saveAdjustment' || action === 'reverseAdjustment' ? 'financeAdjustment' : action === 'reconcileFinance' ? 'financeReconciliation' : action.toLowerCase().includes('payment') ? 'payment' : 'expense',
     execute: async transaction => {
       const now = Timestamp.now();
+
+      if (action === 'updatePayment') {
+        requireCapability(actor, 'finance.edit');
+        if (command.expectedVersion == null) throw new HttpsError('invalid-argument', 'Sửa phiếu thu phải có expectedVersion.');
+        const paymentId = id(payload.id || payload.receiptNumber, 'Mã phiếu thu');
+        const ref = db.doc(`payments/${paymentId}`);
+        const state = await versioned(transaction, ref, command.expectedVersion);
+        if (!state.snap.exists) throw new HttpsError('not-found', 'Không tìm thấy phiếu thu.');
+        const before = state.snap.data() || {};
+        const status = str(before.status) || 'confirmed';
+        if (status !== 'confirmed') throw new HttpsError('failed-precondition', 'Chỉ phiếu thu đã xác nhận mới dùng thao tác sửa trực tiếp.');
+        for (const field of ['receiptNumber', 'studentId', 'classId', 'tuitionPeriodId', 'tuitionCycleId', 'effectiveTuitionCycleId']) {
+          if (Object.hasOwn(payload, field) && str(payload[field]) !== str(before[field])) throw new HttpsError('failed-precondition', `Không đổi ${field} trên phiếu thu đã xác nhận.`);
+        }
+        if (str(payload.studentId) && str(payload.studentId) !== str(before.studentId)) throw new HttpsError('failed-precondition', 'Không đổi học sinh trên phiếu thu đã xác nhận; hãy dùng nghiệp vụ chuyển kỳ.');
+        if (str(payload.classId) && str(payload.classId) !== str(before.classId)) throw new HttpsError('failed-precondition', 'Không đổi lớp snapshot của phiếu thu đã xác nhận.');
+        if (str(payload.tuitionPeriodId) && str(payload.tuitionPeriodId) !== str(before.tuitionPeriodId)) throw new HttpsError('failed-precondition', 'Không đổi kỳ học phí trên phiếu thu đã xác nhận; hãy dùng điều chỉnh/chuyển kỳ.');
+        if (str(payload.tuitionCycleId) && str(payload.tuitionCycleId) !== str(before.tuitionCycleId)) throw new HttpsError('failed-precondition', 'Không đổi cycle trên phiếu thu đã xác nhận; hãy dùng điều chỉnh/chuyển cycle.');
+
+        const nextDate = date(payload.paidDate ?? before.paidDate);
+        if (nextDate > todayBusinessDate()) throw new HttpsError('failed-precondition', 'Ngày thu không được ở tương lai.');
+        const nextAmount = amount(payload.amount ?? before.amount);
+        const nextMethod = paymentMethod(payload.method ?? before.method);
+        const nextPayer = str(payload.payerName ?? before.payerName);
+        const nextCollector = str(payload.collectorName ?? before.collectorName);
+        const nextDescription = str(payload.description ?? before.description);
+        const nextNote = str(payload.note ?? before.note);
+        const previousAmount = Number(before.amount || 0);
+        const amountChanged = nextAmount !== previousAmount;
+        const adjustmentQuery = await transaction.get(db.collection('financeAdjustments').where('paymentId', '==', paymentId));
+        const activeAdjustments = activeAdjustmentChain(adjustmentQuery.docs.map(item => ({ id: item.id, data: item.data() })));
+        if (amountChanged && activeAdjustments.length > 0) {
+          throw new HttpsError('failed-precondition', 'Không đổi số tiền phiếu thu đã có hoàn tiền/chuyển kỳ/điều chỉnh; hãy đảo nghiệp vụ phụ thuộc trước.');
+        }
+
+        const tuitionPeriodId = str(before.tuitionPeriodId);
+        const tuitionCycleId = tuitionPeriodId ? '' : str(before.effectiveTuitionCycleId || before.tuitionCycleId);
+        if (amountChanged && !tuitionPeriodId && !tuitionCycleId) throw new HttpsError('failed-precondition', 'Phiếu thu thiếu liên kết kỳ; cần đối soát trước khi đổi số tiền.');
+        const periodRef = tuitionPeriodId ? db.doc(`tuitionAccounts/${str(before.studentId)}/periods/${tuitionPeriodId}`) : null;
+        const cycleRef = tuitionCycleId ? db.doc(`tuitionAccounts/${str(before.studentId)}/cycles/${tuitionCycleId}`) : null;
+        const accountRef = db.doc(`tuitionAccounts/${str(before.studentId)}`);
+        const [periodSnap, cycleSnap, accountSnap, relatedPayments, allCycles] = await Promise.all([
+          periodRef ? transaction.get(periodRef) : Promise.resolve(null),
+          cycleRef ? transaction.get(cycleRef) : Promise.resolve(null),
+          tuitionCycleId ? transaction.get(accountRef) : Promise.resolve(null),
+          tuitionPeriodId
+            ? transaction.get(db.collection('payments').where('studentId', '==', str(before.studentId)).where('tuitionPeriodId', '==', tuitionPeriodId))
+            : tuitionCycleId
+              ? transaction.get(db.collection('payments').where('studentId', '==', str(before.studentId)).where('tuitionCycleId', '==', tuitionCycleId))
+              : Promise.resolve(null),
+          tuitionCycleId ? transaction.get(db.collection(`tuitionAccounts/${str(before.studentId)}/cycles`)) : Promise.resolve(null),
+        ]);
+        if (tuitionPeriodId && (!periodSnap || !periodSnap.exists)) throw new HttpsError('failed-precondition', 'Kỳ học phí của phiếu thu không còn tồn tại; cần đối soát trước khi sửa.');
+        if (tuitionCycleId && (!cycleSnap || !cycleSnap.exists)) throw new HttpsError('failed-precondition', 'Chu kỳ của phiếu thu không còn tồn tại; cần đối soát trước khi sửa.');
+        if (amountChanged && (periodSnap?.get('status') === 'cancelled' || periodSnap?.get('status') === 'waived' || cycleSnap?.get('historicalOnly') === true || cycleSnap?.get('status') === 'cancelled' || cycleSnap?.get('status') === 'waived')) throw new HttpsError('failed-precondition', 'Kỳ đã đóng/miễn/lưu trữ; cần đối soát trước khi đổi số tiền.');
+
+        const currentSnapshot = row(before.documentSnapshot);
+        const nextSnapshot = {
+          ...currentSnapshot,
+          documentType: 'receipt',
+          documentNumber: str(before.receiptNumber) || paymentId,
+          documentDate: nextDate,
+          amount: nextAmount,
+          method: nextMethod,
+          payerName: nextPayer,
+          collectorName: nextCollector,
+          description: nextDescription,
+          status: 'confirmed',
+        };
+        const updates: Row = {
+          paidDate: nextDate,
+          amount: nextAmount,
+          method: nextMethod,
+          payerName: nextPayer,
+          collectorName: nextCollector,
+          description: nextDescription,
+          note: nextNote,
+          documentSnapshot: nextSnapshot,
+          version: state.next,
+          updatedAt: now,
+          updatedBy: actor.uid,
+        };
+        const changedFields = Object.keys(updates).filter(field => field !== 'version' && field !== 'updatedAt' && field !== 'updatedBy' && JSON.stringify(before[field]) !== JSON.stringify(updates[field]));
+        const after = { ...before, ...updates };
+        const summaries = await editedCashSummaries(transaction, db, 'payments', paymentId, before, after);
+        transaction.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
+        transaction.create(ref.collection('revisions').doc(String(state.next)), { requestId: command.requestId, actorUid: actor.uid, changedAt: now, previousVersion: state.current, nextVersion: state.next, before, after });
+        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
+
+        let periodVersion: number | undefined;
+        let cycleVersion: number | undefined;
+        let accountVersion: number | undefined;
+        if (amountChanged && tuitionPeriodId && periodSnap) {
+          const periodData = periodSnap.data() || {};
+          const paidTotal = (relatedPayments?.docs || []).filter(item => (str(item.get('status')) || 'confirmed') === 'confirmed').reduce((sum, item) => sum + (item.id === paymentId ? nextAmount : Number(item.get('amount') || 0)), 0);
+          const refundedAmount = Number(periodData.refundedAmount || 0);
+          const due = Number(periodData.amountDue || 0);
+          const balance = Math.max(0, due - paidTotal + refundedAmount);
+          const nextStatus = periodData.reviewRequired === true || periodData.status === 'reviewRequired' ? 'reviewRequired' : balance === 0 ? 'paid' : str(periodData.dueDate) && date(periodData.dueDate) < todayBusinessDate() ? 'overdue' : paidTotal > 0 ? 'partial' : 'unpaid';
+          periodVersion = Number(periodData.version || 0) + 1;
+          transaction.update(periodSnap.ref, { amountPaid: paidTotal, balance, status: nextStatus, version: periodVersion, updatedAt: now, updatedBy: actor.uid });
+          changedFields.push('tuitionPeriod.amountPaid', 'tuitionPeriod.balance', 'tuitionPeriod.status', 'tuitionPeriod.version');
+        }
+        if (amountChanged && tuitionCycleId && cycleSnap && accountSnap && allCycles && relatedPayments) {
+          const cycleData = cycleSnap.data() || {};
+          const cyclePaid = (relatedPayments.docs || []).filter(item => (str(item.get('status')) || 'confirmed') === 'confirmed').reduce((sum, item) => sum + (item.id === paymentId ? nextAmount : Number(item.get('amount') || 0)), 0);
+          const cycleDue = Number(cycleData.adjustedAmountDue ?? cycleData.amountDue ?? 0);
+          const netAppliedAmount = Math.max(0, cyclePaid - Number(cycleData.refundedAmount || 0));
+          const nextCycleStatus = netAppliedAmount >= cycleDue ? 'paid' : str(cycleData.statusBeforePayment || cycleData.status) === 'overdue' ? 'overdue' : 'due';
+          const paymentIds = (relatedPayments.docs || []).filter(item => item.id === paymentId || (str(item.get('status')) || 'confirmed') === 'confirmed').map(item => item.id);
+          cycleVersion = Number(cycleData.version || 0) + 1;
+          transaction.update(cycleSnap.ref, { actualPaidAmount: cyclePaid, netAppliedAmount, status: nextCycleStatus, paymentId: paymentIds.at(-1) || null, paymentIds, version: cycleVersion, updatedAt: now, updatedBy: actor.uid });
+          const nextCycles = allCycles.docs.map(item => item.id === tuitionCycleId ? { id: item.id, data: { ...item.data(), actualPaidAmount: cyclePaid, netAppliedAmount, status: nextCycleStatus } } : { id: item.id, data: item.data() });
+          const account = accountFromCycles(nextCycles.filter(item => item.data.historicalOnly !== true));
+          accountVersion = Number(accountSnap.get('version') || 0) + 1;
+          transaction.set(accountRef, { ...account, schemaVersion: Number(accountSnap.get('schemaVersion') || 2), version: accountVersion, studentId: str(before.studentId), updatedAt: now, updatedBy: actor.uid }, { merge: true });
+          changedFields.push('tuitionCycle.actualPaidAmount', 'tuitionCycle.status', 'tuitionCycle.paymentIds', 'tuitionCycle.version', 'tuitionAccount.outstandingAmount', 'tuitionAccount.status', 'tuitionAccount.version');
+        }
+        return {
+          entityId: paymentId,
+          result: { id: paymentId, version: state.next, status: 'confirmed', ...(periodVersion ? { periodVersion } : {}), ...(cycleVersion ? { cycleVersion } : {}), ...(accountVersion ? { accountVersion } : {}) },
+          audit: { changedFields, previousVersion: state.current, nextVersion: state.next, before, after: { ...before, ...updates } },
+        };
+      }
 
       if (action === 'savePayment') {
         requireCapability(actor, 'finance.create');
@@ -1063,6 +1216,69 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           entityId: reconciliationId,
           result: { id: reconciliationId, status: reconciliationDocument.status, issueCount: issues.length, criticalCount, highCount, warningCount },
           audit: { changedFields: Object.keys(reconciliationDocument), previousVersion: 0, nextVersion: 1, reason: command.reason || str(payload.reason), after: reconciliationDocument },
+        };
+      }
+
+      if (action === 'updateExpense') {
+        requireCapability(actor, 'finance.edit');
+        if (command.expectedVersion == null) throw new HttpsError('invalid-argument', 'Sửa phiếu chi phải có expectedVersion.');
+        const expenseId = id(payload.id || payload.voucherNumber, 'Mã phiếu chi');
+        const ref = db.doc(`expenses/${expenseId}`);
+        const state = await versioned(transaction, ref, command.expectedVersion);
+        if (!state.snap.exists) throw new HttpsError('not-found', 'Không tìm thấy phiếu chi.');
+        const before = state.snap.data() || {};
+        const status = str(before.status) || 'confirmed';
+        if (status !== 'confirmed') throw new HttpsError('failed-precondition', 'Chỉ phiếu chi đã xác nhận mới dùng thao tác sửa trực tiếp.');
+        if (str(before.sourceType) && str(before.sourceType) !== 'expense') throw new HttpsError('failed-precondition', 'Chứng từ hoàn tiền không được sửa như phiếu chi thường.');
+        if (str(before.linkedPaymentId)) throw new HttpsError('failed-precondition', 'Phiếu chi đã liên kết nghiệp vụ khác; hãy dùng workflow hoàn tiền/đảo hoàn.');
+        if (str(payload.voucherNumber) && str(payload.voucherNumber) !== str(before.voucherNumber || expenseId)) throw new HttpsError('failed-precondition', 'Không đổi mã phiếu chi đã xác nhận.');
+
+        const nextDate = date(payload.expenseDate ?? before.expenseDate);
+        const nextAmount = amount(payload.amount ?? before.amount);
+        const nextCategory = str(payload.category ?? before.category);
+        if (!nextCategory) throw new HttpsError('invalid-argument', 'Nhóm chi là bắt buộc.');
+        const nextSpender = str(payload.spenderName ?? before.spenderName ?? before.spender);
+        const nextContent = str(payload.content ?? before.content ?? before.description);
+        const nextNote = str(payload.note ?? before.note);
+        const currentSnapshot = row(before.documentSnapshot);
+        const nextMethod = payload.method === undefined ? str(before.method ?? currentSnapshot.method) : str(payload.method) ? paymentMethod(payload.method) : '';
+        const nextSnapshot = {
+          ...currentSnapshot,
+          documentType: 'expense',
+          documentNumber: str(before.voucherNumber) || expenseId,
+          documentDate: nextDate,
+          amount: nextAmount,
+          category: nextCategory,
+          content: nextContent,
+          spenderName: nextSpender,
+          status: 'confirmed',
+          method: nextMethod,
+        };
+        const updates: Row = {
+          expenseDate: nextDate,
+          amount: nextAmount,
+          category: nextCategory,
+          spenderName: nextSpender,
+          content: nextContent,
+          ...(Object.hasOwn(before, 'description') ? { description: nextContent } : {}),
+          ...(Object.hasOwn(before, 'spender') ? { spender: nextSpender } : {}),
+          note: nextNote,
+          method: nextMethod,
+          documentSnapshot: nextSnapshot,
+          version: state.next,
+          updatedAt: now,
+          updatedBy: actor.uid,
+        };
+        const changedFields = Object.keys(updates).filter(field => field !== 'version' && field !== 'updatedAt' && field !== 'updatedBy' && JSON.stringify(before[field]) !== JSON.stringify(updates[field]));
+        const after = { ...before, ...updates };
+        const summaries = await editedCashSummaries(transaction, db, 'expenses', expenseId, before, after);
+        transaction.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
+        transaction.create(ref.collection('revisions').doc(String(state.next)), { requestId: command.requestId, actorUid: actor.uid, changedAt: now, previousVersion: state.current, nextVersion: state.next, before, after });
+        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
+        return {
+          entityId: expenseId,
+          result: { id: expenseId, version: state.next, status: 'confirmed' },
+          audit: { changedFields, previousVersion: state.current, nextVersion: state.next, before, after: { ...before, ...updates } },
         };
       }
 

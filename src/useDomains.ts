@@ -440,28 +440,29 @@ export function useDomains(cfg: DomainConfig) {
       // BUG7 FIX: khi edit, soCT phải là docNum cũ để GAS tìm đúng row
       // khi thêm mới, generate soCT mới
       const soCT = editPayment
-        ? (editPayment.docNum || form.docNum)
+        ? (editPayment.id || editPayment.docNum || form.docNum)
         : (form.docNum || `PT-${yy}${mm}${dd}-${maHS.toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`);
       const dateFormatted = formatDate(form.date);
-      const description  = tuitionPeriodId
+      const description  = editPayment ? String(form.description ?? editPayment.description ?? '') : tuitionPeriodId
         ? `Học phí kỳ ${String(form.periodLabel || `${String(form.periodStart || '').split('-').reverse().join('/')} – ${String(form.periodEndExclusive || '').split('-').reverse().join('/')}`)}`
         : `Học phí chu kỳ - kỳ đối soát T${thangHP}/${namHP}`;
       const tuitionCycleId = String(form.tuitionCycleId || '').trim();
-      if (!tuitionPeriodId && !tuitionCycleId) throw new Error('⚠️ Chưa xác định chu kỳ học phí!');
+      if (!tuitionPeriodId && !tuitionCycleId && editPayment?.status !== 'confirmed') throw new Error('⚠️ Chưa xác định chu kỳ học phí!');
       const clean        = sanitizeObject({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, tuitionCycleId, tuitionPeriodId, soTien: Number(form.soTien), date: dateFormatted, description, thangHP, namHP });
 
       const previewPayment: Payment = {
+        ...(editPayment || {}),
         id: soCT, docNum: soCT, date: dateFormatted,
         studentId: maHS,
         studentName: studentForFee?.name || maHS,
         payer: form.nguoiNop || '', method: form.method || 'Chuyển khoản',
         description, amount: Number(form.soTien), note: form.note || '',
-        thangHP, namHP, maLop, tuitionCycleId,
+        thangHP, namHP, maLop: editPayment?.status === 'confirmed' ? editPayment.maLop : maLop, tuitionCycleId,
         tuitionPeriodId: tuitionPeriodId || undefined,
         tuitionCycleOrdinal: tuitionCycleOrdinal(tuitionCycleId) || undefined,
-        status: 'draft',
-        collector: form.nguoiThu || studentForFee?.teacher || '',
-        nguoiThu: form.nguoiThu || studentForFee?.teacher || '',
+        status: editPayment?.status || 'draft',
+        collector: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
+        nguoiThu: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
       } as any;
       if (!editPayment) {
         setPayments(prev => [previewPayment, ...prev]);
@@ -469,9 +470,15 @@ export function useDomains(cfg: DomainConfig) {
         setPayments(prev => prev.map(p => p.id === editPayment.id ? previewPayment : p));
       }
 
-      const saved = await api({ action: editPayment ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
+      let saved;
+      try {
+        saved = await api({ action: editPayment?.status === 'confirmed' ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
+      } catch(error) {
+        if(editPayment) setPayments(prev => prev.map(p => p.id === soCT ? editPayment : p));
+        throw error;
+      }
       const savedStatus: Payment['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
-      const savedPayment = { ...previewPayment, status: savedStatus, version: Number(saved?.version || previewPayment.version || 0) };
+      const savedPayment = { ...previewPayment, documentSnapshot: saved?.document?.documentSnapshot ?? previewPayment.documentSnapshot, status: savedStatus, version: Number(saved?.version || previewPayment.version || 0) };
       setPayments(prev => prev.map(p => p.id === soCT ? savedPayment : p));
       setEditPayment(null);
       setVInvoice(savedStatus === 'confirmed' ? savedPayment : null, savedStatus === 'confirmed' ? 'preview' : 'detail');
@@ -503,17 +510,20 @@ export function useDomains(cfg: DomainConfig) {
       const dd = n.getDate().toString().padStart(2,'0');
       // BUG7 FIX: khi edit dùng docNum cũ để GAS tìm đúng row
       const soCT = editExpense
-        ? (editExpense.docNum || form.docNum)
+        ? (editExpense.id || editExpense.docNum || form.docNum)
         : (form.docNum || `PC-${yy}${mm}${dd}-${n.getTime().toString(36).slice(-4).toUpperCase()}`);
       const dateFormatted = formatDate(form.date);
 
       const optimistic = {
+        ...(editExpense || {}),
         id: soCT, docNum: soCT, date: dateFormatted,
         description: form.description?.trim() || '',
         category: form.category || '',
         amount: Number(form.amount),
         spender: form.spender || '',
-        status: 'draft' as const,
+        note: form.note || '',
+        method: form.method || '',
+        status: editExpense?.status || 'draft' as const,
       };
       if (!editExpense) {
         setExpenses(prev => [optimistic, ...prev]);
@@ -521,14 +531,18 @@ export function useDomains(cfg: DomainConfig) {
         setExpenses(prev => prev.map((e: any) => e.id === editExpense.id ? optimistic : e));
       }
 
-      const saved = await api({
-        action: editExpense ? 'updateExpense' : 'saveExpense',
+      let saved;
+      try { saved = await api({
+        action: editExpense?.status === 'confirmed' ? 'updateExpense' : 'saveExpense',
         timeStamp: t, soCT,
         ...sanitizeObject({ ...form, amount: Number(form.amount), date: dateFormatted }),
         expectedVersion: editExpense?.version,
-      });
+      }); } catch(error) {
+        if(editExpense) setExpenses(prev => prev.map(e => e.id === soCT ? editExpense : e));
+        throw error;
+      }
       const savedStatus: Expense['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
-      setExpenses(prev => prev.map((e: any) => e.id === soCT ? { ...optimistic, status: savedStatus, version: Number(saved?.version || 0) } : e));
+      setExpenses(prev => prev.map((e: any) => e.id === soCT ? { ...optimistic, documentSnapshot:saved?.document?.documentSnapshot ?? optimistic.documentSnapshot, status: savedStatus, version: Number(saved?.version || 0) } : e));
       setEditExpense(null);
       toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu chi nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu chi.');
       requestReloadAfterSave();

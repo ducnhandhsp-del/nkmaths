@@ -339,6 +339,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     : false;
   const scoresWritesLocked = backendConfig.profile === 'firebase' ? !domainWriteReady('scores') : false;
   const financeCanCreate = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.create');
+  const financeCanEdit = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.edit');
   const financeCanConfirm = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.confirm');
   const financeCanVoid = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.void');
   const financeCanAdjust = backendConfig.profile === 'firebase' && (
@@ -1005,6 +1006,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         initialView={d.vInvoiceView}
         centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses}
         onEditDraft={d.vInvoice.status === 'draft' && financeCanCreate ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
+        onEditConfirmed={d.vInvoice.status === 'confirmed' && financeCanEdit ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
         onAdjust={d.vInvoice.status === 'confirmed' && financeCanAdjust ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setAdjustmentPayment(payment); } : undefined}
         onVoid={financeCanVoid && (d.vInvoice.status === 'draft' || (d.vInvoice.status === 'confirmed' && !d.vInvoice.adjustmentCount)) ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setDelTarget({ type:'payment', id:payment.docNum, name:`${payment.studentName} (${payment.docNum})` }); } : undefined}
       />}
@@ -1014,6 +1016,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         centerName={centerName}
         initialView={expenseInitialView}
         onEditDraft={vExpense.sourceType === 'expense' && vExpense.status === 'draft' && financeCanCreate ? () => { const expense = vExpense; setVExpense(null); d.setEditExpense(expense); setShowExpense(true); } : undefined}
+        onEditConfirmed={vExpense.sourceType === 'expense' && vExpense.status === 'confirmed' && financeCanEdit ? () => { const expense = vExpense; setVExpense(null); d.setEditExpense(expense); setShowExpense(true); } : undefined}
         onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, name:`${expense.description} (${expense.docNum})` }); } : undefined}
       />}
       {vFinance   && <FinanceDetailModal

@@ -5,6 +5,7 @@ export const SYSTEM_CAPABILITIES_CONTRACT = 'system-capabilities-v1';
 export type ActionCapability =
   | 'finance.view'
   | 'finance.create'
+  | 'finance.edit'
   | 'finance.confirm'
   | 'finance.void'
   | 'finance.adjust'
