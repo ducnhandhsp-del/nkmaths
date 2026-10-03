@@ -28,7 +28,14 @@ if (arg('--approval') !== 'CONFIRM-STAGING-S6-REVERSIBLE-PILOT') {
   throw new Error('S6 pilot can approval chinh xac.');
 }
 const projectId = 'ltnk-staging-20260715';
-const actor = { uid: 'standalone-pilot-s6', role: 'owner' };
+const actor = {
+  uid: 'standalone-pilot-s6', role: 'owner',
+  capabilities: [
+    'finance.view', 'finance.create', 'finance.confirm', 'finance.void',
+    'finance.adjust', 'finance.transfer', 'finance.refund', 'finance.reconcile',
+    'reports.view', 'reports.rebuild', 'settings.manage', 'data.migrate', 'users.manage',
+  ],
+};
 const monthKey = '2026-07';
 const requestIds = {
   teacher: '60000000-0000-4000-8000-000000000001',
