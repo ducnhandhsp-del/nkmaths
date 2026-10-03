@@ -1,0 +1,838 @@
+{
+  "contractVersion": "tuition-production-smoke-v1",
+  "projectId": "ltnk-prod-20260728",
+  "reportPlanHash": "d5771dfed82c6036f0d47d805593c86dd57000e33b8e88e867c486f9209089e0",
+  "testedAt": "2026-10-03T00:51:34.982Z",
+  "personalRates": {
+    "expected": 18,
+    "verified": 18,
+    "ok": true,
+    "rows": [
+      {
+        "studentId": "HS004",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS007",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS012",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS046",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS047",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS048",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS049",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS050",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS051",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS052",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS053",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS054",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS055",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS056",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS057",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS058",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS059",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      },
+      {
+        "studentId": "HS086",
+        "agreementAmount": 500000,
+        "rateScope": "student",
+        "periodAmounts": [
+          500000,
+          500000,
+          500000
+        ],
+        "ok": true
+      }
+    ]
+  },
+  "dateCases": [
+    {
+      "startDate": "2026-08-10",
+      "students": [],
+      "present": false,
+      "ok": true
+    },
+    {
+      "startDate": "2026-06-15",
+      "students": [
+        {
+          "studentId": "HS007",
+          "name": "Lê Thị Bảo Vy",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS008",
+          "name": "Lê Ngọc Khánh An",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS009",
+          "name": "Phạm Trần Nhật Huy",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS010",
+          "name": "Trần Lê Anh Thy",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS011",
+          "name": "Trương Hoàng Bảo Ngọc",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS012",
+          "name": "Bảo Hân",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS013",
+          "name": "Lê Xuân Ngọc Sương",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS014",
+          "name": "Trương Đức Hân",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS015",
+          "name": "Đặng Khánh Giang",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS016",
+          "name": "Phan Hoàng Thảo Nguyên",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS017",
+          "name": "Võ Minh Thư",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS018",
+          "name": "Ngô Đức Tuấn Hưng",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS019",
+          "name": "Đoàn Ngọc Hân",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS020",
+          "name": "Nguyễn Phúc Nguyên",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS021",
+          "name": "Đào Duy Khánh Toàn",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS022",
+          "name": "Trần Hữu Tài",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS023",
+          "name": "Tôn Nữ Như Huyền",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS024",
+          "name": "Võ Đại Quốc Khánh",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS025",
+          "name": "Trần Ngọc Khánh Thi",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS039",
+          "name": "Hà Đình Quyền",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS040",
+          "name": "Trần Thanh Nhàn",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS042",
+          "name": "Hoàng Thị Thảo",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS043",
+          "name": "Hoàng Hữu Minh Khang",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS044",
+          "name": "Hoàng Thị Thảo Tiên",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS060",
+          "name": "Nguyễn Minh Khôi",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS061",
+          "name": "Hồ Ngọc Hưng",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS062",
+          "name": "Đỗ Lê Nguyên Phúc",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS063",
+          "name": "Đào Thị Khánh Huyền",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS064",
+          "name": "Ngô Vân Khánh",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS077",
+          "name": "Lê Trần Tuấn Kiệt",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        },
+        {
+          "studentId": "HS080",
+          "name": "Nguyễn Bá Quân",
+          "periodStart": "2026-06-15",
+          "periodEndExclusive": "2026-07-15",
+          "ok": true
+        }
+      ],
+      "present": true,
+      "ok": true
+    }
+  ],
+  "augustT7": {
+    "expected": 33,
+    "linked": 33,
+    "ok": true,
+    "rows": [
+      {
+        "paymentId": "PT-260801-HS032-CQV8",
+        "studentId": "HS032",
+        "tuitionPeriodId": "period-2026-07-27",
+        "periodStart": "2026-07-27",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260803-HS039-0Q8O",
+        "studentId": "HS039",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260803-HS074-XFLT",
+        "studentId": "HS074",
+        "tuitionPeriodId": "period-2026-07-01",
+        "periodStart": "2026-07-01",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260808-HS069-RZQ4",
+        "studentId": "HS069",
+        "tuitionPeriodId": "period-2026-07-29",
+        "periodStart": "2026-07-29",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260809-HS031-E7E4",
+        "studentId": "HS031",
+        "tuitionPeriodId": "period-2026-07-27",
+        "periodStart": "2026-07-27",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260809-HS075-DI88",
+        "studentId": "HS075",
+        "tuitionPeriodId": "period-2026-07-29",
+        "periodStart": "2026-07-29",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS008-RXY3",
+        "studentId": "HS008",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS012-CICD",
+        "studentId": "HS012",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS020-HAQ4",
+        "studentId": "HS020",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS031-Q54M",
+        "studentId": "HS031",
+        "tuitionPeriodId": "period-2026-07-27",
+        "periodStart": "2026-07-27",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS049-J9M0",
+        "studentId": "HS049",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS050-BDP6",
+        "studentId": "HS050",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS052-ILRM",
+        "studentId": "HS052",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS054-QXFV",
+        "studentId": "HS054",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS057-3VWJ",
+        "studentId": "HS057",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS058-4TUM",
+        "studentId": "HS058",
+        "tuitionPeriodId": "period-2026-07-04",
+        "periodStart": "2026-07-04",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260812-HS084-1FSF",
+        "studentId": "HS084",
+        "tuitionPeriodId": "period-2026-07-07",
+        "periodStart": "2026-07-07",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS007-79Z5",
+        "studentId": "HS007",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS009-D87F",
+        "studentId": "HS009",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS011-CQ6J",
+        "studentId": "HS011",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS015-EQRR",
+        "studentId": "HS015",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS018-DJQG",
+        "studentId": "HS018",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS021-O6FM",
+        "studentId": "HS021",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS047-M112",
+        "studentId": "HS047",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS055-MNWF",
+        "studentId": "HS055",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260817-HS063-OOSM",
+        "studentId": "HS063",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260819-HS053-Q6Q6",
+        "studentId": "HS053",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260825-HS017-1414",
+        "studentId": "HS017",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260825-HS062-Z3LX",
+        "studentId": "HS062",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260830-HS051-HMCA",
+        "studentId": "HS051",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260831-HS022-VPMV",
+        "studentId": "HS022",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260920-HS056-YT9I",
+        "studentId": "HS056",
+        "tuitionPeriodId": "period-2026-07-16",
+        "periodStart": "2026-07-16",
+        "ok": true
+      },
+      {
+        "paymentId": "PT-260920-HS080-O484",
+        "studentId": "HS080",
+        "tuitionPeriodId": "period-2026-07-15",
+        "periodStart": "2026-07-15",
+        "ok": true
+      }
+    ]
+  },
+  "arbitraryAndMultipleReceipts": {
+    "multiReceiptPeriods": [
+      {
+        "key": "HS017/period-2026-07-15",
+        "count": 2,
+        "total": 1300000,
+        "amounts": [
+          800000,
+          500000
+        ]
+      },
+      {
+        "key": "HS021/period-2026-07-15",
+        "count": 2,
+        "total": 2000000,
+        "amounts": [
+          1000000,
+          1000000
+        ]
+      },
+      {
+        "key": "HS063/period-2026-07-15",
+        "count": 2,
+        "total": 2000000,
+        "amounts": [
+          1000000,
+          1000000
+        ]
+      },
+      {
+        "key": "HS051/period-2026-07-16",
+        "count": 2,
+        "total": 1000000,
+        "amounts": [
+          500000,
+          500000
+        ]
+      },
+      {
+        "key": "HS022/period-2026-07-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS062/period-2026-07-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS010/period-2026-08-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS077/period-2026-08-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS031/period-2026-07-27",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS042/period-2026-08-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS048/period-2026-08-16",
+        "count": 2,
+        "total": 1000000,
+        "amounts": [
+          500000,
+          500000
+        ]
+      },
+      {
+        "key": "HS016/period-2026-08-15",
+        "count": 2,
+        "total": 1200000,
+        "amounts": [
+          600000,
+          600000
+        ]
+      },
+      {
+        "key": "HS059/period-2026-08-09",
+        "count": 2,
+        "total": 1000000,
+        "amounts": [
+          500000,
+          500000
+        ]
+      }
+    ],
+    "invalidPaymentAmounts": [],
+    "ok": true
+  },
+  "noDuplicateLegacyDebt": {
+    "periodCount": 323,
+    "cycleCount": 185,
+    "duplicateDebtKeys": [],
+    "unlinkedPayments": [],
+    "ok": true
+  },
+  "parity": {
+    "confirmedCount": 172,
+    "expectedCount": 172,
+    "confirmedTotal": 105350000,
+    "expectedTotal": 105350000
+  },
+  "warnings": [
+    "Không có học sinh bắt đầu đúng 2026-08-10 trong production để test trực tiếp."
+  ],
+  "ok": true
+}
