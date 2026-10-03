@@ -301,6 +301,17 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     silentRef, lastLoadTimeRef, isSavingRef,
   } = appData;
 
+  const classTeacherOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string }>();
+    teachers.forEach(item => {
+      const id = String(item.id || '').trim();
+      const name = String(item.name || '').trim();
+      if (id && name) byId.set(id, { id, name });
+    });
+    if (byId.size > 0) return Array.from(byId.values());
+    return teacherList.map(name => ({ id: '', name: String(name || '').trim() })).filter(item => item.name);
+  }, [teacherList, teachers]);
+
   useEffect(() => {
     if (backendConfig.profile !== 'firebase' || !appSettings) return;
     if (Number(appSettings.defaultTuition) > 0) setBaseTuition(Number(appSettings.defaultTuition));
@@ -923,7 +934,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onClose={() => { setShowClass(false); d.setEditClass(null); }}
         editing={d.editClass} isSaving={d.isSaving('class')}
         onSave={(f) => d.handleSaveClass(f).then(() => { setShowClass(false); d.setEditClass(null); })}
-        uniqueBranches={d.uniqueBranches} teacherList={teacherList}
+        uniqueBranches={d.uniqueBranches} teacherOptions={classTeacherOptions}
       />
       <PaymentFormModal
         open={showPayment}

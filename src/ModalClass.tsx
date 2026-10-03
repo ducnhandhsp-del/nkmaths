@@ -21,6 +21,11 @@ function readClassField(c: any, keys: string[]): string {
   return '';
 }
 
+export type ClassTeacherOption = {
+  id: string;
+  name: string;
+};
+
 function normalizeClassForm(c: ClassRecord | null): Partial<ClassRecord> {
   if (!c) return {};
   return {
@@ -37,11 +42,11 @@ function normalizeClassForm(c: ClassRecord | null): Partial<ClassRecord> {
 }
 
 export function ClassModal({
-  open, onClose, editing, isSaving, onSave, uniqueBranches = [], teacherList = [],
+  open, onClose, editing, isSaving, onSave, uniqueBranches = [], teacherOptions = [],
 }: {
   open: boolean; onClose: () => void; editing: ClassRecord | null; isSaving: boolean;
   onSave: (f: ClassRecord) => Promise<void>;
-  uniqueBranches?: string[]; teacherList?: string[];
+  uniqueBranches?: string[]; teacherOptions?: ClassTeacherOption[];
 }) {
   const [f, setF] = useState<Partial<ClassRecord> & { __editingId?: string }>({});
   useEffect(() => {
@@ -91,7 +96,10 @@ export function ClassModal({
     } as ClassRecord);
   };
 
-  const teacherOptions = [{ value: '', label: 'Chọn GV' }, ...(teacherList.length > 0 ? teacherList : ['Lê Đức Nhân', 'Nguyễn Thị Kiên']).map(t => ({ value: t, label: t }))];
+  const availableTeacherOptions = teacherOptions.length > 0
+    ? teacherOptions
+    : [{ id: '', name: 'Lê Đức Nhân' }, { id: '', name: 'Nguyễn Thị Kiên' }];
+  const teacherSelectOptions = [{ id: '', name: 'Chọn GV' }, ...availableTeacherOptions];
   const branchOptions = [{ value: '', label: 'Chọn cơ sở' }, ...(uniqueBranches.length > 0 ? uniqueBranches.map(b => ({ value: b, label: b })) : [{ value: 'Đào Tấn', label: 'Đào Tấn' }, { value: 'Nguyễn Quang Bích', label: 'Nguyễn Quang Bích' }])];
 
   return (
@@ -118,8 +126,21 @@ export function ClassModal({
               </div>
               <div className="ltn-quick-field">
                 <label>Giáo viên</label>
-                <select value={f['Giáo viên'] || ''} onChange={e => u('Giáo viên', e.target.value)}>
-                  {teacherOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                <select
+                  value={f['Giáo viên'] || ''}
+                  onChange={e => {
+                    const selectedName = e.target.value;
+                    const selected = teacherSelectOptions.find(option => option.name === selectedName);
+                    setF(prev => ({
+                      ...prev,
+                      'Giáo viên': selectedName,
+                      GiaoVien: selectedName,
+                      MaGV: selected?.id || '',
+                      teacherId: selected?.id || '',
+                    }));
+                  }}
+                >
+                  {teacherSelectOptions.map(o => <option key={o.id || o.name} value={o.name}>{o.name}</option>)}
                 </select>
               </div>
               <div className="ltn-quick-field">

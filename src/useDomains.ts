@@ -65,6 +65,8 @@ const makeWriteRequestId = (action = 'write') => {
 const isRequestTimeout = (err: any) =>
   String(err?.message || err || '').toLowerCase().includes('timeout');
 
+const teacherLookupKey = (value: unknown) => String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+
 export type SaveScope =
   | 'student'
   | 'class'
@@ -356,13 +358,15 @@ export function useDomains(cfg: DomainConfig) {
       }
       // FIX CRITICAL: GAS lopVals reads camelCase (MaLop, TenLop...) NOT Vietnamese keys ('Mã Lớp'...)
       // Phải map sang đúng field name mà GAS expect
+      const selectedTeacherName = normalizedForm.GiaoVien;
+      const matchedTeacher = teachers.find(item => teacherLookupKey(item.name) === teacherLookupKey(selectedTeacherName));
       await api({
         action: editClass ? 'updateClass' : 'saveClass',
         MaLop:    normalizedForm.MaLop,
         'Ma Lop': normalizedForm.MaLop,  // backup key GAS cũng check
         TenLop:   normalizedForm.TenLop,
         Khoi:     normalizedForm.Khoi,
-        MaGV:     form.MaGV || form.teacherId || editClass?.MaGV || editClass?.teacherId || '',
+        MaGV:     matchedTeacher?.id || form.MaGV || form.teacherId || editClass?.MaGV || editClass?.teacherId || '',
         GiaoVien: normalizedForm.GiaoVien,
         CoSo:     normalizedForm.CoSo,
         Buoi1:    normalizedForm.Buoi1,
