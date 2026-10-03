@@ -11,7 +11,7 @@ Bạn là reviewer cấp cao cho audit màn **Học phí & Thu chi** của app F
 
 ## Nhiệm vụ phân tích
 
-Hồ sơ này đã hoàn tất ở mức `COMPLETE_WITH_LIMITATIONS`; không được diễn giải nhãn này thành application PASS. Chỉ hai case trong JSON có status `PASS`; mọi `NOT_RUN`/`BLOCKED` phải được giữ nguyên cho tới khi có fixture, mutation và read-back độc lập.
+Hồ sơ này đã đạt tiêu chí hoàn tất ở mức `COMPLETE_WITH_LIMITATIONS`; không được diễn giải nhãn này thành application PASS. Năm case trong JSON có status `PASS`; mọi `NOT_RUN`/`BLOCKED` phải được giữ nguyên cho tới khi có fixture, mutation và read-back độc lập.
 
 - Xác minh finding FI-001/FI-002: owner muốn mở phiếu đã xác nhận, sửa và lưu cùng ID; hãy phân biệt rõ thiếu khả năng với lỗi dữ liệu.
 - Thiết kế contract `updatePayment` và `updateExpense` an toàn: quyền, expectedVersion, requestId/idempotency, before/after, changedFields, documentSnapshot.

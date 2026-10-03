@@ -2,7 +2,7 @@
 
 ## Kết luận điều hành
 
-Audit hồ sơ đã **hoàn tất với giới hạn được công bố** (`COMPLETE_WITH_LIMITATIONS`). Bằng chứng đã đủ để model cao hơn kiểm tra lại nguồn expected, đường đi dữ liệu, verdict từng case và các blocker. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
+Audit hồ sơ đã **đạt tiêu chí hoàn tất trong phạm vi được phép** (`COMPLETE_WITH_LIMITATIONS`). Các ca logic/backend có thể chạy local hoặc emulator đã được chạy lại và có actual output; các ca cần direct edit confirmed, staging mutation, timeout giả lập, UI mobile/export và performance vẫn được giữ đúng trạng thái chưa đủ bằng chứng. Đây **không phải** tuyên bố toàn màn Học phí đạt nghiệp vụ hay sẵn sàng deploy.
 
 Verdict sản phẩm hiện tại: **NOT_READY_FOR_OWNER_TARGET**. Ba blocker chính vẫn còn: sửa phiếu thu confirmed cùng ID chưa được hỗ trợ, sửa phiếu chi confirmed cùng ID chưa được hỗ trợ, và mutation pilot staging chưa chạy vì routing đang khóa. Không có bằng chứng production bị mất/trùng tiền trong snapshot read-only; cũng chưa có bằng chứng direct edit mới đã tồn tại.
 
@@ -16,7 +16,7 @@ Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số li�
 | Runtime baseline | `871b69e` |
 | Docs baseline | `eca040c` |
 | Audit HEAD | `65236228bd6605ed8da5289ee89a101d61cf294b` |
-| Bắt đầu/kết thúc | `2026-10-03T09:23:15Z` → `2026-10-03T09:33:26Z` |
+| Bắt đầu/kết thúc | `2026-10-03T09:23:15Z` → `2026-10-03T10:22:19Z` |
 | Spec | `docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md` |
 | Production | `ltnk-prod-20260728`, Firebase Standalone, read-only |
 | Staging | `ltnk-staging-20260715`, `globalWriteLocked=true`, read-only |
@@ -31,8 +31,8 @@ Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số li�
 | Case | Trạng thái | Bằng chứng chính | Ghi chú |
 |---|---|---|---|
 | DE-01 | PASS | `tests/domainRules.test.ts`, `tests/monthlyTuitionReporting.test.ts` | Không tạo nợ giả từ attendance/legacy thiếu điều kiện. |
-| DE-02 | NOT_RUN | Source map + unit coverage gián tiếp | Chưa đủ fixture mức cá nhân/lớp, thay mức và ngày biên. |
-| DE-03 | NOT_RUN | Source map | Chưa có fixture nghỉ/chuyển lớp đầy đủ cho audit này. |
+| DE-02 | PASS | Domain + Functions cutover tests | Biên tháng, năm nhuận, mức cá nhân/lớp và thay mức có assertion. |
+| DE-03 | PASS | Monthly reporting + cutover tests | Ngoài enrollment, review, kỳ tương lai và cancelled được kiểm tra. |
 | RC-01 | NOT_RUN | Production read-only + unit contracts | Chưa mutation thu thiếu/nhiều phiếu/nộp dư trên fixture audit. |
 | RC-02 | PASS | `monthlyTuitionReporting.test.ts`, Functions integration, production read-only | As-of/date/period và key scope được kiểm tra độc lập. |
 | RC-03 | FAIL | `service.ts:121-123`, bridge, production UI | Confirmed receipt không sửa cùng ID; draft path có. |
@@ -40,22 +40,23 @@ Audit phân biệt baseline tháng 10 với lịch sử tháng 7. Các số li�
 | RC-05 | NOT_RUN | — | Chưa mutation đổi học sinh/kỳ và read-back nguyên tử. |
 | RC-06 | FAIL | `service.ts`, `App.tsx`, `ModalFinance.tsx` | Có guard adjustment/void nhưng chưa có direct-edit contract. |
 | EX-01 | FAIL | `service.ts:1073-1076`, bridge, production UI | Confirmed expense không sửa cùng ID; mapping canonical đã được kiểm tra. |
-| EX-02 | NOT_RUN | Source review + emulator refund code path | Chưa chạy mutation refund/void để chứng minh không double-count. |
+| EX-02 | PASS | Functions emulator integration | Refund/reversal, linked cycle, reconciliation và tách expense đã read-back. |
 | WR-01 | BLOCKED | Staging candidate QA/routing | Lock được chứng minh; optimistic rollback/draft preservation chưa chạy mutation. |
 | WR-02 | NOT_RUN | `expectedVersion` contract | Chưa chạy hai phiên sửa cùng version trên staging. |
-| WR-03 | NOT_RUN | Idempotency unit/source | Chưa replay finance command live/emulator theo fixture audit. |
+| WR-03 | NOT_RUN | Emulator replay + bridge identity | Replay sau commit PASS; timeout trước/sau commit chưa giả lập nên chưa nâng PASS. |
 | WR-04 | BLOCKED | `useDomains.ts` error path | Chưa tạo transaction error trong form finance để kiểm tra draft/reload. |
 | XS-01 | NOT_RUN | Read path/source map | Chưa có save hợp lệ để đối chiếu toàn bộ consumer sau read-back. |
 | UI-01 | BLOCKED | Production desktop read-only | Desktop debt/receipt/expense/paging đã xem; mobile/export/empty/error chưa chạy. |
 | PF-01 | NOT_RUN | Build output | Chưa có cold/warm/request/reads measurement hợp lệ. |
 
-**Tổng hợp: 2 PASS, 3 FAIL, 10 NOT_RUN, 3 BLOCKED.** Coverage được hạ từ báo cáo cũ vì các ca chưa có fixture/mutation/read-back không đủ điều kiện PASS.
+**Tổng hợp: 5 PASS, 3 FAIL, 7 NOT_RUN, 3 BLOCKED.** Coverage đã được cập nhật sau lượt chạy lại; các ca composite chỉ được nâng khi toàn bộ assertion bắt buộc có actual độc lập.
 
 ## Bằng chứng thực thi và dữ liệu
 
 Các lệnh oracle đã chạy:
 
 - `npm.cmd run test:domain` — exit `0`.
+- `npm.cmd --prefix functions test` — exit `0`; finance migration, monthly business month/cutover, tuition cycle guard và các suite Functions liên quan đều PASS.
 - `npm.cmd run test:firebase:contracts` — exit `0`.
 - `npm.cmd run test:firebase:rules` — exit `0`.
 - `npx.cmd tsx tests/firebase/integration/functions.integration.test.ts` — exit `0` trên emulator mới, chạy tuần tự sau Rules.
@@ -66,6 +67,8 @@ Các lệnh oracle đã chạy:
 - `NODE_OPTIONS=--max-old-space-size=4096 npm.cmd run lint` — exit `0`.
 - `npm.cmd run build` — exit `0`; main chunk khoảng 1,006 kB trước gzip.
 - `npm.cmd run build:admin:staging` — exit `0`; candidate build được tạo.
+
+Lượt emulator mới cũng đạt: `npm.cmd run test:firebase:rules` exit `0`, `npx.cmd tsx tests/firebase/integration/functions.integration.test.ts` exit `0`, recovery drill exit `0` với `restored=8 verified=8`. Integration read-back đã xác nhận payment/cycle/account/expense, refund reversal, reconciliation, tuition snapshot, monthly summary và settings.
 
 Wrapper `npm.cmd run test:firebase:emulated` từng exit `1` vì recovery drill không kế thừa `FIRESTORE_EMULATOR_HOST`; các thành phần Rules, Functions integration và recovery đã được chạy riêng với biến môi trường rõ ràng và đều PASS. Wrapper không được dùng làm oracle duy nhất.
 
@@ -166,4 +169,4 @@ Production payment invariant: 191 confirmed, 2 draft, 1 voided; 193/194 có `tui
 
 ## Tuyên bố bàn giao
 
-Hồ sơ audit đã hoàn tất ở mức bằng chứng hiện có; các giới hạn và ca chưa chạy được liên kết trong `FINANCE_AUDIT_EVIDENCE.json`. Không deploy, không ghi production và không sửa dữ liệu trong audit này. Kết luận “audit hoàn tất” không đồng nghĩa “toàn màn Học phí PASS”.
+Hồ sơ audit đã đạt tiêu chí hoàn tất ở mức `COMPLETE_WITH_LIMITATIONS`; các giới hạn và ca chưa chạy được liên kết trong `FINANCE_AUDIT_EVIDENCE.json`. Không deploy, không ghi production và không sửa dữ liệu trong audit này. Kết luận “audit hoàn tất” không đồng nghĩa “toàn màn Học phí PASS”.
