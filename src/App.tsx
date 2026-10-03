@@ -861,6 +861,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   isPaid={d.isPaid}
                   baseTuition={baseTuition}
                   monthlySummaries={monthlySummaries}
+                  tuitionAgreements={tuitionAgreements}
+                  tuitionPeriods={tuitionPeriods}
                   canRebuildTuitionSnapshot={financeCanReconcile}
                   onRebuildTuitionSnapshot={rebuildTuitionMonthlySnapshot}
                 />
