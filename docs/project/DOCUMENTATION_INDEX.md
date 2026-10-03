@@ -30,6 +30,8 @@ Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/
 
 ## Kien truc Firebase
 
+- [Spec kiểm thử cơ chế ghi và đồng bộ chéo màn 03/10/2026](../specs/FIREBASE_WRITE_AND_CROSS_SCREEN_CONSISTENCY_TEST_SPEC_2026_10_03.md) — tiêu chí kiểm thử toàn Admin; chưa phải báo cáo kết quả.
+- [Báo cáo triển khai kiểm thử cơ chế ghi 03/10/2026](../specs/FIREBASE_WRITE_CONSISTENCY_EXECUTION_REPORT_2026_10_03.md) — kết quả audit tự động, findings và coverage chưa hoàn tất; chưa đạt gate đồng bộ toàn app.
 - `docs/specs/FIREBASE_FOUNDATION_SPEC.md`
 - `docs/specs/FIREBASE_DATA_MODEL_INDEX_SPEC.md`
 - `docs/specs/FIREBASE_CONTRACT_REPOSITORY_SPEC.md`

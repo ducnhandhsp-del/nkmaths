@@ -390,6 +390,10 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         const cycleSnapshot = cycleRef ? await transaction.get(cycleRef) : null;
         const accountRef = db.doc(`tuitionAccounts/${studentId}`);
         const accountSnapshot = cycleRef ? await transaction.get(accountRef) : null;
+        // Firestore requires every read before the first write in a transaction.
+        const cyclePaymentsSnapshot = cycleRef && cycleSnapshot?.exists && paymentStatus === 'confirmed'
+          ? await transaction.get(db.collection('payments').where('studentId', '==', studentId).where('tuitionCycleId', '==', cycleId))
+          : null;
         transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
 
         if (cycleRef && cycleSnapshot?.exists) {
@@ -397,10 +401,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             transaction.update(cycleRef, { draftPaymentId: null, version: Number(cycleSnapshot.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
           }
           if (paymentStatus === 'confirmed') {
-            const cyclePaymentsSnapshot = await transaction.get(
-              db.collection('payments').where('studentId', '==', studentId).where('tuitionCycleId', '==', cycleId),
-            );
-            const remainingPayments = cyclePaymentsSnapshot.docs.filter(item => (
+            const remainingPayments = cyclePaymentsSnapshot!.docs.filter(item => (
               item.id !== paymentId && (str(item.get('status')) || 'confirmed') === 'confirmed'
             ));
             const remainingPaidAmount = remainingPayments.reduce((sum, item) => sum + Number(item.get('amount') || 0), 0);

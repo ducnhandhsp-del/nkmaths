@@ -222,7 +222,12 @@ export function txClasses(raw: any[], tl: string[]): any[] {
     if (!maLop || map.has(maLop)) return;
     map.set(maLop, {
       status: c.status || 'active',
-      defaultTuition: Number(c.HocPhiMacDinh || c.defaultTuition || 0),
+      defaultTuition: Number(c.HocPhiMacDinh ?? c.defaultTuition ?? 0),
+      schoolYear: c.schoolYear,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      note: c.note,
+      schedule: c.schedule,
       version: Number(c.version || 0),
       createdAt: String(c.createdAt || c.CreatedAt || ''),
       updatedAt: String(c.updatedAt || c.UpdatedAt || ''),

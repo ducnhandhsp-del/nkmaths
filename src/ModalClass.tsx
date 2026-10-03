@@ -51,10 +51,9 @@ export function ClassModal({
   const [f, setF] = useState<Partial<ClassRecord> & { __editingId?: string }>({});
   useEffect(() => {
     if (!open) return;
-    if (!editing && isSaving) return;
     const normalized = normalizeClassForm(editing);
     setF(editing ? { ...normalized, __editingId: normalized['Mã Lớp'] as string } : {});
-  }, [editing, open, isSaving]);
+  }, [editing, open]);
 
   if (!open) return null;
 
@@ -74,7 +73,7 @@ export function ClassModal({
     const buoi2 = normalizeScheduleCaText(f['Buổi 2']);
     const buoi3 = normalizeScheduleCaText(f['Buổi 3']);
 
-    onSave({
+    void onSave({
       ...f,
       'Mã Lớp': classCode,
       'Tên Lớp': classCode,
@@ -93,7 +92,9 @@ export function ClassModal({
       Buoi2: buoi2,
       Buoi3: buoi3,
       __editingId: f.__editingId,
-    } as ClassRecord);
+    } as ClassRecord).catch(() => {
+      // The save hook reports the error. Keep this modal and its draft open.
+    });
   };
 
   const availableTeacherOptions = teacherOptions.length > 0

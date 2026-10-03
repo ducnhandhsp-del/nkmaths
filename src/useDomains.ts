@@ -372,12 +372,21 @@ export function useDomains(cfg: DomainConfig) {
         Buoi1:    normalizedForm.Buoi1,
         Buoi2:    normalizedForm.Buoi2,
         Buoi3:    normalizedForm.Buoi3,
-        HocPhiMacDinh: form.HocPhiMacDinh || form.defaultTuition || editClass?.defaultTuition || 0,
+        HocPhiMacDinh: form.HocPhiMacDinh ?? form.defaultTuition ?? editClass?.defaultTuition ?? 0,
+        schoolYear: form.schoolYear ?? editClass?.schoolYear ?? schoolYear,
+        startDate: form.startDate ?? editClass?.startDate,
+        endDate: form.endDate ?? editClass?.endDate,
+        note: form.note ?? editClass?.note,
+        status: form.status ?? editClass?.status,
+        // Keep original rule IDs/end times when the visible schedule is unchanged.
+        ...(editClass && Array.isArray(editClass.schedule) &&
+          ['Buoi1', 'Buoi2', 'Buoi3'].every((key, index) => normalizedForm[key as 'Buoi1'] === String(editClass[key] || editClass[`Buổi ${index + 1}`] || '').trim())
+          ? { schedule: editClass.schedule } : {}),
         expectedVersion: editClass?.version,
       });
       requestReloadAfterSave();
-    }, editClass ? '✅ Đã cập nhật lớp!' : '✅ Đã thêm lớp mới!')
-  , [withSave, editClass, api, setUClasses, setSilent, loadData]);
+    }, editClass ? '✅ Đã cập nhật lớp!' : '✅ Đã thêm lớp mới!', true)
+  , [withSave, editClass, api, setUClasses, teachers, schoolYear, requestReloadAfterSave]);
 
   const [bulkStudents, setBulkStudents] = useState<Student[]>([]);
 
