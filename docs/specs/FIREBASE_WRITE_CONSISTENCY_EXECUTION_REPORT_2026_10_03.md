@@ -90,3 +90,11 @@ Chưa chạy trọn C01–C13 theo từng action hoặc X01–X09, chưa bấm d
 - Hosting Admin production deploy thành công tại [ltnk-prod-20260728.web.app/app](https://ltnk-prod-20260728.web.app/app). Safe wrapper xác minh bundle `/assets/app-jzOiVtQY.js` và SHA-256 `32094e3faf3194ece2e813829c0411278a17c2545db3a7f06a9b4ff05c701343` khớp remote; project ID đúng production; cache `no-store`.
 - Health endpoint Functions trả HTTP 200, environment `prod`, region `asia-southeast1`, contract `system-capabilities-v1`.
 - Không có mutation Firestore, migration hoặc pilot production trong đợt deploy. Staging pilot/read-back vẫn là bước kiểm chứng tiếp theo.
+
+## Staging pilot sau deploy
+
+- Trước pilot, routing staging được đọc xác nhận khóa toàn cục và 7/7 domain `FIREBASE_READ`/`writesEnabled=false`.
+- Đã mở cửa sổ pilot 15 phút theo runbook, chạy S6 reversible pilot, sau đó khóa lại với `globalWriteLocked=true`, 7/7 domain khóa. Fixture cleanup hoàn tất; count trước/sau khớp: students 86, teachers 2, classes 10, enrollments 88, lessonSessions 129, assessments 3, payments 61, expenses 3, rentalSlots 4, rentalPeriods 46, rentalPayments 4.
+- Pilot đạt replay lesson, scores, payment và reports; **không đạt toàn pilot** vì nhánh rental dừng với `Cannot read properties of undefined (reading 'includes')` trước khi tạo fixture rental. Do đó rental replay/void/reconcile chưa được kiểm chứng trong staging. Đây là lỗi harness/nhánh rental cần điều tra tiếp, chưa kết luận lỗi dữ liệu production.
+- `firebase:candidate:qa --env staging --expect-routing locked` xác nhận HTTP staging và routing khóa, nhưng `candidateArtifact=false` vì Hosting staging chưa được deploy commit mới; không dùng kết quả đó làm PASS release.
+- Bằng chứng local: `output/standalone/s6-write-pilot-staging-20261003.json`, `output/ready/routing-staging-pilot-20261003.json`, `output/ready/routing-staging-lock-after-pilot-20261003.json`. Các artifact output bị ignore, không thay thế read-back production.
