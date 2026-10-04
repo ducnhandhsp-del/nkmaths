@@ -1,9 +1,9 @@
 # AI Handoff - Current Project State
 
-> Chỉ đạo owner 04/10/2026: giữ giao diện production; chỉ sửa thuật ngữ và cơ chế Học phí. [Spec hiện hành](../specs/FINANCE_PRODUCTION_UI_PRESERVATION_AND_WORKFLOW_FIX_SPEC_2026_10_04.md) thay phần redesign staging trước. Hosting staging đã deploy, audit dữ liệu staging đạt có điều kiện; Hosting production đã deploy từ release `092aa44`, bundle `app-CndfY04L.js`, remote hash khớp. Functions production vẫn ở release trước `327ff54`; chưa deploy Functions trong lượt này.
+> Chỉ đạo owner 04/10/2026: giữ giao diện production; chỉ sửa thuật ngữ và cơ chế Học phí. [Spec hiện hành](../specs/FINANCE_PRODUCTION_UI_PRESERVATION_AND_WORKFLOW_FIX_SPEC_2026_10_04.md) thay phần redesign staging trước. Hosting staging đã deploy, audit dữ liệu staging đạt có điều kiện; Hosting production đã deploy từ release `092aa44`, bundle `app-CndfY04L.js`, remote hash khớp. Functions production đã deploy từ release `d089218`, artifact SHA-256 `f1592f6e9bc9994cd4c340a53b35c883b57d9e569e0bdf7eae8308b54e0a35c3`.
 
 
-> Trạng thái production mới nhất: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Hosting `092aa44`, Functions `327ff54`. Hai lỗi mapping và bản sửa Công nợ đã được phát hành qua Hosting; audit full pilot ghi rõ giới hạn do staging khóa ghi. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
+> Trạng thái production mới nhất: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Hosting `092aa44`, Functions `d089218`. Hai lỗi mapping và bản sửa Công nợ đã được phát hành qua Hosting; luồng ghi một bước và `financeWrite` đã phát hành qua Functions. Audit full pilot staging ghi rõ giới hạn do staging khóa ghi. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
 
 Cap nhat: 03/10/2026
 
