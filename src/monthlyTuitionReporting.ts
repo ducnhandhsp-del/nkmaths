@@ -55,6 +55,10 @@ const isoDate = (value: unknown): string => {
 
 const confirmed = (status: unknown) => !status || ['confirmed', 'active', 'paid', 'đã thu', 'đã chi'].includes(String(status).trim().toLocaleLowerCase('vi'));
 
+// `paidDate` is the canonical Firestore field. `date` remains the UI/legacy
+// alias so imported snapshots and existing Payment objects continue to work.
+const paymentDate = (payment: Payment): string => isoDate((payment as Payment & { paidDate?: string }).paidDate || payment.date || '');
+
 export type TuitionStudentSummary = {
   hasMonthlyModel: boolean;
   status: 'paid' | 'due' | 'overdue' | 'needs_review' | 'not_due';
@@ -101,6 +105,24 @@ export function buildTuitionAsOfReport(args: {
   const studentById = new Map(args.students.map(student => [student.id, student]));
   const periodKey = (studentId: unknown, periodId: unknown) => `${String(studentId ?? '')}/${String(periodId ?? '')}`;
   const paymentById = new Map(args.payments.map(payment => [payment.id, payment]));
+  const paidByPeriod = new Map<string, number>();
+  const refundedByPeriod = new Map<string, number>();
+  for (const payment of args.payments) {
+    const paidDate = paymentDate(payment);
+    if (!payment.tuitionPeriodId || !confirmed(payment.status) || !paidDate || paidDate > asOf) continue;
+    const k = periodKey(payment.studentId, payment.tuitionPeriodId);
+    paidByPeriod.set(k, (paidByPeriod.get(k) || 0) + Math.max(0, Number(payment.amount) || 0));
+  }
+  for (const expense of args.expenses) {
+    const expenseDate = isoDate(expense.date);
+    const type = String(expense.sourceType || '').toLowerCase();
+    if (!confirmed(expense.status) || !type.includes('tuition_refund') || !expenseDate || expenseDate > asOf) continue;
+    const payment = paymentById.get(String(expense.linkedPaymentId || ''));
+    const pid = String((expense as Expense & { tuitionPeriodId?: string }).tuitionPeriodId || payment?.tuitionPeriodId || '');
+    const sid = String(payment?.studentId || (expense as Expense & { studentId?: string }).studentId || '');
+    const k = periodKey(sid, pid);
+    refundedByPeriod.set(k, (refundedByPeriod.get(k) || 0) + (type.includes('reversal') ? -1 : 1) * Math.abs(Number(expense.amount) || 0));
+  }
 
   const rows = args.periods
     .filter(period => isoDate(period.periodStart) && isoDate(period.periodStart) <= asOf)
@@ -110,29 +132,14 @@ export function buildTuitionAsOfReport(args: {
       const student = studentById.get(period.studentId);
       const enrollmentStart = isoDate(student?.startDate);
       const enrollmentEnd = isoDate(student?.endDate);
+      // Frozen monthly billing wins over compatibility metadata from old cycles.
       const initialDue = Number(period.originalAmountDue ?? period.amountDue ?? 0);
       const periodAdjustments = period.adjustments || [];
       const adjustments = periodAdjustments.filter(item => confirmed(item.status) && Boolean(isoDate(item.effectiveDate)) && isoDate(item.effectiveDate) <= asOf);
       const amountDue = Math.max(0, initialDue + adjustments.reduce((sum, item) => sum + Number(item.amountDelta || 0), 0));
       const key = periodKey(period.studentId, period.id);
-      const paid = args.payments
-        .filter(payment => {
-          const paidDate = isoDate(payment.date || '');
-          return Boolean(payment.tuitionPeriodId) && periodKey(payment.studentId, payment.tuitionPeriodId) === key
-            && confirmed(payment.status) && Boolean(paidDate) && paidDate <= asOf;
-        })
-        .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);
-      const refunded = Math.max(0, args.expenses.reduce((sum, expense) => {
-        const expenseDate = isoDate(expense.date);
-        if (!confirmed(expense.status) || !String(expense.sourceType || '').toLowerCase().includes('tuition_refund') || !expenseDate || expenseDate > asOf) return sum;
-        const sourcePaymentId = String(expense.linkedPaymentId || '');
-        const payment = paymentById.get(sourcePaymentId);
-        const expensePeriodId = String((expense as Expense & { tuitionPeriodId?: string }).tuitionPeriodId || payment?.tuitionPeriodId || '');
-        const expenseStudentId = String(payment?.studentId || (expense as Expense & { studentId?: string }).studentId || '');
-        if (periodKey(expenseStudentId, expensePeriodId) !== key) return sum;
-        const direction = String(expense.sourceType || '').toLowerCase().includes('reversal') ? -1 : 1;
-        return sum + direction * Math.abs(Number(expense.amount) || 0);
-      }, 0));
+      const paid = paidByPeriod.get(key) || 0;
+      const refunded = Math.max(0, refundedByPeriod.get(key) || 0);
       const className = period.className || period.classId || '';
       const outsideEnrollment = Boolean((enrollmentStart && start < enrollmentStart) || (enrollmentEnd && start > enrollmentEnd));
       const historyNeedsReview = Boolean((period.adjustmentReason && !periodAdjustments.length) || periodAdjustments.some(item => confirmed(item.status) && !isoDate(item.effectiveDate)));
@@ -180,7 +187,7 @@ export function buildTuitionAsOfReport(args: {
   const reviewRows = rows.filter(row => row.status !== 'cancelled' && (row.requiresReview || row.outsideEnrollment));
   const actualReceived = args.payments
     .filter(payment => {
-      const paidDate = isoDate(payment.date || '');
+      const paidDate = paymentDate(payment);
       return confirmed(payment.status) && Boolean(paidDate) && paidDate <= asOf;
     })
     .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);

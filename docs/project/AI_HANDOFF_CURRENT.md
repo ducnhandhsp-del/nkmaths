@@ -1,5 +1,7 @@
 # AI Handoff - Current Project State
 
+> Chỉ đạo owner 04/10/2026: giữ giao diện production; chỉ sửa thuật ngữ và cơ chế Học phí. [Spec hiện hành](../specs/FINANCE_PRODUCTION_UI_PRESERVATION_AND_WORKFLOW_FIX_SPEC_2026_10_04.md) thay phần redesign staging trước. Hosting staging + riêng financeWrite đã deploy, bundle `app-BLN_zD7x.js` remote hash khớp. Lint/build/domain/Functions tests và service pilot6/6 đạt, cleanup/khóa lại; [báo cáo candidate](../audits/finance-2026-10-04/PRODUCTION_UI_PRESERVATION_IMPLEMENTATION_REPORT.md) ghi ảnh UI và giới hạn audit. Chưa phát hành production hoặc chốt Full audit theo spec này.
+
 
 > Trang thai production moi nhat: [Baseline 03/10/2026](RELEASE_BASELINE_2026_10_03.md). Hosting `dae3c2b`, Functions `327ff54`. Hai lỗi mapping đã phát hành; audit finance chưa PASS toàn bộ. Các gate tháng 7 và release `871b69e` / docs `eca040c` là lịch sử.
 

@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const admin = require('C:/Users/Admin/QUAN_LY_TOAN_NK_FIREBASE/functions/node_modules/firebase-admin');
+const { isConfirmedPayment } = require('./tuitionPaymentStatus.cjs');
 
 const projectId = process.env.MIGRATION_PROJECT || 'ltnk-prod-20260728';
 const asOf = process.env.MIGRATION_AS_OF || '2026-10-01';
@@ -58,7 +59,6 @@ function addMonthsAnchored(anchorDate, monthOffset) {
 function periodContains(period, date) { return Boolean(date && period.periodStart <= date && date < period.periodEndExclusive); }
 function paymentDate(payment) { return isoDate(payment.date || payment.paidDate || payment.ngayThu || payment.NgayThu); }
 function paymentAmount(payment) { return num(payment.amount || payment.soTien || payment.SoTien); }
-function paymentIsVoided(payment) { return str(payment.status || 'confirmed').toLowerCase() === 'voided'; }
 function legacyServiceMonth(payment) { return num(payment.thangHP || payment.tuitionMonth || payment.ThangHP || payment['Tháng HP']); }
 function legacyServiceYear(payment) { return num(payment.namHP || payment.tuitionYear || payment.NamHP || payment['Năm HP']); }
 function legacyOrdinal(payment) {
@@ -261,7 +261,15 @@ async function main() {
 
     const mappings = [];
     for (const payment of rawPayments) {
-      if (paymentIsVoided(payment)) continue;
+      if (!isConfirmedPayment(payment)) {
+        mappings.push({
+          paymentId: str(payment.id), studentId: str(payment.studentId || payment.MaHS), receiptDate: paymentDate(payment), amount: paymentAmount(payment),
+          legacyMonth: legacyServiceMonth(payment) || null, legacyYear: legacyServiceYear(payment) || null, legacyCycleId: str(payment.tuitionCycleId || payment.cycleId),
+          candidatePeriodId: '', candidatePeriodStart: '', candidates: [], method: 'excluded_unconfirmed', status: 'excluded_unconfirmed',
+          reason: `payment_status_${str(payment.status || 'missing').toLowerCase()}`, warning: 'Phiếu chưa ghi nhận hoặc đã hủy không được cộng vào kỳ/thực thu.', priority: 'normal',
+        });
+        continue;
+      }
       const studentId = str(payment.studentId || payment.MaHS);
       const student = studentRows.find(row => row.student.id === studentId);
       const closedPaid = closedPaidByStudent.get(studentId);
@@ -302,7 +310,7 @@ async function main() {
       });
     }
 
-    const confirmedPayments = rawPayments.filter(payment => !paymentIsVoided(payment));
+    const confirmedPayments = rawPayments.filter(isConfirmedPayment);
     const proposedMappings = mappings.filter(item => ['proposed', 'review_required'].includes(item.status));
     const excludedClosedPayments = mappings.filter(item => item.status === 'excluded_closed_paid');
     const mappingByPeriod = new Map();

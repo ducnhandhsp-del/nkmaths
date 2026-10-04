@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const admin = require('C:/Users/Admin/QUAN_LY_TOAN_NK_FIREBASE/functions/node_modules/firebase-admin');
+const { isConfirmedPayment } = require('./tuitionPaymentStatus.cjs');
 
 const args = process.argv.slice(2);
 const arg = name => { const index = args.indexOf(name); return index >= 0 ? String(args[index + 1] || '') : ''; };
@@ -13,7 +14,6 @@ const expectedProject = 'ltnk-prod-20260728';
 const str = value => String(value ?? '').trim();
 const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const paymentAmount = payment => num(payment.amount || payment.soTien || payment.SoTien);
-const voided = payment => str(payment.status || 'confirmed').toLowerCase() === 'voided';
 const fail = message => { throw new Error(message); };
 
 async function readCollection(db, name) {
@@ -36,14 +36,14 @@ async function main() {
   const db = admin.firestore(app);
   try {
     const [payments, batches] = await Promise.all([readCollection(db, 'payments'), db.doc(`migrationBatches/tuition-production-migration-${report.planHash.slice(0, 24)}`).get()]);
-    const liveConfirmed = payments.filter(item => !voided(item));
+    const liveConfirmed = payments.filter(isConfirmedPayment);
     const liveTotal = liveConfirmed.reduce((sum, item) => sum + paymentAmount(item), 0);
     const mappingRows = (report.receiptMappings || []).filter(item => ['proposed', 'review_required'].includes(item.status) && item.candidatePeriodId);
     const closedRows = (report.receiptMappings || []).filter(item => item.status === 'excluded_closed_paid');
     const paymentById = new Map(payments.map(item => [item.id, item]));
     const paymentChecks = mappingRows.map(mapping => {
       const payment = paymentById.get(mapping.paymentId);
-      return { paymentId: mapping.paymentId, expectedPeriodId: mapping.candidatePeriodId, actualPeriodId: str(payment?.tuitionPeriodId), ok: Boolean(payment && payment.tuitionPeriodId === mapping.candidatePeriodId && payment.migrationPlanHash === report.planHash && paymentAmount(payment) === num(mapping.amount)) };
+      return { paymentId: mapping.paymentId, expectedPeriodId: mapping.candidatePeriodId, actualPeriodId: str(payment?.tuitionPeriodId), actualStatus: str(payment?.status || 'legacy-confirmed'), ok: Boolean(payment && isConfirmedPayment(payment) && payment.tuitionPeriodId === mapping.candidatePeriodId && payment.migrationPlanHash === report.planHash && paymentAmount(payment) === num(mapping.amount)) };
     });
     const closedChecks = closedRows.map(mapping => ({ paymentId: mapping.paymentId, actualPeriodId: str(paymentById.get(mapping.paymentId)?.tuitionPeriodId), ok: Boolean(paymentById.get(mapping.paymentId) && !paymentById.get(mapping.paymentId).tuitionPeriodId) }));
     const agreementPaths = (report.agreementPlans || []).map(item => item.path);

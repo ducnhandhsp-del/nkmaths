@@ -460,7 +460,9 @@ export function useDomains(cfg: DomainConfig) {
         thangHP, namHP, maLop: editPayment?.status === 'confirmed' ? editPayment.maLop : maLop, tuitionCycleId,
         tuitionPeriodId: tuitionPeriodId || undefined,
         tuitionCycleOrdinal: tuitionCycleOrdinal(tuitionCycleId) || undefined,
-        status: editPayment?.status || 'draft',
+        // A new receipt is a single Save operation. Keep historical drafts
+        // visible, but do not present a new optimistic row as a draft.
+        status: editPayment?.status || 'confirmed',
         collector: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
         nguoiThu: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
       } as any;
@@ -482,7 +484,7 @@ export function useDomains(cfg: DomainConfig) {
       setPayments(prev => prev.map(p => p.id === soCT ? savedPayment : p));
       setEditPayment(null);
       setVInvoice(savedStatus === 'confirmed' ? savedPayment : null, savedStatus === 'confirmed' ? 'preview' : 'detail');
-      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu thu nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu thu.');
+      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu thu chưa xác nhận.' : 'Đã lưu phiếu thu.');
       requestReloadAfterSave();
     }, undefined, true)
   , [withSave, editPayment, students, api, setPayments, setSilent, loadData, setVInvoice]);
@@ -523,7 +525,7 @@ export function useDomains(cfg: DomainConfig) {
         spender: form.spender || '',
         note: form.note || '',
         method: form.method || '',
-        status: editExpense?.status || 'draft' as const,
+        status: editExpense?.status || 'confirmed' as const,
       };
       if (!editExpense) {
         setExpenses(prev => [optimistic, ...prev]);
@@ -544,7 +546,7 @@ export function useDomains(cfg: DomainConfig) {
       const savedStatus: Expense['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
       setExpenses(prev => prev.map((e: any) => e.id === soCT ? { ...optimistic, documentSnapshot:saved?.document?.documentSnapshot ?? optimistic.documentSnapshot, status: savedStatus, version: Number(saved?.version || 0) } : e));
       setEditExpense(null);
-      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu chi nháp; cần người có quyền xác nhận.' : 'Đã xác nhận phiếu chi.');
+      toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu chi chưa xác nhận.' : 'Đã lưu phiếu chi.');
       requestReloadAfterSave();
     }, undefined, true)
   , [withSave, editExpense, api, setExpenses, setSilent, loadData]);
@@ -944,7 +946,7 @@ export function useDomains(cfg: DomainConfig) {
   }, [filtD.length]);
 
   const [qF, setQF]   = useState('');
-  const [fMo, setFMo] = useState(`${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getFullYear()}`);
+  const [fMo, setFMo] = useState('');
   const [fTch, setFTch] = useState('');
   const [fFC, setFFC] = useState('');
   const [fSt, setFSt] = useState('all');

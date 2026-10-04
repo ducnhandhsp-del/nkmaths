@@ -68,6 +68,14 @@ const repeatedPeriodId = buildTuitionAsOfReport({
 });
 assert.equal(repeatedPeriodId.rows.find(row => row.studentId === 'HS-A')?.balance, 1_500_000);
 assert.equal(repeatedPeriodId.rows.find(row => row.studentId === 'HS-B')?.balance, 2_000_000, 'same period document id for another student must not inherit this receipt');
+const legacyPersonalRate = buildTuitionAsOfReport({
+  asOfDate: '2026-07-31', students: [{ id: 'HS-OLD', name: 'Old', status: 'active', startDate: '2026-06-03', endDate: '' } as any],
+  agreements: [], payments: [{ id: 'old-payment', studentId: 'HS-OLD', date: '2026-07-24', tuitionPeriodId: 'period-old', amount: 500_000, status: 'confirmed' } as any], expenses: [],
+  periods: [{ id: 'period-old', studentId: 'HS-OLD', periodStart: '2026-06-03', periodEndExclusive: '2026-07-03', originalAmountDue: 500_000, amountDue: 500_000, amountPaid: 0, refundedAmount: 0, balance: 500_000, status: 'overdue', legacyCycleOverride: { cycleId: 'cycle-001', amount: 600_000, source: 'legacy_manual' } } as any],
+});
+assert.equal(legacyPersonalRate.rows[0]?.amountDue, 500_000, 'frozen personal rate wins over old cycle metadata');
+assert.equal(legacyPersonalRate.rows[0]?.balance, 0, '500000 legacy payment is fully paid, not a 100000 debt');
+assert.equal(legacyPersonalRate.rows[0]?.status, 'paid');
 const legacyAdjustment = buildTuitionAsOfReport({
   asOfDate: '2026-07-20', students: [{ id: 'HS-C', name: 'C', status: 'active', startDate: '2026-06-15', endDate: '' } as any],
   agreements: [], payments: [], expenses: [],
@@ -91,4 +99,17 @@ const prepayment = buildTuitionAsOfReport({
 });
 assert.equal(prepayment.rows.length, 0, 'future service is excluded from accrued debt');
 assert.equal(prepayment.actualReceived, 600_000, 'prepayment remains actual cash received');
+
+const canonicalPaidDate = buildTuitionAsOfReport({
+  asOfDate: '2026-09-01',
+  students: [{ id: 'HS-PAID-DATE', name: 'Paid date', status: 'active', startDate: '2026-08-01', endDate: '' } as any],
+  agreements: [],
+  periods: [{ id: 'period-paid-date', studentId: 'HS-PAID-DATE', periodStart: '2026-08-01', periodEndExclusive: '2026-09-01', amountDue: 600_000, balance: 600_000, status: 'overdue' } as any],
+  // Firestore uses paidDate; this must close the period just like the legacy
+  // UI `date` alias does.
+  payments: [{ id: 'paid-date-receipt', studentId: 'HS-PAID-DATE', paidDate: '2026-08-09', tuitionPeriodId: 'period-paid-date', amount: 600_000, status: 'confirmed' } as any],
+  expenses: [],
+});
+assert.equal(canonicalPaidDate.rows[0]?.balance, 0, 'canonical paidDate closes the monthly period');
+assert.equal(canonicalPaidDate.rows[0]?.status, 'paid', 'canonical paidDate produces paid status');
 console.log('monthly tuition as-of reporting tests passed');

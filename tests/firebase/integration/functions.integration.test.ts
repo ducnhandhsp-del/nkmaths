@@ -245,8 +245,7 @@ try {
   const voidPaymentReplay=await call('financeWrite',voidPaymentCommand);assert.equal(voidPaymentReplay.response.status,200,JSON.stringify(voidPaymentReplay.body));assert.deepEqual(voidPaymentReplay.body.result?.data,voidPayment.body.result?.data);
   await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),payment=await getDoc(doc(db,'payments/PT001')),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-001')),account=await getDoc(doc(db,'tuitionAccounts/HS0001'));assert.equal(payment.data()?.status,'voided');assert.equal(payment.data()?.version,2);assert.equal(cycle.data()?.actualPaidAmount,0);assert.equal((await getDocs(query(collection(db,'auditLogs'),where('requestId','==',voidPaymentCommand.command.requestId)))).size,1);assert.equal(cycle.data()?.status,'due');assert.equal(account.data()?.outstandingAmount,600000);});
   const adminDraftExpense=await call('financeWrite',{action:'saveExpense',command:{requestId:'00000000-0000-4000-8000-000000000505',payload:{id:'PC_ADMIN_DRAFT',expenseDate:'2026-07-05',category:'Văn phòng',amount:50000,content:'Nháp admin'}}},renewedAdminData.idToken);
-  assert.equal(adminDraftExpense.response.status,200,JSON.stringify(adminDraftExpense.body));
-  assert.equal((adminDraftExpense.body.result?.data as {status:string}).status,'draft');
+  assert.notEqual(adminDraftExpense.response.status,200,JSON.stringify(adminDraftExpense.body));
   const adminRebuildDenied=await call('reportsWrite',{action:'rebuildMonthlySummaries',command:{requestId:'00000000-0000-4000-8000-000000000506',payload:{monthKey:'2026-07'},reason:'Admin must not rebuild'}},renewedAdminData.idToken);
   assert.notEqual(adminRebuildDenied.response.status,200);
   await testEnv.withSecurityRulesDisabled(async context=>{
@@ -263,7 +262,7 @@ try {
   assert.notEqual(tooFarFuturePayment.response.status,200);
   await testEnv.withSecurityRulesDisabled(async context=>{
     const db=context.firestore(),cycle=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002')),draft=await getDoc(doc(db,'expenses/PC_ADMIN_DRAFT'));
-    assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.snapshotVersion,'tuition-cycle-snapshot-v1');assert.equal(cycle.data()?.snapshotProvenance,'exact-cycle-snapshot');assert.equal(cycle.data()?.classSnapshot?.classId,'LOP12A');assert.equal(cycle.data()?.scheduleSnapshot?.targetSessions,8);assert.equal(draft.data()?.status,'draft');
+    assert.equal(cycle.data()?.status,'paid');assert.equal(cycle.data()?.snapshotVersion,'tuition-cycle-snapshot-v1');assert.equal(cycle.data()?.snapshotProvenance,'exact-cycle-snapshot');assert.equal(cycle.data()?.classSnapshot?.classId,'LOP12A');assert.equal(cycle.data()?.scheduleSnapshot?.targetSessions,8);assert.equal(draft.exists(),false);
   });
   const transferToNewClass=await call('trainingWrite',{action:'transferStudents',command:{requestId:'00000000-0000-4000-8000-000000000511',payload:{studentIds:['HS0001'],targetClassId:'LOP12B',transferDate:'2026-07-07'},reason:'Transfer before prepaid cycle starts'}});
   assert.equal(transferToNewClass.response.status,200,JSON.stringify(transferToNewClass.body));

@@ -19,7 +19,12 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
  try {
   const data=await invokeAdminCallable<Row,any>(config,name,{action,command:{requestId:identity,payload,...(expectedVersion!==undefined?{expectedVersion}:{}),...(reason?{reason}:{})}});
   const result={ok:true,...(data?.data||data||{})};
-  const acknowledged=action==='updatePayment'||action==='updateExpense' ? await confirmedEditReadBack(config,action==='updatePayment'?'payments':'expenses',result) : result;
+  const financeWriteCollection = action==='savePayment'||action==='updatePayment'
+    ? 'payments'
+    : action==='saveExpense'||action==='updateExpense' ? 'expenses' : '';
+  const acknowledged = financeWriteCollection
+    ? await financeWriteReadBack(config, financeWriteCollection, result)
+    : result;
   pending.delete(key);
   return acknowledged;
  } catch(error) {
@@ -31,13 +36,13 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
  }
 };
 const expected=(body:Row)=>{const value=Number(body.expectedVersion??body.version);return Number.isInteger(value)&&value>=0?value:undefined;};
-const confirmedEditReadBack = async (config:FirebaseClientConfig, collection:string, result:Row) => {
+const financeWriteReadBack = async (config:FirebaseClientConfig, collection:string, result:Row) => {
  const {getAdminFirestore} = await import('../../../firebase/firestore');
  const {doc,getDocFromServer} = await import('firebase/firestore');
  const db=await getAdminFirestore(config);
  const snapshot=await getDocFromServer(doc(db,collection,result.id));
  if(!snapshot.exists() || Number(snapshot.get('version'))!==Number(result.version) || snapshot.get('status')!=='confirmed') {
-  throw Object.assign(new Error('Không xác minh được phiên bản phiếu vừa lưu; hãy tải lại trước khi sửa tiếp.'),{code:'functions/unavailable'});
+  throw Object.assign(new Error('Không xác minh được phiếu vừa lưu; hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
  }
  return {...result,document:snapshot.data(),readBackVerified:true};
 };

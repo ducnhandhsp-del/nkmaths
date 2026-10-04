@@ -802,7 +802,15 @@ export const getTuitionAccountState = ({
     });
     const effectiveAmountDue = Math.max(0, classTuition + allocatedPayments.reduce((sum, item) => sum + Number(item.payment.feeAdjustmentAmount || 0), 0));
     const netPaidAmount = allocatedPayments.reduce((sum, item) => sum + Math.max(0, Number(item.payment.amount || 0) - Number(item.payment.refundedAmount || 0)), 0);
-    const paid = allocatedPayments.length > 0 && netPaidAmount >= effectiveAmountDue;
+    // Kỳ nhập học được chốt khi đã có phiếu thu dương, kể cả mức thu linh hoạt
+    // thấp hơn mức lớp. Đây là rule legacy/monthly đã chốt: không phát sinh
+    // khoản nợ phần chênh và không kéo phần chênh sang kỳ kế tiếp.
+    const hasEnrollmentMonthPayment = allocatedPayments.some(item => {
+      const paymentPeriod = getPaymentTuitionPeriod(item.payment);
+      return Boolean(paymentPeriod && isEnrollmentMonth(student, paymentPeriod));
+    });
+    const effectiveCollectionAmount = hasEnrollmentMonthPayment ? netPaidAmount : effectiveAmountDue;
+    const paid = allocatedPayments.length > 0 && netPaidAmount >= effectiveCollectionAmount;
     let status: TuitionStatus;
     if (notStartedAtSnapshot) status = 'not_started';
     else if (target <= 0) status = inactive ? 'inactive' : 'no_schedule';
@@ -815,7 +823,7 @@ export const getTuitionAccountState = ({
     const paidAmount = netPaidAmount;
     const adjustedPayment = allocatedPayments.length > 1 || (!!payment && (hasAdjustment || (classTuition > 0 && paidAmount !== classTuition)));
     const outstandingAmount = status === 'due' || status === 'overdue'
-      ? Math.max(0, effectiveAmountDue - paidAmount)
+      ? Math.max(0, effectiveCollectionAmount - paidAmount)
       : 0;
     return {
       cycleId,

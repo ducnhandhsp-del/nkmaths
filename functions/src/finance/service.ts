@@ -267,6 +267,11 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
 
       if (action === 'savePayment') {
         requireCapability(actor, 'finance.create');
+        // Daily entry has one explicit Save action. Do not create a hidden
+        // draft that appears successful and waits for an unbounded approval
+        // queue; historical drafts remain readable and can be completed by
+        // an actor who has this capability.
+        requireCapability(actor, 'finance.confirm');
         const paymentId = id(payload.id || payload.receiptNumber, 'Mã phiếu thu');
         const studentId = id(payload.studentId, 'Mã học sinh');
         const ref = db.doc(`payments/${paymentId}`);
@@ -300,8 +305,8 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             transaction.get(db.doc(`students/${studentId}`)),
             transaction.get(db.collection('payments').where('studentId', '==', studentId).where('tuitionPeriodId', '==', tuitionPeriodId)),
           ]);
-          const confirmed = hasCapability(actor, 'finance.confirm');
-          const status = confirmed ? 'confirmed' : 'draft';
+          const confirmed = true;
+          const status = 'confirmed';
           const alreadyPaid = paymentQuery.docs
             .filter(item => item.id !== paymentId && (str(item.get('status')) || 'confirmed') === 'confirmed')
             .reduce((sum, item) => sum + Number(item.get('amount') || 0), 0);
@@ -358,7 +363,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           throw new HttpsError('invalid-argument', 'Tháng/năm học phí không hợp lệ.');
         }
         const paidAmount = amount(payload.amount);
-        const confirmed = hasCapability(actor, 'finance.confirm');
+        const confirmed = true;
         const cyclePaymentsSnapshot = await transaction.get(
           db.collection('payments').where('studentId', '==', studentId).where('tuitionCycleId', '==', cycle.cycleId),
         );
@@ -375,7 +380,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         const classSnapshot = await transaction.get(db.doc(`classes/${cycleClassId}`));
         const studentSnapshot = await transaction.get(db.doc(`students/${studentId}`));
         const teacherId = str(payload.teacherId) || str(classSnapshot.get('teacherId'));
-        const status = confirmed ? 'confirmed' : 'draft';
+        const status = 'confirmed';
         const doc = {
           schemaVersion: 2,
           version: state.next,
@@ -1284,6 +1289,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
 
       if (action === 'saveExpense') {
         requireCapability(actor, 'finance.create');
+        requireCapability(actor, 'finance.confirm');
         const expenseId = id(payload.id || payload.voucherNumber, 'Mã phiếu chi');
         const ref = db.doc(`expenses/${expenseId}`);
         const state = await versioned(transaction, ref, command.expectedVersion);
@@ -1292,7 +1298,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         if (previousStatus === 'confirmed') throw new HttpsError('failed-precondition', 'Phiếu chi đã xác nhận là bất biến; không thể sửa trực tiếp.');
         const category = str(payload.category);
         if (!category) throw new HttpsError('invalid-argument', 'Nhóm chi là bắt buộc.');
-        const confirmed = hasCapability(actor, 'finance.confirm');
+        const confirmed = true;
         const status = confirmed ? 'confirmed' : 'draft';
         const doc = {
           schemaVersion: 2,

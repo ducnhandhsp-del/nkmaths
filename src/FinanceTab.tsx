@@ -14,24 +14,22 @@
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
-import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, localDateStr, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
+import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
-  getClassTuition,
   getPaymentCollectorName,
   getPaymentTuitionPeriod,
   getPaymentReceiptPeriod,
-  getTuitionAccountState,
-  hasLegacyTuitionEvidence,
   isConfirmedPayment,
   parsePeriod,
 } from './measures';
 import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, MonthText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark, useIsMobileViewport } from './uiSystem';
-import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary } from './types';
-import type { TuitionAccountState, TuitionStatus, TuitionAccountSummary } from './measures';
+import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary, TuitionAgreementRecord } from './types';
+import type { TuitionStatus, TuitionAccountSummary } from './measures';
 import { getTuitionPeriodMonth, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
-import { buildTuitionAsOfReport } from './monthlyTuitionReporting';
+import { buildFinanceDebtScope, isCollectibleDebt } from './financeDebtScope';
+import { notify } from './uiSystem';
 
 interface Props {
   financeSubtab?: FinanceSub;
@@ -39,6 +37,7 @@ interface Props {
   payments: Payment[]; expenses: Expense[];
   students: Student[]; uClasses: any[]; tlogs: TeachingLog[];
   tuitionPeriods?: any[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   curMo: number; curYr: number;
   qF: string; setQF: (v: string) => void;
   fMo: string; setFMo: (v: string) => void;
@@ -65,10 +64,6 @@ type DebtStatus = TuitionStatus;
 interface DebtTableRow {
   id: string;
   student: Student;
-  account: TuitionAccountState;
-  target: number;
-  done: number;
-  currentCycleIndex: number;
   unpaidCycleCount: number;
   dueCycleCount: number;
   overdueCycleCount: number;
@@ -85,6 +80,7 @@ interface DebtTableRow {
   isWarning: boolean;
   status: DebtStatus;
   monthlyPeriod?: any;
+  monthlyOpenPeriods: Array<{ id: string; label: string; balance: number; status: string }>;
   monthlyModel: boolean;
   actionPeriod?: any;
   actionStatus?: TuitionStatus;
@@ -126,10 +122,10 @@ export const toDebtActionStatus = (status: ReturnType<typeof getTuitionPeriodSta
 };
 
 /* ── MonthSelect — picker T/YYYY không phụ thuộc locale ── */
-function MonthSelect({ value, onChange, allowAll = true }: { value: string; onChange: (v: string) => void; allowAll?: boolean }) {
+function MonthSelect({ value, onChange, allowAll = true, title, style, allLabel = 'Tất cả tháng' }: { value: string; onChange: (v: string) => void; allowAll?: boolean; title?: string; style?: React.CSSProperties; allLabel?: string }) {
   const options = React.useMemo(() => {
     const now = new Date();
-    const list = allowAll ? [{ value: '', label: 'Tháng' }] : [];
+    const list = allowAll ? [{ value: '', label: allLabel }] : [];
     for (let i = 0; i < 24; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const m = d.getMonth() + 1;
@@ -138,10 +134,10 @@ function MonthSelect({ value, onChange, allowAll = true }: { value: string; onCh
       list.push({ value: v, label: `T${m}/${y}` });
     }
     return list;
-  }, [allowAll]);
+  }, [allowAll, allLabel]);
   return (
     <select value={value} onChange={e => onChange(e.target.value)}
-      style={FILTER_SELECT}>
+      title={title} aria-label={title} style={{ ...FILTER_SELECT, ...style }}>
       {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
@@ -166,7 +162,7 @@ function paymentCollector(p: Payment, students: Student[], classes: any[]): stri
 export default function FinanceTab({
   financeSubtab,
   setFinanceSubtab,
-  payments, expenses, students, uClasses, tlogs, tuitionPeriods = [],
+  payments, expenses, students, uClasses, tlogs, tuitionPeriods = [], tuitionAgreements = [],
   curMo, curYr, qF, setQF, fMo, setFMo, fTch, setFTch, fFC, setFFC, fSt, setFSt,
   pgF, setPgF, baseTuition,
   canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
@@ -176,9 +172,10 @@ export default function FinanceTab({
   const finSub: FinanceSub = financeSubtab === 'debt' || financeSubtab === 'expense' || financeSubtab === 'ledger'
     ? financeSubtab
     : 'debt';
+  const collectionPending = useRef(false);
 
-  const makeZaloMsg = (s: Student, debtAmount = baseTuition) => {
-    const amount = debtAmount > 0 ? debtAmount : baseTuition;
+  const makeZaloMsg = (s: Student, debtAmount: number) => {
+    const amount = debtAmount;
     return `Chào phụ huynh em ${s.name || ''}, LỚP TOÁN NK thông báo kỳ học phí hiện tại của em đang cần thu, số tiền ${fmtVND(amount)}. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.`;
   };
   const debtStatusFilter: 'all' | 'review' | 'collected' | 'due' | 'overdue' =
@@ -199,7 +196,7 @@ export default function FinanceTab({
   useEffect(() => { setPgLedger(1); }, [payments.length, lFilterMo, lFilterCls, ledgerQuery]);
   const filteredLedger = useMemo(() => {
     const [lFM, lFY] = (lFilterMo || '').split('/').map(Number);
-    const q = isMobileViewport ? '' : ledgerQuery.trim().toLowerCase();
+    const q = ledgerQuery.trim().toLowerCase();
     return payments
       .map((payment, index) => ({ payment, index, ts: parseDMY(payment.date || '') || 0 }))
       .filter(({ payment: p }) => {
@@ -263,117 +260,76 @@ export default function FinanceTab({
     });
   }, []);
 
-  const currentMonthKey = `${String(curMo).padStart(2,'0')}/${curYr}`;
-  useEffect(() => {
-    if (fTch) setFTch('');
-  }, [fTch, setFTch]);
-  useEffect(() => {
-    if (!fMo) setFMo(currentMonthKey);
-  }, [fMo, setFMo, currentMonthKey]);
-  useEffect(() => { setPgF(1); }, [qF, fFC, debtStatusFilter, setPgF]);
-  const debtPeriodValue = fMo || currentMonthKey;
+  const debtPeriodValue = fMo || '';
   const selectedDebtMonth = useMemo(() => {
     const [m, y] = debtPeriodValue.split('/').map(Number);
     return { m: m || curMo, y: y || curYr };
   }, [debtPeriodValue, curMo, curYr]);
-  const isCurrentDebtPeriod = selectedDebtMonth.m === curMo && selectedDebtMonth.y === curYr;
-  const currentMonthlyReport = useMemo(() => tuitionPeriods.length ? buildTuitionAsOfReport({
-    asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses,
-  }) : null, [expenses, payments, students, tuitionPeriods]);
+  const debtScope = useMemo(() => buildFinanceDebtScope({
+    month: debtPeriodValue, students, agreements: tuitionAgreements,
+    periods: tuitionPeriods, payments, expenses,
+  }), [debtPeriodValue, students, tuitionAgreements, tuitionPeriods, payments, expenses]);
+  const periodsByKey = useMemo(() => new Map(tuitionPeriods.map(period => [`${period.studentId}/${period.id}`, period])), [tuitionPeriods]);
+  const periodStudents = useMemo(() => new Set(tuitionPeriods.map(period => period.studentId)), [tuitionPeriods]);
+  const missingAgreementStudents = useMemo(() => new Set(debtScope.report.studentsWithoutAgreement.map(student => student.id)), [debtScope]);
+  const paymentsByStudent = useMemo(() => {
+    const grouped = new Map<string, Payment[]>();
+    for (const payment of payments) {
+      const group = grouped.get(payment.studentId) || [];
+      group.push(payment); grouped.set(payment.studentId, group);
+    }
+    return grouped;
+  }, [payments]);
   const buildDebtRow = useCallback((s: Student): DebtTableRow => {
-    const cycleState = getTuitionAccountState({
-      student: s,
-      classes: uClasses,
-      payments,
-      tlogs,
-      baseTuition,
-    });
-    const studentPeriods = tuitionPeriods
-      .filter(period => String(period.studentId || '') === s.id && String(period.status || '') !== 'cancelled')
-      .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || '')));
-    const selectedMonthPeriods = studentPeriods.filter(period => {
-      const periodMonth = getTuitionPeriodMonth(period);
-      return periodMonth?.m === selectedDebtMonth.m && periodMonth?.y === selectedDebtMonth.y;
-    });
-    const selectedMonthPeriod = selectedMonthPeriods.length === 1 ? selectedMonthPeriods[0] : undefined;
-    const selectedMonthlyStates = selectedMonthPeriods.map(period => {
-      const ledger = currentMonthlyReport?.rows.find(row => row.studentId === s.id && row.periodId === period.id);
-      return { period, status: ledger?.status || getTuitionPeriodStatus(period), balance: ledger?.balance ?? Number(period.balance || 0), collected: ledger?.collected ?? Number(period.amountPaid || 0) };
-    });
-    const monthlyCollectible = selectedMonthlyStates.filter(item => (
-      (item.status === 'unpaid' || item.status === 'partial' || item.status === 'overdue' || item.status === 'reviewRequired')
-      && item.balance > 0
-    ));
-    const monthlyPeriod = monthlyCollectible[0]?.period || selectedMonthPeriods.at(-1) || studentPeriods.at(-1);
-    const hasMonthlyModel = tuitionPeriods.some(period => String(period.studentId || '') === s.id);
-    const hasLegacyModel = !hasMonthlyModel && hasLegacyTuitionEvidence(s.id, payments, tlogs);
-    const monthlyStatus: TuitionStatus = selectedMonthlyStates.some(item => item.status === 'reviewRequired')
-      ? 'needs_review'
-      : selectedMonthlyStates.some(item => item.status === 'overdue')
-        ? 'overdue'
-        : monthlyCollectible.length > 0
-          ? 'due'
-          : selectedMonthPeriods.length > 0 && selectedMonthlyStates.every(item => item.status === 'paid')
-            ? 'paid'
-            : 'not_due';
-    const status = hasMonthlyModel ? monthlyStatus : hasLegacyModel ? cycleState.status : 'not_due';
-    const debtAmount = hasMonthlyModel
-      ? monthlyCollectible.reduce((sum, item) => sum + item.balance, 0)
-      : hasLegacyModel ? cycleState.totalOutstandingAmount : 0;
-    const periodPayments = payments.filter(payment => {
-      if (!isConfirmedPayment(payment) || payment.studentId !== s.id || Number(payment.amount) <= 0) return false;
-      const period = getPaymentTuitionPeriod(payment, selectedDebtMonth.y);
-      return period?.m === selectedDebtMonth.m && period?.y === selectedDebtMonth.y;
-    });
-    const legacyPeriodPayment = periodPayments
-      .slice()
-      .sort((a, b) => parseDMY(b.date || '') - parseDMY(a.date || ''))[0];
-    const monthlyPaymentIds = new Set((selectedMonthPeriod ? [selectedMonthPeriod] : []).map(period => period.id));
-    const monthlyPayments = payments.filter(payment => isConfirmedPayment(payment) && payment.studentId === s.id && monthlyPaymentIds.has(String(payment.tuitionPeriodId || '')));
-    const periodPayment = hasMonthlyModel
-      ? monthlyPayments.slice().sort((a, b) => parseDMY(b.date || '') - parseDMY(a.date || ''))[0]
-      : legacyPeriodPayment;
-    const periodPaidAmount = hasMonthlyModel
-      ? selectedMonthlyStates.reduce((sum, item) => sum + item.collected, 0)
-      : periodPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-    const isInactive = status === 'inactive';
-    const isProblem = status === 'overdue';
-    const isWarning = status === 'due' || status === 'needs_review';
+    const scoped = (debtScope.rowsByStudent.get(s.id) || []).filter(item => item.status !== 'cancelled');
+    const collectible = scoped.filter(isCollectibleDebt).filter(item =>
+      debtStatusFilter === 'collected' || debtStatusFilter === 'review' ? false
+        : debtStatusFilter === 'due' ? item.status !== 'overdue'
+        : debtStatusFilter === 'overdue' ? item.status === 'overdue' : true);
+    const due = collectible.filter(item => item.status !== 'overdue');
+    const overdue = collectible.filter(item => item.status === 'overdue');
+    const hasMonthlyModel = periodStudents.has(s.id);
+    const hasReview = scoped.some(item => item.requiresReview || item.overpayment > 0)
+      || missingAgreementStudents.has(s.id) || !hasMonthlyModel;
+    const liveOpen = collectible.filter(item => {
+      const live = debtScope.liveByPeriod.get(`${s.id}/${item.periodId}`);
+      return live && isCollectibleDebt(live);
+    }).sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+    const action = liveOpen[0];
+    const live = action ? debtScope.liveByPeriod.get(`${s.id}/${action.periodId}`) : undefined;
+    const actionPeriod = action ? { ...periodsByKey.get(`${s.id}/${action.periodId}`), balance: live!.balance, status: live!.status } : undefined;
+    const ids = new Set(scoped.map(item => item.periodId));
+    const receiptDate = (payment: Payment) => parseDMY((payment as Payment & { paidDate?: string }).paidDate || payment.date || '');
+    const periodPayments = (paymentsByStudent.get(s.id) || []).filter(payment => isConfirmedPayment(payment) && ids.has(String(payment.tuitionPeriodId || ''))
+      && receiptDate(payment) <= parseDMY(debtScope.asOfDate));
+    const periodPayment = periodPayments.slice().sort((a, b) => receiptDate(b) - receiptDate(a))[0];
+    const status: TuitionStatus = overdue.length ? 'overdue' : due.length ? 'due'
+      : hasReview ? 'needs_review' : scoped.some(item => item.status === 'paid') ? 'paid' : 'not_due';
     return {
-      id: s.id,
-      student: s,
-      account: cycleState,
-      target: cycleState.target,
-      done: cycleState.currentCycle.done,
-      currentCycleIndex: cycleState.currentCycle.cycleIndex,
-      unpaidCycleCount: hasMonthlyModel ? monthlyCollectible.length : hasLegacyModel ? cycleState.unpaidCollectibleCycles.length : 0,
-      dueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').length : hasLegacyModel ? cycleState.dueCycles.length : 0,
-      overdueCycleCount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').length : hasLegacyModel ? cycleState.overdueCycles.length : 0,
-      dueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'unpaid' || item.status === 'partial').reduce((sum, item) => sum + item.balance, 0) : hasLegacyModel ? cycleState.dueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0) : 0,
-      overdueAmount: hasMonthlyModel ? monthlyCollectible.filter(item => item.status === 'overdue').reduce((sum, item) => sum + item.balance, 0) : hasLegacyModel ? cycleState.overdueCycles.reduce((sum, cycle) => sum + cycle.outstandingAmount, 0) : 0,
-      hasReview: cycleState.reviewReasons.length > 0 || status === 'needs_review',
-      debtAmount,
-      paidAmount: periodPaidAmount,
-      periodPayment,
-      lastPayment: cycleState.lastPayment,
-      adjustedPayment: !!cycleState.lastPayment && getClassTuition(cycleState.classRecord, baseTuition) > 0 && Number(cycleState.lastPayment.amount || 0) !== getClassTuition(cycleState.classRecord, baseTuition),
-      isInactive,
-      isProblem,
-      isWarning,
-      status,
-      monthlyPeriod,
-      monthlyModel: hasMonthlyModel,
-      actionPeriod: selectedMonthPeriod,
-      actionStatus: selectedMonthPeriod ? toDebtActionStatus(selectedMonthlyStates.find(item => item.period.id === selectedMonthPeriod.id)?.status || getTuitionPeriodStatus(selectedMonthPeriod)) : undefined,
+      id: s.id, student: s, unpaidCycleCount: collectible.length,
+      dueCycleCount: due.length, overdueCycleCount: overdue.length,
+      dueAmount: due.reduce((sum, item) => sum + item.balance, 0),
+      overdueAmount: overdue.reduce((sum, item) => sum + item.balance, 0),
+      hasReview, debtAmount: collectible.reduce((sum, item) => sum + item.balance, 0),
+      paidAmount: scoped.reduce((sum, item) => sum + item.collected - item.refunded, 0),
+      periodPayment, lastPayment: periodPayment, adjustedPayment: false,
+      isInactive: !isStudentActive(s), isProblem: status === 'overdue',
+      isWarning: status === 'due' || hasReview, status,
+      monthlyPeriod: actionPeriod, monthlyModel: hasMonthlyModel,
+      monthlyOpenPeriods: collectible.map(item => ({
+        id: item.periodId, label: periodLabel(periodsByKey.get(`${s.id}/${item.periodId}`)),
+        balance: item.balance, status: item.status,
+      })),
+      actionPeriod, actionStatus: live ? toDebtActionStatus(live.status) : undefined,
     };
-  }, [baseTuition, currentMonthlyReport, expenses, payments, selectedDebtMonth, tlogs, tuitionPeriods, uClasses]);
-  const financeStudents = useMemo(() => {
-    return students.filter(s => {
-      if (fFC && s.classId !== fFC) return false;
-      if (isCurrentDebtPeriod && !isStudentActive(s) && debtStatusFilter !== 'collected') return false;
-      return true;
-    });
-  }, [debtStatusFilter, fFC, isCurrentDebtPeriod, students]);
+  }, [debtScope, debtStatusFilter, periodsByKey, periodStudents, missingAgreementStudents, paymentsByStudent]);
+  const financeStudents = useMemo(() => students.filter(s => {
+    if (fFC && s.classId !== fFC) return false;
+    if (fTch && s.teacher !== fTch) return false;
+    const q = qF.trim().toLowerCase();
+    return !q || `${s.id} ${s.name} ${s.parentName || ''} ${s.parentPhone || ''}`.toLowerCase().includes(q);
+  }), [fFC, fTch, qF, students]);
+  useEffect(() => { setPgF(1); }, [qF, fFC, fTch, debtStatusFilter, debtPeriodValue, setPgF]);
 
   const financeCycleRows = useMemo(() => financeStudents.map(buildDebtRow), [buildDebtRow, financeStudents]);
 
@@ -385,7 +341,8 @@ export default function FinanceTab({
       if (debtStatusFilter === 'collected') {
         if (!row.periodPayment) return false;
       }
-      const q = isMobileViewport ? '' : qF.trim().toLowerCase();
+      if (debtStatusFilter === 'all' && row.debtAmount <= 0 && !row.hasReview) return false;
+      const q = qF.trim().toLowerCase();
       if (!q) return true;
       const s = row.student;
       return `${s.id || ''} ${s.name || ''} ${s.parentName || ''} ${s.parentPhone || ''}`.toLowerCase().includes(q);
@@ -413,7 +370,7 @@ export default function FinanceTab({
   const getDebtPeriodPayment = useCallback((row: DebtTableRow) => row.periodPayment || row.lastPayment, []);
   const getDebtPeriodAmount = useCallback((row: DebtTableRow) => {
     if (row.status === 'paid') return row.paidAmount;
-    if (row.status === 'due' || row.status === 'overdue') return row.debtAmount || baseTuition;
+    if (row.status === 'due' || row.status === 'overdue') return row.debtAmount;
     return 0;
   }, [baseTuition]);
   const getDebtDisplayAmount = useCallback(
@@ -464,22 +421,20 @@ export default function FinanceTab({
         periodSelectionRequired: true,
       };
     }
-    const cycle = row.account.oldestUnpaidCollectibleCycle || row.account.currentCycle;
-    const amount = cycle.outstandingAmount || getClassTuition(row.account.classRecord, baseTuition);
-    return {
-      maHS: s.id,
-      maLop: s.classId || '',
-      soTien: amount,
-      thangHP: curMo,
-      namHP: curYr,
-      tuitionCycleId: cycle.cycleId,
-      cycleIndex: cycle.cycleIndex,
-      cycleDone: cycle.done,
-      cycleTarget: cycle.target,
-      cycleStartAttendanceIndex: cycle.startAttendanceIndex,
-      cycleEndAttendanceIndex: cycle.endAttendanceIndex,
-    };
-  }, [baseTuition, curMo, curYr, selectedDebtMonth]);
+    return { maHS: s.id, maLop: s.classId || '', periodSelectionRequired: true };
+  }, [selectedDebtMonth]);
+
+  const collectTuition = useCallback(async (row: DebtTableRow) => {
+    if (!canCreateDocuments || !row.actionPeriod || collectionPending.current) return;
+    collectionPending.current = true;
+    try {
+      const { readCollectibleTuitionPeriod } = await import('./data/adapters/firebase/tuitionPeriodReadBack');
+      const period = await readCollectibleTuitionPeriod(row.student.id, row.actionPeriod.id);
+      onShowFAB('income', makePaymentDraft({ ...row, actionPeriod: period }));
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : 'Không xác minh được kỳ học phí. Vui lòng thử lại.');
+    } finally { collectionPending.current = false; }
+  }, [canCreateDocuments, makePaymentDraft, onShowFAB]);
 
   const selectedMonthPayments = useMemo(() => {
     return payments.slice().reverse().filter(p => {
@@ -487,9 +442,9 @@ export default function FinanceTab({
       const period = getPaymentReceiptPeriod(p);
       if (period?.m !== selectedDebtMonth.m || period?.y !== selectedDebtMonth.y) return false;
       if (fFC && paymentClassId(p, students) !== fFC) return false;
-      return true;
+      return financeStudents.some(student => student.id === p.studentId);
     });
-  }, [fFC, payments, selectedDebtMonth, students]);
+  }, [fFC, payments, selectedDebtMonth, students, financeStudents]);
 
   const collectedAmount = selectedMonthPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
   const financeSummary = useMemo<TuitionAccountSummary>(() => {
@@ -501,7 +456,7 @@ export default function FinanceTab({
     let overdueAmount = 0;
     let dueCycleCount = 0;
     let overdueCycleCount = 0;
-    financeCycleRows.forEach(row => {
+    debtTableRows.forEach(row => {
       const studentId = String(row.student.id || '').trim();
       dueAmount += Math.max(0, Number(row.dueAmount || 0));
       overdueAmount += Math.max(0, Number(row.overdueAmount || 0));
@@ -524,7 +479,7 @@ export default function FinanceTab({
       collectibleStudentCount: collectibleStudents.size,
       reviewStudentCount: reviewStudents.size,
     };
-  }, [financeCycleRows]);
+  }, [debtTableRows]);
 
   const debtColumns = useMemo(() => [
     {
@@ -559,31 +514,23 @@ export default function FinanceTab({
     },
     {
       key: 'sessions',
-      label: 'Số buổi',
+      label: 'Số kỳ',
       align: 'center' as const,
-      width: '6%',
+      width: '14%',
       render: (_: unknown, row: DebtTableRow) => {
-        if (row.monthlyModel) {
-          const month = row.monthlyPeriod ? getTuitionPeriodMonth(row.monthlyPeriod) : undefined;
-          return <span style={{ color: '#334155', fontWeight: 950, fontSize: 12, whiteSpace: 'nowrap' }}>{month ? `T${month.m}/${month.y}` : '—'}</span>;
-        }
-        if (!row.target) return <span style={{ color: '#94a3b8', fontWeight: 900 }}>—</span>;
-        const collectible = row.account.oldestUnpaidCollectibleCycle;
-        return (
-          <span style={{ color: '#334155', fontWeight: 950, fontSize: 12, whiteSpace: 'nowrap' }}>
-            {`CK${collectible?.cycleIndex || row.currentCycleIndex} · ${row.done}/${row.target}`}
-          </span>
-        );
+        return <button type="button" aria-label={`Xem các kỳ của ${row.student.name}`} onClick={event => { event.stopPropagation(); onViewFinance(row.student); }} title={row.monthlyOpenPeriods.map(period => `${period.label}: ${fmtVND(period.balance)}`).join(' · ')} style={{ color: '#334155', fontWeight: 900, fontSize: 12, whiteSpace: 'nowrap', border: 0, background: 'transparent', cursor: 'pointer' }}>{row.unpaidCycleCount} kỳ</button>;
       },
     },
     {
       key: 'amount',
-      label: 'Thành tiền',
+      label: debtStatusFilter === 'collected' ? 'Đã đóng' : 'Còn thiếu',
       align: 'right' as const,
       width: '12%',
       render: (_: unknown, row: DebtTableRow) => {
         const periodStatus = getDebtPeriodStatus(row);
-        return <MoneyText value={getDebtDisplayAmount(row)} compact tone={debtStatusFilter === 'collected' || periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />;
+        return row.hasReview && row.debtAmount <= 0 && debtStatusFilter !== 'collected'
+          ? <span title="Khoản chưa xác minh không được cộng vào nợ chắc chắn">—</span>
+          : <MoneyText value={getDebtDisplayAmount(row)} compact tone={debtStatusFilter === 'collected' || periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />;
       },
     },
     {
@@ -618,13 +565,13 @@ export default function FinanceTab({
                 <Button intent="primary" variant="outline" size="sm" onClick={() => onViewInvoice(receipt)}>Biên lai</Button>
                 {canCreateDocuments && <button type="button" aria-label="Thêm phiếu thu" title="Thêm phiếu thu" onClick={() => onShowFAB('income', makePaymentDraft(row))} style={{ width: 34, height: 34, padding: 0, borderRadius: 10, background: '#ecfdf5', border: '1px solid #bbf7d0', color: '#047857', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><ReceiptText size={15} /></button>}
               </>
-            ) : isCurrentDebtPeriod && !row.isInactive && (actionStatus === 'due' || actionStatus === 'overdue') ? (
+            ) : row.actionPeriod && canCreateDocuments && (actionStatus === 'due' || actionStatus === 'overdue') ? (
               <>
                 <button
                   type="button"
-                  aria-label="Thu phí"
-                  title="Thu phí"
-                  onClick={() => onShowFAB('income', makePaymentDraft(row))}
+                  aria-label="Thu học phí"
+                  title="Thu học phí"
+                  onClick={() => void collectTuition(row)}
                   style={{ width: 34, height: 34, padding: 0, borderRadius: 10, background: '#ecfdf5', border: '1px solid #bbf7d0', color: '#047857', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
                 >
                   <ReceiptText size={15} />
@@ -635,7 +582,7 @@ export default function FinanceTab({
                     href={`https://zalo.me/${zaloPhone}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => copyMsg(s.id, makeZaloMsg(s, amount))}
+                    onClick={() => copyMsg(s.id, makeZaloMsg(s, Number(row.actionPeriod?.balance || 0)))}
                     aria-label={copiedId === s.id ? 'Đã copy tin nhắn' : 'Copy tin nhắn và mở Zalo'}
                     title={copiedId === s.id ? 'Đã copy tin nhắn' : 'Copy tin nhắn và mở Zalo'}
                     style={{ width: 34, height: 34, padding: 0, borderRadius: 10, border: `1px solid ${copiedId === s.id ? '#a7f3d0' : '#bfdbfe'}`, background: copiedId === s.id ? '#ecfdf5' : '#eef6ff', color: copiedId === s.id ? '#059669' : '#0068ff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}
@@ -651,12 +598,12 @@ export default function FinanceTab({
         );
       },
     },
-  ], [baseTuition, canCreateDocuments, copiedId, copyMsg, debtStatusFilter, getDebtDisplayAmount, getDebtPeriodAmount, getDebtPeriodPayment, getDebtPeriodStatus, isCurrentDebtPeriod, makePaymentDraft, makeZaloMsg, onShowFAB, onViewInvoice]);
+  ], [baseTuition, canCreateDocuments, collectTuition, copiedId, copyMsg, debtStatusFilter, getDebtDisplayAmount, getDebtPeriodAmount, getDebtPeriodPayment, getDebtPeriodStatus, makePaymentDraft, makeZaloMsg, onShowFAB, onViewInvoice]);
 
   const ledgerColumns = useMemo(() => [
     {
       key: 'date',
-      label: 'Ngày',
+      label: 'Ngày thu',
       width: '11%',
       render: (_: unknown, p: Payment) => <DateText value={p.date} />,
     },
@@ -671,7 +618,7 @@ export default function FinanceTab({
             <p style={{ margin: 0, fontSize: 13, fontWeight: 900, color: st ? '#4f46e5' : '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {capitalizeName(p.studentName) || '—'}
             </p>
-            {p.status === 'draft' && <StatusBadge domain="general" status="draft" label="Chờ xác nhận" tone="warning" />}
+            {p.status === 'draft' && <StatusBadge domain="general" status="draft" label="Phiếu chưa xác nhận" tone="warning" />}
             {p.status === 'voided' && <StatusBadge domain="general" status="voided" label="Đã hủy" tone="danger" />}
             {Number(p.adjustmentCount || 0) > 0 && <StatusBadge domain="general" status="adjusted" label={`${p.adjustmentCount} điều chỉnh`} tone="info" />}
           </div>
@@ -689,7 +636,7 @@ export default function FinanceTab({
     },
     {
       key: 'period',
-      label: 'Kỳ phí',
+      label: 'Tháng học phí',
       align: 'center' as const,
       width: '11%',
       render: (_: unknown, p: Payment) => {
@@ -744,7 +691,7 @@ export default function FinanceTab({
   const expenseColumns = useMemo(() => [
     {
       key: 'date',
-      label: 'Ngày',
+      label: 'Ngày chi',
       width: '12%',
       render: (_: unknown, e: Expense) => <DateText value={e.date} />,
     },
@@ -757,7 +704,7 @@ export default function FinanceTab({
           <span style={{ display: 'block', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 900, color: '#0f172a' }}>
             {e.description || '—'}
           </span>
-          {e.status === 'draft' && <StatusBadge domain="general" status="draft" label="Chờ xác nhận" tone="warning" />}
+          {e.status === 'draft' && <StatusBadge domain="general" status="draft" label="Phiếu chưa xác nhận" tone="warning" />}
           {e.status === 'voided' && <StatusBadge domain="general" status="voided" label="Đã hủy" tone="danger" />}
         </div>
       ),
@@ -821,7 +768,7 @@ export default function FinanceTab({
     <>
       {finSub === 'debt' && (
         <>
-          <MonthSelect value={debtPeriodValue} allowAll={false} onChange={v => { setFMo(v); setFSt('all'); setPgF(1); }} />
+          <MonthSelect value={debtPeriodValue} allLabel="Tất cả kỳ" title="Phạm vi kỳ học phí" onChange={v => { setFMo(v); setFSt('all'); setPgF(1); }} />
           <div className="finance-desktop-only">
             <Select value={fFC} onChange={v => { setFFC(v); setPgF(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
@@ -840,7 +787,7 @@ export default function FinanceTab({
       )}
       {finSub === 'ledger' && (
         <>
-          <MonthSelect value={lFilterMo} onChange={v => { setLFilterMo(v); setPgLedger(1); }} />
+          <MonthSelect allLabel="Tháng thu" title="Tháng thu" value={lFilterMo} onChange={v => { setLFilterMo(v); setPgLedger(1); }} />
           <div className="finance-desktop-only">
             <Select value={lFilterCls} onChange={v => { setLFilterCls(v); setPgLedger(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
@@ -854,7 +801,7 @@ export default function FinanceTab({
       )}
       {finSub === 'expense' && (
         <>
-          <MonthSelect value={eFilterMo} onChange={v => { setEFilterMo(v); setPgExpense(1); }} />
+          <MonthSelect allLabel="Tháng chi" title="Tháng chi" value={eFilterMo} onChange={v => { setEFilterMo(v); setPgExpense(1); }} />
           <Select value={eFilterSpender} onChange={v => { setEFilterSpender(v); setPgExpense(1); }} options={expenseSpenderOptions} size="md" style={{ width: 128, minWidth: 112 }} />
         </>
       )}
@@ -899,9 +846,7 @@ export default function FinanceTab({
         ) : undefined}
       >
         {financeTabs}
-        <div className="finance-toolbar-filters">
-          {financeFilterRow}
-        </div>
+        <div className="finance-toolbar-filters">{financeFilterRow}</div>
       </PageToolbar>
 
       {finSub === 'debt' && (
@@ -909,22 +854,22 @@ export default function FinanceTab({
           <ActionableKpi
             icon={TrendingUp}
             value={<MoneyText value={collectedAmount} compact tone="success" />}
-            label="Đã thu trong tháng"
+            label={`Đã thu T${selectedDebtMonth.m}/${selectedDebtMonth.y}`}
             sub={`${selectedMonthPayments.length} phiếu theo ngày thu`}
             tone="success"
-            onClick={() => focusDebtStatus('collected')}
-            actionLabel="Lọc đã thu"
+            onClick={() => { setLFilterMo(`${String(selectedDebtMonth.m).padStart(2, '0')}/${selectedDebtMonth.y}`); setLFilterCls(fFC); setLedgerQuery(qF); setFinanceSubtab?.('ledger'); }}
+            actionLabel="Xem phiếu thu theo ngày thu"
           />
           <ActionableKpi
             icon={Wallet}
-            value={<MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
+            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
             label="Tổng cần thu"
             sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
             tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
           />
           <ActionableKpi
             icon={Wallet}
-            value={<MoneyText value={financeSummary.dueAmount} compact tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'} />}
+            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.dueAmount} compact tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'} />}
             label="Đến hạn"
             sub={`${financeSummary.dueStudentCount} học sinh · ${financeSummary.dueCycleCount} kỳ`}
             tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'}
@@ -933,7 +878,7 @@ export default function FinanceTab({
           />
           <ActionableKpi
             icon={TrendingDown}
-            value={<MoneyText value={financeSummary.overdueAmount} compact tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'} />}
+            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.overdueAmount} compact tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'} />}
             label="Quá hạn"
             sub={`${financeSummary.overdueStudentCount} học sinh · ${financeSummary.overdueCycleCount} kỳ`}
             tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'}
@@ -974,23 +919,17 @@ export default function FinanceTab({
               const receipt = getDebtPeriodPayment(row);
               const amount = getDebtDisplayAmount(row);
               const actionAmount = amount || row.debtAmount || baseTuition;
-              const collectible = row.account.oldestUnpaidCollectibleCycle;
-              const monthlyMonth = row.monthlyPeriod ? getTuitionPeriodMonth(row.monthlyPeriod) : undefined;
               const sessionLabel = row.monthlyModel
-                ? (monthlyMonth ? `Kỳ T${monthlyMonth.m}/${monthlyMonth.y} · buổi tham khảo` : 'Kỳ học phí hiện tại')
-                : row.target
-                ? collectible && collectible.cycleIndex !== row.currentCycleIndex
-                  ? `Cần thu CK${collectible.cycleIndex} · hiện CK${row.currentCycleIndex} ${row.done}/${row.target} buổi`
-                  : `CK${row.currentCycleIndex} · ${row.done}/${row.target} buổi${row.unpaidCycleCount > 1 ? ` · ${row.unpaidCycleCount} kỳ cần thu` : ''}`
-                : 'Chưa có lịch';
+                ? `${row.monthlyOpenPeriods.length} kỳ`
+                : `${row.unpaidCycleCount} kỳ`;
               const classId = s.classId || 'HS';
               return (
                 <MobileRecordRow
                   key={`${s.id}-debt-card`}
                   marker={<MobileRecordMarker tone={meta.tone}>{classId}</MobileRecordMarker>}
                   title={capitalizeName(s.name)}
-                  right={<MoneyText value={amount} compact tone={periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />}
-                  meta={`Kỳ HP T${selectedDebtMonth.m}/${selectedDebtMonth.y} · ${sessionLabel}`}
+                  right={row.hasReview && row.debtAmount <= 0 && debtStatusFilter !== 'collected' ? <span>—</span> : <MoneyText value={amount} compact tone={periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />}
+                  meta={`${debtPeriodValue ? `Kỳ T${selectedDebtMonth.m}/${selectedDebtMonth.y}` : 'Tất cả kỳ'} · ${sessionLabel}`}
                   note={<StatusBadge domain="tuition" status={periodStatus} label={meta.label} tone={meta.tone} />}
                   tone={meta.tone}
                   muted={row.isInactive}
@@ -1004,9 +943,9 @@ export default function FinanceTab({
                           </MobileRecordTextAction>
                           {canCreateDocuments && <MobileRecordAction title="Thêm phiếu thu" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}><ReceiptText size={15} /></MobileRecordAction>}
                         </>
-                      ) : isCurrentDebtPeriod && !row.isInactive && (actionStatus === 'due' || actionStatus === 'overdue') ? (
+                      ) : row.actionPeriod && canCreateDocuments && (actionStatus === 'due' || actionStatus === 'overdue') ? (
                         <>
-                          <MobileRecordAction title="Thu phí" tone="success" onClick={() => onShowFAB('income', makePaymentDraft(row))}>
+                          <MobileRecordAction title="Thu học phí" tone="success" onClick={() => void collectTuition(row)}>
                             <ReceiptText size={15} />
                           </MobileRecordAction>
                           {zaloPhone.length >= 9 && (
@@ -1014,7 +953,7 @@ export default function FinanceTab({
                               title={copiedId === s.id ? 'Đã copy tin nhắn' : 'Nhắc phí Zalo'}
                               tone={copiedId === s.id ? 'success' : 'zalo'}
                               onClick={() => {
-                                copyMsg(s.id, makeZaloMsg(s, actionAmount));
+                                copyMsg(s.id, makeZaloMsg(s, Number(row.actionPeriod?.balance || 0)));
                                 window.open(`https://zalo.me/${zaloPhone}`, '_blank', 'noopener,noreferrer');
                               }}
                             >

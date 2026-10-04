@@ -60,7 +60,11 @@ function txStudents(raw: any[], tl: string[]): Student[] {
 
 export function txPayments(raw: any[], hs: Student[]): Payment[] {
   return raw.map((p, i) => {
-    const rawDate    = String(p.NgayThu || p['Ngày thu'] || p['Ngày CT'] || p.date || '').replace(/\//g, '').replace(/\s.*/,'');
+    // Firestore canonical receipts use paidDate.  Keep the legacy aliases for
+    // imported snapshots, but never drop a receipt date when the adapter
+    // returns the canonical field directly.
+    const rawPaymentDate = p.NgayThu || p['Ngày thu'] || p['Ngày CT'] || p.date || p.paidDate || p.PaidDate || '';
+    const rawDate    = String(rawPaymentDate).replace(/\//g, '').replace(/\s.*/, '');
     const maHS       = String(p.MaHS || p['Mã HS'] || p.studentId || 'X').trim();
     const fallbackId = `PT-${rawDate || '0'}-${maHS}-${i}`;
     const d          = p.MaPhieuThu || p['Mã phiếu thu'] || p['Số hiệu CT'] || p.docNum || fallbackId;
@@ -68,7 +72,7 @@ export function txPayments(raw: any[], hs: Student[]): Payment[] {
       id:          String(d),
       // B4 FIX: formatDate normalises any GAS date format (ISO / DD/MM/YYYY / ISO+T)
       // to DD/MM/YYYY so filteredLedger regex filter never misses a record.
-      date:        formatDate(String(p.NgayThu || p['Ngày thu'] || p['Ngày CT'] || p.date || '')),
+      date:        formatDate(String(rawPaymentDate)),
       docNum:      String(d),
       studentId:   maHS,
       studentName: String(p.studentName || hs.find(s => s.id === maHS)?.name || '?'),

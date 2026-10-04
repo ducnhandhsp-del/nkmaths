@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const admin = require('C:/Users/Admin/QUAN_LY_TOAN_NK_FIREBASE/functions/node_modules/firebase-admin');
+const { isConfirmedPayment } = require('./tuitionPaymentStatus.cjs');
 
 const PROJECT = 'ltnk-prod-20260728';
 const mode = process.argv.includes('--apply') ? 'apply' : process.argv.includes('--verify') ? 'verify' : 'dry-run';
@@ -30,7 +31,6 @@ const isoDate = value => {
   const dmy = /^(\d{1,2})[\\/.\-](\d{1,2})[\\/.\-](\d{4})/.exec(raw);
   return dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : '';
 };
-const voided = payment => str(payment.status || 'confirmed').toLowerCase() === 'voided';
 const amount = payment => num(payment.amount || payment.soTien || payment.SoTien);
 const canonical = value => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -84,7 +84,7 @@ async function buildPlan(db) {
       target,
     }];
   });
-  const receiptUpdates = payments.filter(payment => !voided(payment)).flatMap(payment => {
+  const receiptUpdates = payments.filter(isConfirmedPayment).flatMap(payment => {
     const studentId = str(payment.studentId || payment.MaHS);
     const periodId = str(payment.tuitionPeriodId);
     const period = periodByKey.get(`${studentId}/${periodId}`);
@@ -103,7 +103,7 @@ async function buildPlan(db) {
       target,
     }];
   });
-  const confirmed = payments.filter(payment => !voided(payment));
+  const confirmed = payments.filter(isConfirmedPayment);
   const baseline = {
     confirmedReceiptCount: confirmed.length,
     confirmedReceiptTotal: confirmed.reduce((sum, payment) => sum + amount(payment), 0),
@@ -168,7 +168,7 @@ async function main() {
     const periods = await readAllPeriods(db, students);
     const periodMap = new Map(periods.map(period => [period.path, period]));
     const paymentMap = new Map(payments.map(payment => [payment.path || `payments/${payment.id}`, payment]));
-    const confirmed = payments.filter(payment => !voided(payment));
+    const confirmed = payments.filter(isConfirmedPayment);
     const liveTotal = confirmed.reduce((sum, payment) => sum + amount(payment), 0);
     if (confirmed.length !== plan.baseline.confirmedReceiptCount || liveTotal !== plan.baseline.confirmedReceiptTotal) fail('Live payment count/tổng tiền lệch dry-run; chạy lại dry-run.');
     const periodWrites = [];
@@ -183,7 +183,7 @@ async function main() {
     const paymentWrites = [];
     for (const item of plan.receiptUpdates) {
       const current = paymentMap.get(item.path);
-      if (!current || voided(current)) fail(`Phiếu ${item.paymentId} không còn hợp lệ.`);
+      if (!current || !isConfirmedPayment(current)) fail(`Phiếu ${item.paymentId} không còn ở trạng thái đã ghi nhận.`);
       if (str(current.tuitionPeriodId) !== item.tuitionPeriodId || amount(current) !== item.amount) fail(`Phiếu ${item.paymentId} đổi kỳ hoặc số tiền ngoài plan.`);
       if (sameMonth(current, item.target)) continue;
       const currentBefore = { tuitionMonth: num(current.tuitionMonth || current.thangHP || current.ThangHP), tuitionYear: num(current.tuitionYear || current.namHP || current.NamHP) };

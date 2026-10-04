@@ -265,6 +265,8 @@ export interface TuitionPeriodRecord {
   adjustmentTotal?: number;
   adjustmentReason?: string;
   adjustments?: Array<{ amountDelta: number; effectiveDate: string; status?: string; reason?: string }>;
+  legacyCycleOverride?: { cycleId?: string; ordinal?: number; amount?: number; source?: string };
+  legacyMetadata?: Array<{ month?: number; year?: number; paymentId?: string; amount?: number; priority?: string }>;
   amountPaid: number;
   refundedAmount: number;
   balance: number;
@@ -272,6 +274,8 @@ export interface TuitionPeriodRecord {
   classId?: string;
   className?: string;
   version: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type TechnicalIssueTarget =

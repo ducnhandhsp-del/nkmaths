@@ -19,15 +19,13 @@ import {
   calcStudentAbsenceStreak,
   calcStudentAttendance,
   getAttendanceRisk,
-  getTuitionAccountState,
-  hasLegacyTuitionEvidence,
   getPaymentReceiptPeriod,
   isConfirmedPayment,
   normalizeAttendanceStatus,
 } from './measures';
 import { ActionableKpi, ActionableKpiGrid, EmptyState, MoneyText, PageToolbar } from './uiSystem';
 import type { Student, Payment, Expense, TeachingLog, TrainingSub, OperationsSub, FinanceSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
-import { buildTuitionAsOfReport, summarizeTuitionRows } from './monthlyTuitionReporting';
+import { buildFinanceDebtScope, isCollectibleDebt } from './financeDebtScope';
 
 const DAYS_VN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const CA_MINS: Record<string, number> = {
@@ -272,50 +270,26 @@ export default function OverviewTab({
 }: Props) {
   const [quickOpen, setQuickOpen] = useState(false);
   const activeStudents = useMemo(() => students.filter(isStudentActive), [students]);
-  const tuitionStates = useMemo(() => students.map(student => getTuitionAccountState({
-    student,
-    classes: uClasses,
-    payments,
-    tlogs,
-    baseTuition,
-  })), [baseTuition, payments, students, tlogs, uClasses]);
-  const monthlyTuitionReport = useMemo(() => tuitionPeriods.length > 0 ? buildTuitionAsOfReport({
-    asOfDate: toISO(new Date()),
+  const debtScope = useMemo(() => buildFinanceDebtScope({
+    month: '',
     students,
     agreements: tuitionAgreements,
     periods: tuitionPeriods,
     payments,
     expenses,
-  }) : null, [expenses, payments, students, tuitionAgreements, tuitionPeriods]);
-  const monthlyStudentIds = useMemo(() => new Set(
-    tuitionPeriods.map(period => String(period.studentId || '')),
-  ), [tuitionPeriods]);
-  const billableStudents = useMemo(() => activeStudents.filter(student => {
-    if (monthlyStudentIds.has(student.id)) return (monthlyTuitionReport?.rows || []).some(row => row.studentId === student.id);
-    return hasLegacyTuitionEvidence(student.id, payments, tlogs)
-      && tuitionStates.find(state => state.student.id === student.id)?.billable;
-  }), [activeStudents, monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
+  }), [expenses, payments, students, tuitionAgreements, tuitionPeriods]);
+  const billableStudents = useMemo(() => students.filter(student => debtScope.rowsByStudent.has(student.id)), [students, debtScope]);
   const unpaidStudents = useMemo(() => {
-    const monthlyStudents = activeStudents.filter(student => monthlyStudentIds.has(student.id));
-    const monthlyUnpaid = monthlyStudents.filter(student => {
-      const summary = summarizeTuitionRows(student.id, monthlyTuitionReport?.rows || [], true);
-      return summary.outstanding > 0 && summary.status !== 'needs_review';
-    });
-    const legacyUnpaid = tuitionStates
-      .filter(state => !monthlyStudentIds.has(state.student.id)
-        && hasLegacyTuitionEvidence(state.student.id, payments, tlogs)
-        && (state.status === 'due' || state.status === 'overdue'))
-      .map(state => state.student);
-    return [...monthlyUnpaid, ...legacyUnpaid];
-  }, [activeStudents, monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
-  const debtAmount = useMemo(() => {
-    const monthlyAmount = monthlyTuitionReport?.totalBalance || 0;
-    const legacyAmount = tuitionStates
-      .filter(state => !monthlyStudentIds.has(state.student.id)
-        && hasLegacyTuitionEvidence(state.student.id, payments, tlogs))
-      .reduce((sum, state) => sum + state.totalOutstandingAmount, 0);
-    return monthlyAmount + legacyAmount;
-  }, [monthlyStudentIds, monthlyTuitionReport, payments, tlogs, tuitionStates]);
+    const ids = new Set(debtScope.rows.filter(isCollectibleDebt).map(row => row.studentId));
+    return students.filter(student => ids.has(student.id));
+  }, [students, debtScope]);
+  const debtAmount = useMemo(() => debtScope.rows.filter(isCollectibleDebt).reduce((sum, row) => sum + row.balance, 0), [debtScope]);
+  const debtReviewCount = useMemo(() => students.filter(student => {
+    const rows = debtScope.rowsByStudent.get(student.id) || [];
+    return rows.some(row => row.requiresReview || row.overpayment > 0)
+      || !tuitionAgreements.some(agreement => agreement.studentId === student.id)
+      || !tuitionPeriods.some(period => period.studentId === student.id);
+  }).length, [students, debtScope, tuitionAgreements, tuitionPeriods]);
 
   const activeClasses = useMemo(
     () => uClasses.filter(c => !['inactive', 'nghi', 'da nghi', 'dong'].includes(norm(c.status || c.TrangThai))),
@@ -411,6 +385,7 @@ export default function OverviewTab({
     const missingSchedule = activeClasses.filter(c => getClassSlots(c).length === 0).length;
 
     return [
+      debtReviewCount > 0 && { id: 'debt-review', tone: '#f59e0b', title: `${debtReviewCount} hồ sơ học phí cần kiểm tra`, sub: 'Đối chiếu thỏa thuận và kỳ tháng trước khi xác nhận công nợ', onClick: () => goFinance('debt') },
       dueUnrecordedToday.length > 0 && { id: 'attendance', tone: '#6366f1', title: `${dueUnrecordedToday.length} buổi đã tới giờ chưa ghi`, sub: 'Mở lịch dạy để ghi ngay', onClick: () => goOperations('schedule') },
       unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
       unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
@@ -418,7 +393,7 @@ export default function OverviewTab({
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
       frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },
     ].filter(Boolean) as { id: string; tone: string; title: string; sub: React.ReactNode; onClick: () => void }[];
-  }, [activeClasses, activeStudents, curMo, debtAmount, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
+  }, [activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
 
   const renderQuickAdd = (className: string) => (
     <div className={className} style={{ position: 'relative' }}>
@@ -531,9 +506,9 @@ export default function OverviewTab({
           />
           <ActionableKpi
             icon={AlertTriangle}
-            value={<MoneyText value={debtAmount} compact tone={debtAmount > 0 ? 'danger' : 'success'} />}
+            value={tuitionPeriods.length ? <MoneyText value={debtAmount} compact tone={debtAmount > 0 ? 'danger' : 'success'} /> : '—'}
             label="Học phí cần thu"
-            sub={debtAmount > 0 ? `${unpaidStudents.length}/${billableStudents.length} học sinh cần thu` : 'Không có học sinh cần thu'}
+            sub={debtReviewCount > 0 ? `${unpaidStudents.length} học sinh cần thu · ${debtReviewCount} cần kiểm tra` : debtAmount > 0 ? `${unpaidStudents.length}/${billableStudents.length} học sinh cần thu` : 'Không có học sinh cần thu'}
             tone={debtAmount > 0 ? 'danger' : 'success'}
             onClick={() => goFinance('debt')}
             actionLabel="Xem"

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const admin = require('C:/Users/Admin/QUAN_LY_TOAN_NK_FIREBASE/functions/node_modules/firebase-admin');
+const { isConfirmedPayment } = require('./tuitionPaymentStatus.cjs');
 
 const args = process.argv.slice(2);
 const arg = name => { const index = args.indexOf(name); return index >= 0 ? String(args[index + 1] || '') : ''; };
@@ -33,7 +34,6 @@ function isoDate(value) {
 }
 function addDays(value, days) { const date = new Date(`${value}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); }
 function paymentAmount(payment) { return num(payment.amount || payment.soTien || payment.SoTien); }
-function paymentVoided(payment) { return str(payment.status || 'confirmed').toLowerCase() === 'voided'; }
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
@@ -77,7 +77,7 @@ async function main() {
     }
     const [payments, agreements] = await Promise.all([readCollection(db, 'payments'), readCollection(db, 'tuitionAgreements')]);
     const livePayments = new Map(payments.map(item => [item.id, item]));
-    const liveConfirmed = payments.filter(item => !paymentVoided(item));
+    const liveConfirmed = payments.filter(isConfirmedPayment);
     const liveTotal = liveConfirmed.reduce((sum, item) => sum + paymentAmount(item), 0);
     if (liveConfirmed.length !== report.totals.confirmedReceiptCount || liveTotal !== report.totals.confirmedReceiptTotal) fail('Live payment count/total differs from dry-run; run dry-run again.');
     const periodPaths = (report.periods || []).map(item => item.path);
@@ -92,7 +92,7 @@ async function main() {
     for (const mapping of mappingRows) {
       const payment = livePayments.get(mapping.paymentId);
       if (!payment) fail(`Không tìm thấy phiếu ${mapping.paymentId} trong production.`);
-      if (paymentVoided(payment)) fail(`Phiếu ${mapping.paymentId} đã voided sau dry-run.`);
+      if (!isConfirmedPayment(payment)) fail(`Phiếu ${mapping.paymentId} chưa ở trạng thái đã ghi nhận sau dry-run.`);
       if (paymentAmount(payment) !== num(mapping.amount)) fail(`Số tiền phiếu ${mapping.paymentId} thay đổi sau dry-run.`);
       const expectedPath = `tuitionAccounts/${mapping.studentId}/periods/${mapping.candidatePeriodId}`;
       if (!periodByStudentAndId.has(`${mapping.studentId}/${mapping.candidatePeriodId}`)) fail(`Mapping ${mapping.paymentId} trỏ tới kỳ không có trong plan.`);

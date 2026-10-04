@@ -69,6 +69,8 @@ Neu tai lieu khac mau thuan voi nhom tren, dung nhom canonical va kiem tra code/
 
 ### Tai chinh
 
+- [Spec sửa Học phí, giữ UI production — 04/10/2026](../specs/FINANCE_PRODUCTION_UI_PRESERVATION_AND_WORKFLOW_FIX_SPEC_2026_10_04.md) — đặc tả hiện hành cho thuật ngữ/cơ chế, thay yêu cầu redesign staging; chưa phải release.
+
 - `docs/specs/FINANCE_FULL_SCREEN_AUDIT_SPEC_2026_10_03.md` — Audit Công nợ/Phiếu thu/Phiếu chi, sửa phiếu trực tiếp và hồ sơ bàn giao model review.
 - `docs/specs/FIREBASE_GATE_F_FINANCE_REPORT_2026_07_18.md`
 - `docs/specs/TUITION_CYCLE_BUSINESS_DECISION_SPEC.md`

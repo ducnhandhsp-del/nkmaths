@@ -347,6 +347,16 @@ assert.equal(
 assert.equal(enrollmentState.outstandingAmount, 0, 'partial enrollment payment does not create automatic carry-over debt');
 assert.equal(enrollmentState.amount, 300000, 'paid enrollment month shows the actual paid amount');
 
+const legacyCycleEnrollmentState = getTuitionAccountState({
+  student: baseStudent,
+  classes: [twoSlotClass],
+  payments: [{ ...enrollmentPayment, tuitionCycleId: 'cycle-001' }],
+  tlogs: [],
+  baseTuition: 600000,
+});
+assert.equal(legacyCycleEnrollmentState.cycles[0]?.status, 'paid', 'legacy enrollment cycle accepts a lower confirmed tuition amount');
+assert.equal(legacyCycleEnrollmentState.totalOutstandingAmount, 0, 'legacy enrollment cycle does not create a false shortfall');
+
 const nextMonthState = getMonthlyTuitionState({
   student: baseStudent,
   period: { m: 7, y: 2026 },

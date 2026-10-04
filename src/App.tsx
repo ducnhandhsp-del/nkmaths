@@ -338,7 +338,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     ? !(['training', 'enrollment', 'operations', 'finance'] as const).every(domainWriteReady)
     : false;
   const scoresWritesLocked = backendConfig.profile === 'firebase' ? !domainWriteReady('scores') : false;
-  const financeCanCreate = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.create');
+  const financeCanCreate = backendConfig.profile !== 'firebase' || (hasActionCapability(capabilities, 'finance.create') && hasActionCapability(capabilities, 'finance.confirm') && domainWriteReady('finance'));
   const financeCanEdit = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.edit');
   const financeCanConfirm = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.confirm');
   const financeCanVoid = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.void');
@@ -538,11 +538,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       d.setPgD(1);
     }
     if (screen === 'finance') {
-      d.setQF('');
-      d.setFTch('');
-      d.setFFC('');
-      d.setFMo(`${String(d.curMo).padStart(2, '0')}/${d.curYr}`);
-      d.setFSt(financeSubtab === 'debt' ? 'all' : '');
+      // Preserve the user's scope; initial debt scope is all monthly periods.
       d.setPgF(1);
     }
   }, [screen, trainingSubtab, operationsSubtab, financeSubtab, reportsSubtab]);
@@ -821,11 +817,10 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             {screen === 'finance' && (
               <ErrorBoundary fallbackLabel="Tài chính">
                 <FinanceTab
-                  key={financeSubtab}
                   financeSubtab={financeSubtab}
                   setFinanceSubtab={setFinanceSubtab}
                   payments={payments} expenses={expenses}
-                  students={students} uClasses={uClasses} tlogs={tlogs} tuitionPeriods={tuitionPeriods}
+                  students={students} uClasses={uClasses} tlogs={tlogs} tuitionPeriods={tuitionPeriods} tuitionAgreements={tuitionAgreements}
                   curMo={d.curMo} curYr={d.curYr}
                   qF={d.qF} setQF={d.setQF} fMo={d.fMo} setFMo={d.setFMo}
                   fTch={d.fTch} setFTch={d.setFTch} fFC={d.fFC} setFFC={d.setFFC}
@@ -950,6 +945,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         editingPayment={d.editPayment}
         initialPayment={paymentDraft}
         canConfirm={financeCanConfirm}
+        canSave={d.editPayment?.status === 'confirmed' ? financeCanEdit && domainWriteReady('finance') : financeCanCreate}
       />
       <ExpenseFormModal
         open={showExpense}
@@ -959,6 +955,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onSave={d.handleSaveExpense}
         editingExpense={d.editExpense}
         canConfirm={financeCanConfirm}
+        canSave={d.editExpense?.status === 'confirmed' ? financeCanEdit && domainWriteReady('finance') : financeCanCreate}
       />
       <FinanceAdjustmentModal
         open={!!adjustmentPayment}
@@ -1020,7 +1017,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, name:`${expense.description} (${expense.docNum})` }); } : undefined}
       />}
       {vFinance   && <FinanceDetailModal
-        student={vFinance} classes={uClasses} payments={payments} tlogs={tlogs} baseTuition={baseTuition}
+        student={vFinance} classes={uClasses} payments={payments} expenses={expenses} tlogs={tlogs} tuitionPeriods={tuitionPeriods} baseTuition={baseTuition}
         onCollectFee={financeCanCreate ? draft => { setVFinance(null); d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
         onViewInvoice={(payment, view = 'detail') => { setVFinance(null); d.setVInvoice(payment, view); }}
         onClose={() => setVFinance(null)}
