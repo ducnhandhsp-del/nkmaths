@@ -273,7 +273,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [baseTuition,  setBaseTuition]  = useState<number>(_saved.current?.baseTuition  ?? FEE_DEFAULT);
   const [schoolYear,   setSchoolYear]   = useState<string>(_saved.current?.schoolYear   ?? '2026-2027');
   const [tuitionDueDay, setTuitionDueDay] = useState<number>(_saved.current?.tuitionDueDay ?? 15);
-  const [, setZaloTpl] = useState<string>(_saved.current?.zaloTpl ?? 'Chào phụ huynh em [Ten], LỚP TOÁN NK thông báo học phí theo chu kỳ học hiện tại của em đang cần thu [SoTien]. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.');
+  const [zaloTpl, setZaloTpl] = useState<string>(_saved.current?.zaloTpl ?? 'Chào phụ huynh em [Ten], LỚP TOÁN NK thông báo học phí theo chu kỳ học hiện tại của em đang cần thu [SoTien]. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.');
   const [scriptUrl]    = useState<string>(_saved.current?.scriptUrl    ?? SCRIPT_URL_DEFAULT);
   const [centerName,   setCenterName]   = useState<string>(_saved.current?.centerName   ?? 'LỚP TOÁN NK');
   const [teacher,      setTeacher]      = useState<string>(_saved.current?.teacher      ?? 'LÊ ĐỨC NHÂN');
@@ -354,9 +354,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     await loadData({ mode: 'background', reason: 'mutation' });
   }, [capabilitiesError, firebaseReportsWrite, firebaseSettingsWritable, loadData]);
   const rebuildTuitionMonthlySnapshot = useCallback(async (monthKey: string) => {
-    if (!financeCanReconcile || !firebaseReportsWrite) throw new Error(capabilitiesError || 'Bạn không có quyền chốt snapshot công nợ.');
+    if (!financeCanReconcile || !firebaseReportsWrite) throw new Error(capabilitiesError || 'Bạn không có quyền cập nhật báo cáo công nợ.');
     const result = await firebaseReportsWrite.rebuildTuitionMonthlySnapshot(monthKey);
-    toast.success(result?.quality === 'best_effort' ? 'Đã chốt snapshot công nợ. Xem chi tiết dữ liệu legacy tại Cài đặt > Cảnh báo kỹ thuật.' : 'Đã chốt snapshot công nợ.');
+    toast.success(result?.quality === 'best_effort' ? 'Đã cập nhật báo cáo công nợ. Một số kỳ cũ cần bổ sung thông tin; xem tại Cài đặt > Dữ liệu cần kiểm tra.' : 'Đã cập nhật báo cáo công nợ.');
     await loadData({ mode: 'background', reason: 'mutation' });
     return result;
   }, [capabilitiesError, financeCanReconcile, firebaseReportsWrite, loadData]);
@@ -879,6 +879,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   schoolYear={schoolYear}   setSchoolYear={setSchoolYear}
                   tuitionDueDay={tuitionDueDay} setTuitionDueDay={setTuitionDueDay}
                   setZaloTpl={setZaloTpl}
+                  sharedZaloTemplate={zaloTpl}
                   bankId={bankId}           setBankId={setBankId}
                   accountNo={accountNo}     setAccountNo={setAccountNo}
                   accountName={accountName} setAccountName={setAccountName}
@@ -918,7 +919,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         open={showStudent}
         onClose={() => { setShowStudent(false); d.setEditStudent(null); }}
         editing={d.editStudent} uniqueClasses={uClasses} uniqueBranches={d.uniqueBranches}
-        isSaving={d.isSaving('student')} onSave={(f) => { setShowStudent(false); d.setEditStudent(null); return d.handleSaveStudent(f); }}
+        isSaving={d.isSaving('student')} onSave={async (f) => { await d.handleSaveStudent(f); setShowStudent(false); d.setEditStudent(null); }}
         existingIds={students.map(s => s.id)}
       />
       <ClassModal
@@ -958,14 +959,13 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onClose={() => { setShowDiary(false); d.setEditDiary(null); setPreselectedDiaryClass(''); setPreselectedDiaryDate(''); setPreselectedDiaryCaDay(''); }}
         uniqueClasses={uClasses} students={students} isSaving={d.isSaving('lesson')}
         leaveRequests={leaveRequests}
-        onSave={(f) => {
-          // Đóng modal ngay lập tức — save chạy background, toast báo kết quả
+        onSave={async (f) => {
+          await d.handleSaveDiary(f);
           setShowDiary(false);
           d.setEditDiary(null);
           setPreselectedDiaryClass('');
           setPreselectedDiaryDate('');
           setPreselectedDiaryCaDay('');
-          return d.handleSaveDiary(f);
         }}
         editingLog={d.editDiary} caDayOptions={caDayOptions}
         preselectedClassId={preselectedDiaryClass}
@@ -994,7 +994,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses}
         onEditDraft={d.vInvoice.status === 'draft' && financeCanCreate ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
         onEditConfirmed={d.vInvoice.status === 'confirmed' && financeCanEdit ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
-        onVoid={financeCanVoid && (d.vInvoice.status === 'draft' || (d.vInvoice.status === 'confirmed' && !d.vInvoice.adjustmentCount)) ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setDelTarget({ type:'payment', id:payment.docNum, name:`${payment.studentName} (${payment.docNum})` }); } : undefined}
+        onVoid={financeCanVoid && (d.vInvoice.status === 'draft' || (d.vInvoice.status === 'confirmed' && !d.vInvoice.adjustmentCount)) ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setDelTarget({ type:'payment', id:payment.docNum, expectedVersion:payment.version, name:`${payment.studentName} (${payment.docNum})` }); } : undefined}
       />}
       {vExpense   && <ExpenseModal
         expense={vExpense}
@@ -1003,7 +1003,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         initialView={expenseInitialView}
         onEditDraft={vExpense.sourceType === 'expense' && vExpense.status === 'draft' && financeCanCreate ? () => { const expense = vExpense; setVExpense(null); d.setEditExpense(expense); setShowExpense(true); } : undefined}
         onEditConfirmed={vExpense.sourceType === 'expense' && vExpense.status === 'confirmed' && financeCanEdit ? () => { const expense = vExpense; setVExpense(null); d.setEditExpense(expense); setShowExpense(true); } : undefined}
-        onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, name:`${expense.description} (${expense.docNum})` }); } : undefined}
+        onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, expectedVersion:expense.version, name:`${expense.description} (${expense.docNum})` }); } : undefined}
       />}
       {vFinance   && <FinanceDetailModal
         student={vFinance} classes={uClasses} payments={payments} expenses={expenses} tlogs={tlogs} tuitionPeriods={tuitionPeriods} baseTuition={baseTuition}
@@ -1011,7 +1011,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onViewInvoice={(payment, view = 'detail') => { setVFinance(null); d.setVInvoice(payment, view); }}
         onClose={() => setVFinance(null)}
       />}
-      {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={(reason) => { d.handleDelete({ ...delTarget!, reason }); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
+      {delTarget  && <DeleteModal target={delTarget} onClose={() => setDelTarget(null)} onConfirm={async (reason) => { await d.handleDelete({ ...delTarget!, reason }); setDelTarget(null); }} isSaving={d.isSaving('delete')} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { FirebaseClientConfig } from '../../../firebase/config';
 import { invokeAdminCallable } from '../../../firebase/callable';
+import { classifyEntityReadBack } from '../../../writeVerification';
 
 type Row=Record<string,any>;
 const uuid=()=>crypto.randomUUID();
@@ -25,6 +26,27 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
   const acknowledged = financeWriteCollection
     ? await financeWriteReadBack(config, financeWriteCollection, result)
     : result;
+  const entityCollection = ({
+   saveStudent:'students', saveTeacher:'teachers', saveClass:'classes',
+   deactivateStudent:'students', deactivateTeacher:'teachers', deactivateClass:'classes',
+   saveLesson:'lessonSessions', saveLeaveRequest:'leaveRequests', voidLesson:'lessonSessions',
+   voidPayment:'payments', voidExpense:'expenses',
+   saveAssessment:'assessments', saveScores:'assessments', reopenAssessment:'assessments',
+   voidAssessment:'assessments', syncAssessmentRoster:'assessments',
+   saveAppSettings:'settings',
+  } as Record<string,string>)[action] || '';
+  if(entityCollection) {
+   const {getAdminFirestore}=await import('../../../firebase/firestore');
+   const {doc,getDocFromServer}=await import('firebase/firestore');
+   const db=await getAdminFirestore(config);
+   const snap=await getDocFromServer(doc(db,entityCollection,result.id));
+   const verification=classifyEntityReadBack(snap.exists(),snap.get('version'),result.version);
+   if(verification==='newer')throw Object.assign(new Error('Dữ liệu vừa lưu đã có thay đổi mới hơn. Giữ nội dung đang nhập, tải lại và đối chiếu trước khi sửa tiếp.'),{code:'functions/unavailable'});
+   if(verification!=='verified')throw Object.assign(new Error('Máy chủ đã nhận yêu cầu nhưng chưa xác minh được dữ liệu. Giữ form và tải lại để kiểm tra trước khi sửa nội dung.'),{code:'functions/unavailable'});
+   if(action.startsWith('void') && snap.get('status')!=='voided')throw Object.assign(new Error('Chưa xác minh được trạng thái hủy. Tải lại và kiểm tra trước khi thao tác tiếp.'),{code:'functions/unavailable'});
+   if(action.startsWith('deactivate') && snap.get('status')!=='inactive')throw Object.assign(new Error('Chưa xác minh được trạng thái ngừng hoạt động. Tải lại để kiểm tra.'),{code:'functions/unavailable'});
+   acknowledged.readBackVerified=true;
+  }
   pending.delete(key);
   return acknowledged;
  } catch(error) {

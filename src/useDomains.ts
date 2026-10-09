@@ -88,6 +88,8 @@ export function useDomains(cfg: DomainConfig) {
     silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false, firebaseWrite, dataAuthority = 'legacy',
   } = cfg;
   const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Admin domain writes');
+  const pendingStudentCreatesRef = useRef(new Map<string, { signature: string; requestId: string }>());
+  const pendingLessonRef = useRef<{ signature: string; requestId: string } | null>(null);
 
   const [saving,      setSaving]      = useState(false);
   const [savingScopes, setSavingScopes] = useState<ReadonlySet<SaveScope>>(() => new Set());
@@ -158,7 +160,7 @@ export function useDomains(cfg: DomainConfig) {
       toast.error('❌ ' + (err.message || 'Lỗi khi lưu'));
       // FIX: silentRef=true → không hiện LoadingScreen khi lỗi save
       silentRef.current = true;
-      try { loadData(); } catch {}
+      void loadData().catch(() => { /* Reload failure does not replace the write error. */ });
       if (propagateError) throw err;
     } finally {
       savingScopesRef.current.delete(scope);
@@ -200,14 +202,18 @@ export function useDomains(cfg: DomainConfig) {
       if (!form.id?.trim() || !form.name?.trim())
         throw new Error('⚠️ Mã HS và Tên là bắt buộc!');
       const normalizedId = form.id.trim().replace(/\s+/g, '').toUpperCase();
-      if (!editStudent && students.some(s => s.id.toUpperCase() === normalizedId))
-        throw new Error(`⚠️ Mã HS "${normalizedId}" đã tồn tại!`);
       form = {
         ...form,
         id: normalizedId,
         parentPhone: String(form.parentPhone ?? '').trim(),
         studentPhone: String(form.studentPhone ?? '').trim(),
       };
+      const signature = JSON.stringify(sanitizeObject(form));
+      const pendingCreate = pendingStudentCreatesRef.current.get(normalizedId);
+      if (!editStudent && pendingCreate && pendingCreate.signature !== signature)
+        throw new Error('Yêu cầu trước chưa được xác minh. Giữ nội dung cũ và tải lại để kiểm tra trước khi thay đổi.');
+      if (!editStudent && !pendingCreate && students.some(s => s.id.toUpperCase() === normalizedId))
+        throw new Error(`⚠️ Mã HS "${normalizedId}" đã tồn tại!`);
 
       // Optimistic update CHỈ sau khi validate xong
       const optimistic: Student = {
@@ -227,20 +233,26 @@ export function useDomains(cfg: DomainConfig) {
         notes: form.notes || '', facebookUrl: form.facebookUrl || '',
         version: editStudent?.version || 0,
       };
-      if (editStudent) {
-        setStudents(prev => prev.map(s => s.id === normalizedId ? { ...s, ...optimistic } : s));
-      } else {
-        setStudents(prev => [optimistic, ...prev]);
-      }
-      setEditStudent(null);
-
-      await api({
+      const createRequest = pendingCreate || { signature, requestId: makeWriteRequestId('saveHS') };
+      if (!editStudent) pendingStudentCreatesRef.current.set(normalizedId, createRequest);
+      let saved;
+      try { saved = await api({
         action: editStudent ? 'updateHS' : 'saveHS',
+        ...(!editStudent ? { requestId: createRequest.requestId } : {}),
         expectedVersion: editStudent?.version,
         ...sanitizeObject({ ...form, startDate: form.startDate ? formatDate(form.startDate) : '' }),
-      });
+      }); } catch (error) {
+        const code = String((error as {code?: string})?.code || '').replace(/^functions\//, '');
+        if (['invalid-argument','permission-denied','unauthenticated','aborted','failed-precondition','not-found','already-exists'].includes(code)) pendingStudentCreatesRef.current.delete(normalizedId);
+        throw error;
+      }
+      pendingStudentCreatesRef.current.delete(normalizedId);
+      const verifiedStudent = { ...optimistic, version: saved?.version ?? optimistic.version };
+      setStudents(prev => prev.some(s => s.id === normalizedId)
+        ? prev.map(s => s.id === normalizedId ? { ...s, ...verifiedStudent } : s)
+        : [verifiedStudent, ...prev]);
       requestReloadAfterSave();
-    }, editStudent ? '✅ Đã cập nhật học sinh!' : '✅ Đã thêm học sinh mới!')
+    }, editStudent ? '✅ Đã cập nhật học sinh!' : '✅ Đã thêm học sinh mới!', true)
   , [withSave, editStudent, students, api, setStudents, setSilent, loadData]);
 
   const handleToggleStudentStatus = useCallback(async (s: Student, chosenEndDate?: string) => {
@@ -623,7 +635,7 @@ export function useDomains(cfg: DomainConfig) {
     let result: any;
     await withSave('reconciliation', async () => {
       result = await api({ action: 'reconcileFinance', id: `DSTS-${Date.now().toString(36).toUpperCase()}` });
-      toast.success(Number(result?.issueCount || 0) > 0 ? 'Đối soát hoàn tất. Xem chi tiết tại Cài đặt > Cảnh báo kỹ thuật.' : 'Đối soát tài chính đã hoàn tất, không phát hiện sai lệch.');
+      toast.success(Number(result?.issueCount || 0) > 0 ? 'Đối chiếu hoàn tất. Xem chi tiết tại Cài đặt > Dữ liệu cần kiểm tra.' : 'Đối chiếu tài chính đã hoàn tất, không phát hiện sai lệch.');
       requestReloadAfterSave();
     }, undefined, true);
     return result;
@@ -637,8 +649,7 @@ export function useDomains(cfg: DomainConfig) {
 
     // BUG5 FIX: validate trước optimistic update — tránh entry giả xuất hiện rồi bị xóa
     if (!form.content?.trim()) {
-      toast.error('⚠️ Vui lòng nhập nội dung bài dạy!');
-      return;
+      throw new Error('Vui lòng nhập nội dung bài dạy!');
     }
 
     return withSave('lesson', async () => {
@@ -669,21 +680,22 @@ export function useDomains(cfg: DomainConfig) {
         lessonType: form.lessonType || 'regular',
         present, absent, late, excused, attendanceList: attList,
       };
-      if (isEdit) {
+      const applyLog = (saved: any) => {
+        const verifiedLog = { ...optimisticLog, version: saved?.version, id: saved?.id || optimisticLog.id, maBuoi: saved?.id || optimisticLog.maBuoi };
+        if (isEdit) {
         setTlogs(prev => prev.map(l =>
           (originalId && ((l as any).maBuoi === originalId || (l as any).id === originalId)) ||
           (!originalId &&
             l.classId === form.originalClassId &&
             formatDate(l.date) === formatDate(form.originalDate) &&
             l.caDay === (form.originalCaDay || form.caDay))
-            ? optimisticLog : l
+            ? verifiedLog : l
         ));
       } else {
-        setTlogs(prev => [optimisticLog, ...prev]);
+        setTlogs(prev => [verifiedLog, ...prev]);
       }
-      setEditDiary(null);
-
-      await api({
+      };
+      const command = {
         action:         isEdit ? 'updateDiary' : 'saveDiary',
         date:           dateFormatted,
         classId:        form.classId,
@@ -702,9 +714,23 @@ export function useDomains(cfg: DomainConfig) {
           originalClassId:  form.originalClassId,
           originalCaDay:    form.originalCaDay || '',
         }),
-      });
+      };
+      const signature = JSON.stringify(command);
+      const pending = pendingLessonRef.current;
+      if (pending && pending.signature !== signature) throw new Error('Buổi học trước chưa được xác minh. Giữ nội dung cũ và tải lại để kiểm tra trước khi thay đổi.');
+      const request = pending || { signature, requestId: makeWriteRequestId('saveDiary') };
+      pendingLessonRef.current = request;
+      let saved;
+      try { saved = await api({ ...command, requestId: request.requestId }); }
+      catch (error) {
+        const code = String((error as {code?: string})?.code || '').replace(/^functions\//, '');
+        if (['invalid-argument','permission-denied','unauthenticated','aborted','failed-precondition','not-found','already-exists'].includes(code)) pendingLessonRef.current = null;
+        throw error;
+      }
+      pendingLessonRef.current = null;
+      applyLog(saved);
       requestReloadAfterSave();
-    }, isEdit ? '✅ Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? '✅ Đã lưu nghỉ buổi!' : '✅ Đã ghi buổi dạy!');
+    }, isEdit ? '✅ Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? '✅ Đã lưu nghỉ buổi!' : '✅ Đã ghi buổi dạy!', true);
   }, [withSave, api, setTlogs, setSilent, loadData, teachers, editDiary]);
 
   /* ════════════════════════════════════════════
@@ -741,23 +767,23 @@ export function useDomains(cfg: DomainConfig) {
     /* FIX L1: Optimistic delete cho student / payment / expense */
     if (delTarget.type === 'student') {
       setStudents(prev => prev.filter(s => s.id !== delTarget.id));
-    } else if (delTarget.type === 'payment') {
-      setPayments(prev => prev.filter(p => p.id !== delTarget.id));
-    } else if (delTarget.type === 'expense') {
-      setExpenses(prev => prev.filter((e: any) => e.id !== delTarget.id));
     }
 
     const actionMap: Record<string, string> = {
       student: 'deleteHS', payment: 'deletePayment', expense: 'deleteExpense',
     };
     await withSave('delete', async () => {
+      if ((delTarget.type === 'payment' || delTarget.type === 'expense') && delTarget.expectedVersion === undefined) {
+        throw new Error('Chưa xác định phiên bản phiếu. Đóng xác nhận, tải lại và mở phiếu để hủy.');
+      }
       await api({
         action: actionMap[delTarget.type],
         [delTarget.type === 'student' ? 'id' : 'docNum']: delTarget.id,
         reason: delTarget.reason || '',
+        expectedVersion: delTarget.expectedVersion,
       });
       requestReloadAfterSave();
-    }, '✅ Đã xóa thành công!');
+    }, '✅ Đã xóa thành công!', true);
   }, [withSave, api, setStudents, setPayments, setExpenses, setTeachers, setMaterials, setSilent, loadData]);
 
   /* ════════════════════════════════════════════

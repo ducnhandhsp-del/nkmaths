@@ -10,7 +10,7 @@
  * ✅ [v28.2] Xóa accentColor + uniqueBranches khỏi props (accepted nhưng không dùng)
  * ✅ [v28.3] Ẩn cài đặt chưa có tác dụng thật: showId, darkMode
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 import toast from 'react-hot-toast';
 import { RefreshCw, Save, Plus, Edit3, Check, Eye, Trash2, DollarSign, MessageSquare, DatabaseZap, ExternalLink } from 'lucide-react';
@@ -35,6 +35,7 @@ interface Props {
   schoolYear: string;    setSchoolYear: (v: string) => void;
   tuitionDueDay: number; setTuitionDueDay: (v: number) => void;
   setZaloTpl: (v: string) => void;
+  sharedZaloTemplate?: string;
   firebaseSettingsVersion?: number;
   firebaseSettingsWritable?: boolean;
   onSaveFirebaseSettings?: (payload: Record<string, unknown>, expectedVersion: number) => Promise<void>;
@@ -213,15 +214,19 @@ function TechnicalIssueCard({
       {records.length > 0 && (
         <details style={{ borderTop: `1px solid ${tone.border}`, background: 'rgba(255,255,255,.55)' }}>
           <summary style={{ padding: '9px 12px', cursor: 'pointer', color: tone.text, fontSize: 11, fontWeight: 850 }}>
-            Xem {records.length} vị trí cần kiểm tra
+            Xem {records.length} bản ghi
           </summary>
           <div style={{ display: 'grid', gap: 6, padding: '0 12px 12px' }}>
             {records.map((record, index) => (
-              <div key={`${record.path}-${index}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 9px', border: '1px solid #e7e5e4', borderRadius: 8, background: 'white' }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ display: 'block', color: '#334155', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{record.label}</strong>
-                  <code style={{ display: 'block', marginTop: 3, color: '#78716c', fontSize: 10, overflowWrap: 'anywhere' }}>{record.path}</code>
-                </div>
+                <div key={`${record.path}-${index}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 9px', border: '1px solid #e7e5e4', borderRadius: 8, background: 'white' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: 'block', color: '#334155', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{record.label}</strong>
+                    <span style={{ display: 'block', marginTop: 3, color: '#78716c', fontSize: 10 }}>{record.target ? 'Mở hồ sơ này để bổ sung hoặc đối chiếu thông tin.' : 'Cần kiểm tra lại trong màn dữ liệu liên quan.'}</span>
+                    <details style={{ marginTop: 3 }}>
+                      <summary style={{ color: '#a8a29e', fontSize: 10, cursor: 'pointer' }}>Chi tiết hệ thống</summary>
+                      <code style={{ display: 'block', marginTop: 2, color: '#78716c', fontSize: 10, overflowWrap: 'anywhere' }}>{record.path}</code>
+                    </details>
+                  </div>
                 {record.target && onOpen && <button type="button" onClick={() => onOpen(record.target!)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 0, background: 'transparent', color: '#0369a1', fontSize: 11, fontWeight: 850, cursor: 'pointer', flexShrink: 0 }}>
                   Mở <ExternalLink size={12} />
                 </button>}
@@ -289,7 +294,7 @@ function TemplateModal({ open, onClose, initial, onSave }: {
 export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
-  baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl,
+  baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl, sharedZaloTemplate,
   firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity, monthlySummaries = [], onTechnicalIssueTarget}: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [showQR,   setShowQR]   = useState(false);
@@ -298,14 +303,28 @@ export default function SettingsTab({
   const [activeTplId, setActiveTplId]     = useState<string>(templates[0]?.id || 'default');
   const [showTplModal, setShowTplModal]   = useState(false);
   const [editingTpl, setEditingTpl]       = useState<ZaloTemplate | null>(null);
-  const [tplContent, setTplContent]       = useState<string>(templates[0]?.content || DEFAULT_TEMPLATE.content);
+  const [tplContent, setTplContent]       = useState<string>(dataSource === 'firebase' && sharedZaloTemplate !== undefined ? sharedZaloTemplate : templates[0]?.content || DEFAULT_TEMPLATE.content);
+  const previousSharedTemplate = useRef(sharedZaloTemplate);
+  const previousSelectedTemplate = useRef(activeTplId);
+  const saveSettingsRef = useRef(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [copiedVar, setCopiedVar]         = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const isMobile = useIsMobileViewport();
   const isFirebase = dataSource === 'firebase';
 
   useEffect(() => { setCacheSize(getCacheSize()); }, []);
-  useEffect(() => { const t = templates.find(t => t.id === activeTplId); if (t) setTplContent(t.content); }, [activeTplId, templates]);
+  useEffect(() => {
+    const selectionChanged = previousSelectedTemplate.current !== activeTplId;
+    previousSelectedTemplate.current = activeTplId;
+    const t = templates.find(t => t.id === activeTplId);
+    if (t && (!isFirebase || selectionChanged)) setTplContent(t.content);
+  }, [activeTplId, templates, isFirebase]);
+  useEffect(() => {
+    const previous = previousSharedTemplate.current;
+    previousSharedTemplate.current = sharedZaloTemplate;
+    if (isFirebase && sharedZaloTemplate !== undefined) setTplContent(current => current === previous ? sharedZaloTemplate : current);
+  }, [sharedZaloTemplate, isFirebase]);
 
   const currentSettingsKey = JSON.stringify({
     bankId, accountNo, accountName, scriptUrl: isFirebase ? '' : scriptUrl, baseTuition, schoolYear, tuitionDueDay,
@@ -324,7 +343,7 @@ export default function SettingsTab({
   const isValidSchoolYear = !!schoolYearMatch && Number(schoolYearMatch[2]) === Number(schoolYearMatch[1]) + 1;
   if (!isValidSchoolYear) settingIssues.push({ label: 'Niên khóa chưa hợp lệ', detail: 'Dùng hai năm liền kề, ví dụ 2026-2027.', tone: 'warning', section: 'finance' });
   if (tuitionDueDay < 1 || tuitionDueDay > 31) settingIssues.push({ label: 'Hạn đóng chưa hợp lệ', detail: 'Hạn đóng học phí phải từ ngày 1 đến 31.', tone: 'danger', section: 'finance' });
-  if (!bankId.trim() || !accountNo.trim() || !accountName.trim()) settingIssues.push({ label: 'Thiếu thông tin ngân hàng', detail: 'QR/phiếu thu cần đủ Bank ID, STK và chủ tài khoản.', tone: 'warning', section: 'finance' });
+  if (!bankId.trim() || !accountNo.trim() || !accountName.trim()) settingIssues.push({ label: 'Thiếu thông tin ngân hàng', detail: 'QR/phiếu thu cần đủ mã ngân hàng, số tài khoản và chủ tài khoản.', tone: 'warning', section: 'finance' });
 
   /* ── Handlers ─────────────────────────────────────────────────── */
   const handleLoadData = () => {
@@ -333,21 +352,19 @@ export default function SettingsTab({
     loadData();
   };
   const handleClearCache = async () => {
-    const reloadSource = isFirebase ? 'Firebase' : 'Google Sheets';
-    if (!(await confirm('Xóa cache offline?', `Dữ liệu tạm trong trình duyệt sẽ bị xóa, sau đó app tải lại từ ${reloadSource}.`, 'warning'))) return;
+    if (!(await confirm('Xóa dữ liệu lưu tạm?', 'Dữ liệu tạm trong trình duyệt sẽ bị xóa, sau đó app tải lại dữ liệu mới nhất.', 'warning'))) return;
     try {
       if (isFirebase) {
         Object.keys(localStorage).filter(key => key.startsWith('ltn-cache-firebase-')).forEach(key => localStorage.removeItem(key));
       } else {
         localStorage.removeItem('ltn-cache');
       }
-      setCacheSize(getCacheSize()); toast.success('Đã xóa cache offline'); loadData();
+      setCacheSize(getCacheSize()); toast.success('Đã xóa dữ liệu lưu tạm'); loadData();
     }
-    catch { toast.error('Không xóa được cache'); }
+    catch { toast.error('Không xóa được dữ liệu lưu tạm'); }
   };
   const handleResetSettings = async () => {
-    const protectedSource = isFirebase ? 'Dữ liệu Firestore không bị ảnh hưởng.' : 'Dữ liệu Google Sheets không bị ảnh hưởng.';
-    if (!(await confirm('Reset cài đặt ứng dụng?', `Chỉ xóa cài đặt lưu trên trình duyệt này. ${protectedSource}`, 'danger'))) return;
+    if (!(await confirm('Đặt lại cài đặt ứng dụng?', 'Chỉ xóa cài đặt lưu trên trình duyệt này, không xóa dữ liệu chính.', 'danger'))) return;
     try {
       localStorage.removeItem('ltn-settings');
       toast.success('Đã reset cài đặt đã lưu. Tải lại trang để dùng mặc định.');
@@ -358,6 +375,7 @@ export default function SettingsTab({
   // FIX: xoá silentLoadData — dead code (useCallback bao bọc loadData nhưng không dùng ở đâu)
 
   const handleSaveAll = async () => {
+    if (saveSettingsRef.current) return;
     if (baseTuition <= 0)  { toast.error('Học phí phải lớn hơn 0'); return; }
     if (tuitionDueDay < 1 || tuitionDueDay > 31) { toast.error('Hạn đóng phải từ ngày 1 đến 31'); return; }
     if (!isValidSchoolYear) {
@@ -367,6 +385,9 @@ export default function SettingsTab({
       toast.error('Chỉ owner được lưu cài đặt sau khi dữ liệu live và capabilities đã sẵn sàng.');
       return;
     }
+    saveSettingsRef.current = true;
+    setSettingsSaving(true);
+    try {
     const previousSettings = loadSettings() || {};
     const { adminToken: _legacyToken, scriptUrl: _legacyScriptUrl, ...safeSettings } = previousSettings as any;
     if (isFirebase && onSaveFirebaseSettings) {
@@ -394,6 +415,12 @@ export default function SettingsTab({
     saveTemplates(templates);
     setLastSavedKey(currentSettingsKey);
     toast.success('Đã lưu cài đặt');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Chưa lưu được cài đặt. Nội dung đang nhập vẫn được giữ.');
+    } finally {
+      saveSettingsRef.current = false;
+      setSettingsSaving(false);
+    }
   };
 
   const handleSaveTpl = (t: ZaloTemplate) => {
@@ -424,15 +451,15 @@ export default function SettingsTab({
   const activeTpl = templates.find(t => t.id === activeTplId);
   // FIX: xoá activeNav — computed nhưng không dùng ở đâu trong JSX
 
-  const connText  = gsOk === true ? (isFirebase ? 'Firebase đã kết nối' : 'Kết nối thành công') : gsOk === false ? 'Lỗi kết nối' : 'Đang kiểm tra...';
+  const connText  = gsOk === true ? 'Đã kết nối dữ liệu' : gsOk === false ? 'Chưa kết nối được' : 'Đang kiểm tra...';
   const cacheTimeText = cacheMeta?.cachedAt
     ? new Date(cacheMeta.cachedAt).toLocaleString('vi-VN')
-    : 'Chưa có metadata cache';
+    : 'Chưa có thời gian bản lưu';
   const syncText =
     syncState === 'syncing' ? 'Đang đồng bộ'
       : syncState === 'cache' ? 'Đang dùng dữ liệu lưu gần nhất'
         : syncState === 'error' ? 'Chưa đồng bộ được'
-          : syncState === 'fresh' ? (isFirebase ? 'Dữ liệu mới từ Firebase' : 'Dữ liệu mới từ Google Sheets')
+          : syncState === 'fresh' ? 'Dữ liệu mới nhất'
             : 'Sẵn sàng';
 
   const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity, monthlySummaries });
@@ -460,7 +487,7 @@ export default function SettingsTab({
             <InfoPill tone={gsOk === true ? 'green' : gsOk === false ? 'amber' : 'slate'}>{connText}</InfoPill>
             <InfoPill tone={syncState === 'cache' ? 'amber' : syncState === 'error' ? 'amber' : syncState === 'fresh' ? 'green' : 'blue'}>{syncText}</InfoPill>
             <Button intent="neutral" variant="outline" size="sm" icon={<RefreshCw size={13} />} loading={saving} onClick={handleLoadData}>Tải lại dữ liệu</Button>
-            <Button intent={hasUnsavedChanges ? 'primary' : 'success'} size="sm" icon={<Save size={13} />} loading={saving} disabled={isFirebase && !firebaseSettingsWritable} onClick={() => { void handleSaveAll(); }}>
+            <Button intent={hasUnsavedChanges ? 'primary' : 'success'} size="sm" icon={<Save size={13} />} loading={saving || settingsSaving} disabled={isFirebase && !firebaseSettingsWritable} onClick={() => { void handleSaveAll(); }}>
               {saving ? 'Đang lưu...' : hasUnsavedChanges ? 'Lưu thay đổi' : 'Đã lưu'}
             </Button>
           </div>
@@ -478,7 +505,7 @@ export default function SettingsTab({
           <div style={{ borderTop: '1px solid #eef2f7', paddingTop: 16, display: 'grid', gap: 12 }}>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Tài khoản nhận tiền</p>
             <FormGrid>
-              <LField label="Bank ID" hint="VD: VCB, MBBank, TCB"><input value={bankId} onChange={e => setBankId(e.target.value)} placeholder="VCB" style={INP} /></LField>
+            <LField label="Mã ngân hàng" hint="VD: VCB, MBBank, TCB"><input value={bankId} onChange={e => setBankId(e.target.value)} placeholder="VCB" style={INP} /></LField>
               <LField label="Số tài khoản"><input value={accountNo} onChange={e => setAccountNo(e.target.value)} placeholder="1234567890" style={INP} /></LField>
               <LField label="Tên tài khoản"><input value={accountName} onChange={e => setAccountName(e.target.value)} placeholder="LOP TOAN NK" style={{ ...INP, textTransform: 'uppercase' }} /></LField>
             </FormGrid>
@@ -518,16 +545,16 @@ export default function SettingsTab({
         </div>
       </SCard>
 
-      <SCard icon={DatabaseZap} title="Cảnh báo kỹ thuật" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
-        <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>Các cảnh báo kỹ thuật được gom tại đây để không làm gián đoạn màn nghiệp vụ. Mở từng nhóm để xem đường dẫn dữ liệu, trường cần bổ sung và vị trí có thể mở trực tiếp.</p>
-        {technicalIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có cảnh báo kỹ thuật cần xử lý.</p> : <div style={{ display: 'grid', gap: 8 }}>{technicalIssues.map(issue => <TechnicalIssueCard key={issue.key} issue={issue} onOpen={onTechnicalIssueTarget} />)}</div>}
+      <SCard icon={DatabaseZap} title="Dữ liệu cần kiểm tra" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
+        <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>Các vấn đề dữ liệu được gom tại đây để không làm gián đoạn màn nghiệp vụ. Mở từng nhóm để xem bản ghi liên quan và cách xử lý.</p>
+        {technicalIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có dữ liệu nào cần kiểm tra.</p> : <div style={{ display: 'grid', gap: 8 }}>{technicalIssues.map(issue => <TechnicalIssueCard key={issue.key} issue={issue} onOpen={onTechnicalIssueTarget} />)}</div>}
       </SCard>
 
       <details className="settings-advanced" style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: 'white' }}>
         <summary style={{ padding: '12px 14px', fontSize: 13, fontWeight: 900, color: '#334155' }}>Hệ thống & dữ liệu</summary>
         <div style={{ borderTop: '1px solid #eef2f7', padding: 14, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>
-          <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 9, background: '#f8fafc' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Cache offline</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Cập nhật: {cacheTimeText} · {cacheSize || '…'}</p><Button intent="danger" variant="outline" size="sm" icon={<Trash2 size={13} />} onClick={handleClearCache}>Xóa cache</Button></div>
-          <div style={{ padding: 12, border: '1px solid #fecaca', borderRadius: 9, background: '#fffafa' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Dữ liệu trình duyệt</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Reset chỉ xóa cài đặt local, không xóa {isFirebase ? 'Firestore' : 'Google Sheets'}.</p><Button intent="danger" variant="outline" size="sm" onClick={handleResetSettings}>Reset cài đặt</Button></div>
+          <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 9, background: '#f8fafc' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Dữ liệu lưu tạm khi mất mạng</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Cập nhật: {cacheTimeText} · {cacheSize || '…'}</p><Button intent="danger" variant="outline" size="sm" icon={<Trash2 size={13} />} onClick={handleClearCache}>Xóa dữ liệu lưu tạm</Button></div>
+          <div style={{ padding: 12, border: '1px solid #fecaca', borderRadius: 9, background: '#fffafa' }}><p style={{ fontSize: 13, fontWeight: 800, color: '#374151', margin: 0 }}>Dữ liệu trình duyệt</p><p style={{ fontSize: 11, color: '#64748b', margin: '4px 0 10px' }}>Đặt lại chỉ xóa cài đặt trên máy này, không xóa dữ liệu chính.</p><Button intent="danger" variant="outline" size="sm" onClick={handleResetSettings}>Đặt lại cài đặt</Button></div>
         </div>
       </details>
 

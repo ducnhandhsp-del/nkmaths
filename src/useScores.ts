@@ -288,8 +288,9 @@ export function useScores({
       const saved = data.assessment
         ? txAssessment(data.assessment)
         : ({ ...input, id: String(data.id || input.id || ''), createdAt: '', updatedAt: '' } as Assessment);
-      await load();
-      toast.success(input.id ? 'Đã cập nhật khảo sát' : 'Đã tạo khảo sát');
+      const verified = await load();
+      if (verified) toast.success(input.id ? 'Đã cập nhật khảo sát' : 'Đã tạo khảo sát');
+      else { liveContractReadyRef.current = false; setContractReady(false); toast('Máy chủ đã nhận khảo sát, nhưng chưa tải lại được. Tải lại trước khi sửa tiếp; không tạo lại.', { icon: 'i' }); }
       return saved;
     } catch (err: any) {
       await handleMutationFailure(err);
@@ -308,8 +309,9 @@ export function useScores({
     setSaving(true);
     try {
       const data = await request({ action: 'syncAssessmentRoster', id, expectedVersion, reason });
-      await load();
-      toast.success(`Đã đồng bộ danh sách lớp${Number.isFinite(Number(data?.rosterCount)) ? `: ${Number(data.rosterCount)} học sinh` : ''}`);
+      const verified = await load();
+      if (verified) toast.success(`Đã đồng bộ danh sách lớp${Number.isFinite(Number(data?.rosterCount)) ? `: ${Number(data.rosterCount)} học sinh` : ''}`);
+      else { liveContractReadyRef.current = false; setContractReady(false); toast('Máy chủ đã nhận danh sách, nhưng chưa tải lại được. Tải lại trước khi sửa tiếp.', { icon: 'i' }); }
       return data;
     } catch (err: any) {
       await handleMutationFailure(err);
@@ -332,8 +334,9 @@ export function useScores({
     try {
       const data = await request({ action: 'saveScores', assessmentId, entries, expectedStudentIds, expectedUpdatedAt, expectedVersion, finalize });
       const updated = data.assessment ? txAssessment(data.assessment) : null;
-      await load();
-      toast.success(finalize ? 'Đã chốt điểm' : 'Đã lưu nháp điểm');
+      const verified = await load();
+      if (verified) toast.success(finalize ? 'Đã chốt điểm' : 'Đã lưu nháp điểm');
+      else { liveContractReadyRef.current = false; setContractReady(false); toast('Máy chủ đã nhận điểm, nhưng chưa tải lại được. Tải lại trước khi sửa tiếp; không gửi lại.', { icon: 'i' }); }
       return updated;
     } catch (err: any) {
       await handleMutationFailure(err);
@@ -349,8 +352,9 @@ export function useScores({
     try {
       const data = await request({ action: 'reopenAssessment', id, expectedUpdatedAt, expectedVersion, reason });
       const updated = data.assessment ? txAssessment(data.assessment) : null;
-      await load();
-      toast.success('Đã mở lại khảo sát');
+      const verified = await load();
+      if (verified) toast.success('Đã mở lại khảo sát');
+      else { liveContractReadyRef.current = false; setContractReady(false); toast('Máy chủ đã nhận yêu cầu mở lại. Chưa tải lại được; hãy tải lại trước khi sửa tiếp.', { icon: 'i' }); }
       return updated;
     } catch (err: any) {
       await handleMutationFailure(err);
@@ -365,8 +369,9 @@ export function useScores({
     setSaving(true);
     try {
       await request({ action: 'deleteAssessment', id, expectedUpdatedAt, expectedVersion, reason });
-      await load();
-      toast.success('Đã hủy khảo sát');
+      const verified = await load();
+      if (verified) toast.success('Đã hủy khảo sát');
+      else { liveContractReadyRef.current = false; setContractReady(false); toast('Máy chủ đã nhận yêu cầu hủy. Chưa tải lại được; hãy tải lại để kiểm tra.', { icon: 'i' }); }
     } catch (err: any) {
       await handleMutationFailure(err);
       throw err;

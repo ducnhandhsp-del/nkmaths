@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Save, UserCheck, Activity, UserX, ExternalLink, ArrowRightLeft } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
 import { Button, Input, Select } from './dsComponents';
@@ -42,8 +42,18 @@ export function StudentModal({
   const generatedId = nextStudentId(existingIds);
   const [f,setF]       = useState<any>({});
   const [errors,setErrors] = useState<Record<string,string>>({});
+  const previousFormRef = useRef<{ open: boolean; id?: string }>({ open: false });
+  const submitRef = useRef(false);
+  const attemptedIdRef = useRef<string | null>(null);
 
-  useEffect(()=>{ setF(editing??{id:generatedId,branch:defaultBranch,academicLevel:'Khá',startDate:new Date().toISOString().split('T')[0]}); setErrors({}); },[editing,open,defaultBranch,generatedId]);
+  useEffect(()=>{
+    const previous = previousFormRef.current;
+    previousFormRef.current = { open, id: editing?.id };
+    if (open && (!previous.open || previous.id !== editing?.id)) {
+      setF(editing??{id:generatedId,branch:defaultBranch,academicLevel:'Khá',startDate:new Date().toISOString().split('T')[0]});
+      setErrors({}); attemptedIdRef.current = null;
+    }
+  },[editing,open,defaultBranch,generatedId]);
   if(!open) return null;
 
   const u=(k:string,v:string)=>{ setF((p:any)=>({...p,[k]:v})); if(errors[k]) setErrors(prev=>({...prev,[k]:''})); };
@@ -55,7 +65,7 @@ export function StudentModal({
     if(!normalId) err.id='Mã HS không được để trống';
     else if(!editing && !/^HS\d{3}$/.test(normalId)) err.id='Mã HS phải có dạng HS001';
     else if(editing && !/^[A-Z0-9_\-]+$/i.test(normalId)) err.id='Chỉ chứa chữ, số, gạch ngang';
-    else if(!editing && existingIds.some(id => String(id).trim().toUpperCase() === normalId)) err.id='Mã HS đã tồn tại trong hệ thống';
+    else if(!editing && attemptedIdRef.current !== normalId && existingIds.some(id => String(id).trim().toUpperCase() === normalId)) err.id='Mã HS đã tồn tại trong hệ thống';
     if(!f.name?.trim()) err.name='Họ và tên không được để trống';
     else if(f.name.trim().length<3) err.name='Ít nhất 3 ký tự';
     if(f.parentPhone&&!isValidPhone(f.parentPhone)) err.parentPhone='SĐT không hợp lệ';
@@ -76,16 +86,23 @@ export function StudentModal({
   const branchOptions=branchValues.map(b=>({value:b,label:b}));
 
   const handleSave = async () => {
+    if (submitRef.current || isSaving) return;
     if(validate()) {
+      submitRef.current = true;
       const normalId = (f.id||'').trim().replace(/\s+/g,'').toUpperCase();
-      await onSave({
+      if (!editing) attemptedIdRef.current = normalId;
+      try { await onSave({
         ...f,
         id: normalId,
         status: f.status || 'active',
         grade: gradeFromClassId(f.classId) || String(f.grade ?? '').trim(),
         parentPhone: String(f.parentPhone ?? '').trim(),
         studentPhone: String(f.studentPhone ?? '').trim(),
-      });
+      }); } catch (error) {
+        const code = String((error as {code?: string})?.code || '').replace(/^functions\//, '');
+        if (['invalid-argument','permission-denied','unauthenticated','aborted','failed-precondition','not-found','already-exists'].includes(code)) attemptedIdRef.current = null;
+        /* Keep every field; domain handler reports failure. */
+      } finally { submitRef.current = false; }
     }
   };
 
@@ -100,7 +117,7 @@ export function StudentModal({
                 <h2>{editing ? 'Sửa học sinh' : 'Thêm học sinh'}</h2>
               </div>
             </div>
-            <button className="ltn-quick-close" onClick={onClose} aria-label="Đóng">×</button>
+            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -143,7 +160,7 @@ export function StudentModal({
         </div>
 
         <div className="ltn-quick-foot">
-          <Button variant="outline" intent="neutral" size="lg" onClick={onClose}>Hủy</Button>
+          <Button variant="outline" intent="neutral" size="lg" disabled={isSaving} onClick={onClose}>Hủy</Button>
           <Button intent={editing ? 'primary' : 'success'} size="lg" loading={isSaving} icon={<Save size={16}/>} onClick={handleSave}>
             {isSaving ? 'Đang lưu...' : editing ? 'Cập nhật' : 'Thêm mới'}
           </Button>

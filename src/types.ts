@@ -432,6 +432,7 @@ export interface DeleteTarget {
   id:   string;
   name: string;
   reason?: string;
+  expectedVersion?: number;
   lifecycle?: 'class-close' | 'teacher-stop';
   replacement?: boolean;
 }

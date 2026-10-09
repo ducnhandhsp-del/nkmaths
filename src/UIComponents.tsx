@@ -227,7 +227,7 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
 
 export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
   target: { type:string; id:string; name:string; lifecycle?:'class-close'|'teacher-stop'; replacement?:boolean };
-  onClose: ()=>void; onConfirm: (reason?: string)=>void; isSaving: boolean;
+  onClose: ()=>void; onConfirm: (reason?: string)=>void | Promise<void>; isSaving: boolean;
 }) {
   const financialVoid = target.type === 'payment' || target.type === 'expense';
   const [reason, setReason] = React.useState('');
@@ -246,7 +246,7 @@ export function DeleteModal({ target, onClose, onConfirm, isSaving }: {
       width={560}
       footer={<div style={{ width:'100%', display:'flex', justifyContent:'flex-end', gap:10 }}>
         <Button intent="neutral" variant="outline" onClick={onClose} disabled={isSaving}>Hủy bỏ</Button>
-        <Button intent="danger" onClick={() => onConfirm(reason.trim())} loading={isSaving} disabled={financialVoid && !reason.trim()}>
+        <Button intent="danger" onClick={async () => { try { await onConfirm(reason.trim()); } catch { /* Handler reports failure; retain confirmation and reason. */ } }} loading={isSaving} disabled={financialVoid && !reason.trim()}>
           {target.replacement ? 'Hủy và nhập lại' : financialVoid ? 'Hủy phiếu' : lifecycle?.confirm || 'Xóa vĩnh viễn'}
         </Button>
       </div>}

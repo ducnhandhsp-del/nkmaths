@@ -287,8 +287,8 @@ export default function OverviewTab({
   const debtReviewCount = useMemo(() => students.filter(student => {
     const rows = debtScope.rowsByStudent.get(student.id) || [];
     return rows.some(row => row.requiresReview || row.overpayment > 0)
-      || !tuitionAgreements.some(agreement => agreement.studentId === student.id)
-      || !tuitionPeriods.some(period => period.studentId === student.id);
+      || (isStudentActive(student) && (!tuitionAgreements.some(agreement => agreement.studentId === student.id)
+      || !tuitionPeriods.some(period => period.studentId === student.id)));
   }).length, [students, debtScope, tuitionAgreements, tuitionPeriods]);
 
   const activeClasses = useMemo(

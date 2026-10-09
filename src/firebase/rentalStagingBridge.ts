@@ -3,6 +3,7 @@ import { createRepositoryContext } from '../data/repositories/repositoryFactory'
 import type { RentalFirebaseBridge, RentalSlotInput } from '../useRoomRental';
 import { ensureAdminFirebaseAccess } from './access';
 import { assertBackendEnvironment, readFirebaseClientConfig } from './config';
+import { createRentalSlotWorkflow } from '../rentalSlotWorkflow';
 
 export function createRentalStagingBridge(): RentalFirebaseBridge {
   const config = readFirebaseClientConfig();
@@ -10,6 +11,8 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
     throw new Error('Rental Firebase bridge chỉ được dùng ở staging/production.');
   }
   const repositories = createRepositoryContext(config);
+  const slotWorkflow = createRentalSlotWorkflow();
+  const slotKey = (input: RentalSlotInput, month: string) => JSON.stringify({ input, month });
   if (!repositories.rental) throw new Error('Firebase Rental Repository chưa sẵn sàng.');
 
   const toYmd = (value: string): string => /^\d{2}\/\d{2}\/\d{4}$/.test(value)
@@ -46,20 +49,17 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
     },
     async saveSlot(input, current, monthKey) {
       await ensureAccess(true);
-      if (input.id) {
-        if (!current?.version) throw new Error('Suất thuê thiếu version để cập nhật an toàn.');
-        await repositories.rental!.updateSlot({
-          requestId: crypto.randomUUID(), slotId: input.id, expectedVersion: current.version,
-          effectiveFrom: `${monthKey}-01`, payload: payloadOf(input),
-        });
-        await repositories.rental!.rebuildPeriods({ requestId: crypto.randomUUID(), monthKey, slotId: input.id });
-        return;
-      }
-      const created = await repositories.rental!.createSlot({ requestId: crypto.randomUUID(), payload: payloadOf(input) });
-      const slotId = String(created.id || '');
-      if (!slotId) throw new Error('Firebase không trả ID suất thuê vừa tạo.');
-      await repositories.rental!.rebuildPeriods({ requestId: crypto.randomUUID(), monthKey, slotId });
+      await slotWorkflow.run(slotKey(input, monthKey), current?.version, async (requestId, expectedVersion) => {
+        if (input.id) {
+          if (!expectedVersion) throw new Error('Suất thuê thiếu version để cập nhật an toàn.');
+          await repositories.rental!.updateSlot({ requestId, slotId: input.id, expectedVersion, effectiveFrom: `${monthKey}-01`, payload: payloadOf(input) });
+          return input.id;
+        }
+        const created = await repositories.rental!.createSlot({ requestId, payload: payloadOf(input) });
+        return String(created.id || '');
+      }, (requestId, slotId) => repositories.rental!.rebuildPeriods({ requestId, monthKey, slotId }));
     },
+    completeSlot(input, monthKey) { slotWorkflow.verified(slotKey(input, monthKey)); },
     async collectPeriod(input, period) {
       await ensureAccess(true);
       await repositories.rental!.collectPeriod({

@@ -114,7 +114,7 @@ export function ClassModal({
                 <h2>{isEditing ? 'Sửa lớp học' : 'Thêm lớp học'}</h2>
               </div>
             </div>
-            <button className="ltn-quick-close" onClick={onClose} aria-label="Đóng">×</button>
+            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -168,9 +168,8 @@ export function ClassModal({
             </div>
           </section>
         </div>
-
         <div className="ltn-quick-foot">
-          <Button variant="outline" intent="neutral" onClick={onClose}>Hủy</Button>
+          <Button variant="outline" intent="neutral" disabled={isSaving} onClick={onClose}>Hủy</Button>
           <Button intent={isEditing ? 'primary' : 'success'} loading={isSaving} icon={<Save size={15} />} onClick={handleSave}>
             {isSaving ? 'Đang lưu...' : isEditing ? 'Cập nhật lớp' : 'Lưu lớp học'}
           </Button>

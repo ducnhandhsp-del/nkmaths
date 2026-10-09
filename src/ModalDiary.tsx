@@ -293,10 +293,10 @@ export function DiaryModal({
     if(!caDay){toast.error('⚠️ Vui lòng chọn ca dạy!');return;}
     if(!content.trim()){toast.error('⚠️ Vui lòng nhập nội dung bài dạy!');return;}
     if(saveAttendance.length === 0){toast.error('⚠️ Vui lòng thêm ít nhất một học sinh vào buổi!');return;}
-    onSave({ date,classId,caDay: normalizeCaDayLabel(caDay),lessonType,content,homework:hw.trim(),teacherNote:teacherNote.trim(),teacherName,
+    void Promise.resolve(onSave({ date,classId,caDay: normalizeCaDayLabel(caDay),lessonType,content,homework:hw.trim(),teacherNote:teacherNote.trim(),teacherName,
       ...(editingLog&&{originalId:editingLog.maBuoi||editingLog.id,originalDate:editingLog.originalDate||editingLog.rawDate,originalClassId:editingLog.originalClassId||editingLog.classId,originalCaDay:editingLog.originalCaDay||editingLog.caDay||''}),
       attendance:saveAttendance,
-    });
+    })).catch(() => { /* Domain reports failure; retain attendance and draft. */ });
   };
 
   return (
@@ -311,7 +311,7 @@ export function DiaryModal({
                 <p>{editingLog ? `Đang sửa nhật ký đã lưu · ${diaryContext}` : diaryContext}</p>
               </div>
             </div>
-            <button className="ltn-quick-close" onClick={onClose} aria-label="Đóng">×</button>
+            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -421,7 +421,7 @@ export function DiaryModal({
         </div>
 
         <div className="ltn-quick-foot ltn-diary-foot">
-          <Button variant="outline" intent="neutral" size="sm" onClick={onClose}>Hủy</Button>
+          <Button variant="outline" intent="neutral" size="sm" disabled={isSaving} onClick={onClose}>Hủy</Button>
           <Button intent={editingLog ? 'primary' : 'success'} size="sm" loading={isSaving} icon={<Save size={14}/>} onClick={doSave} style={{ minWidth: editingLog ? 104 : 82 }}>
             {isSaving ? 'Đang lưu...' : editingLog ? 'Cập nhật' : 'Lưu'}
           </Button>

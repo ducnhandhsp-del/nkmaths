@@ -17,7 +17,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test:domain": "tsx tests/domainRules.test.ts && tsx tests/monthlyTuitionReporting.test.ts && tsx tests/financePaymentUi.test.ts && tsx tests/financeDebtScope.test.ts",
+    "test:domain": "tsx tests/domainRules.test.ts && tsx tests/monthlyTuitionReporting.test.ts && tsx tests/financePaymentUi.test.ts && tsx tests/financeDebtScope.test.ts && tsx tests/appSaveSafety.test.ts",
     "test:firebase:contracts": "tsx tests/firebase/contracts/foundation.test.ts && tsx tests/firebase/contracts/adminAccess.test.ts && tsx tests/firebase/contracts/adminCallable.test.ts && tsx tests/firebase/contracts/rentalParity.test.ts && tsx tests/firebase/contracts/scoresUi.test.ts && tsx tests/firebase/contracts/studentsFinanceEntry.test.ts && tsx tests/firebase/contracts/rosterConsistency.test.ts && node tests/firebase/contracts/standaloneImport.test.mjs && npm.cmd --prefix functions test",
     "test:firebase:rules": "tsx tests/firebase/rules/firestore.rules.test.ts && tsx tests/firebase/integration/adminDataBridge.rules.integration.test.ts",
     "test:firebase:integration": "tsx tests/firebase/integration/functions.integration.test.ts && node functions/lib/rental/recoveryEmulatorDrill.js",

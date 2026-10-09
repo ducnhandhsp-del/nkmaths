@@ -130,13 +130,18 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
   }
   const command = parseWriteCommand<Row>(input.command);
   const payload = command.payload;
+  if ((action === 'voidPayment' || action === 'voidExpense') && command.expectedVersion == null) {
+    throw new HttpsError('invalid-argument', 'Hủy phiếu phải có phiên bản từ lúc mở xác nhận. Tải lại phiếu để kiểm tra.');
+  }
 
   return runIdempotentCommand<Record<string, unknown>>({
     db,
     actor,
     requestId: command.requestId,
     action: `finance.${action}`,
-    payload: action === 'updatePayment' || action === 'updateExpense' ? { payload, expectedVersion: command.expectedVersion } : payload,
+    payload: action === 'voidPayment' || action === 'voidExpense'
+      ? { payload, expectedVersion: command.expectedVersion, reason: command.reason }
+      : action === 'updatePayment' || action === 'updateExpense' ? { payload, expectedVersion: command.expectedVersion } : payload,
     entityType: action === 'saveAdjustment' || action === 'reverseAdjustment' ? 'financeAdjustment' : action === 'reconcileFinance' ? 'financeReconciliation' : action.toLowerCase().includes('payment') ? 'payment' : 'expense',
     execute: async transaction => {
       const now = Timestamp.now();
@@ -546,6 +551,9 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
 
         const studentId = str(state.snap.get('studentId'));
         const tuitionPeriodId = str(state.snap.get('tuitionPeriodId'));
+        const summaries = paymentStatus === 'confirmed'
+          ? await editedCashSummaries(transaction, db, 'payments', paymentId, state.snap.data()!, { ...state.snap.data(), status: 'voided' })
+          : [];
         if (tuitionPeriodId) {
           const periodRef = db.doc(`tuitionAccounts/${studentId}/periods/${tuitionPeriodId}`);
           const [periodSnap, monthlyAdjustments] = await Promise.all([
@@ -566,6 +574,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             });
           }
           transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
+          for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
           return {
             entityId: paymentId,
             result: { id: paymentId, version: state.next, status: 'voided', tuitionPeriodId },
@@ -591,6 +600,8 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           ? await transaction.get(db.collection('payments').where('studentId', '==', studentId).where('tuitionCycleId', '==', cycleId))
           : null;
         transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
+
+        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
 
         if (cycleRef && cycleSnapshot?.exists) {
           if (paymentStatus === 'draft' && cycleSnapshot.get('draftPaymentId') === paymentId) {
@@ -1387,7 +1398,11 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
       if (expenseStatus === 'voided') throw new HttpsError('failed-precondition', 'Phiếu chi đã hủy.');
       if (expenseStatus === 'confirmed') requireCapability(actor, 'finance.void');
       else if (!canVoidDraft(actor, state.snap.get('createdBy'))) throw new HttpsError('permission-denied', 'Chỉ người tạo hoặc người có quyền hủy mới được hủy phiếu nháp.');
+      const summaries = expenseStatus === 'confirmed'
+        ? await editedCashSummaries(transaction, db, 'expenses', expenseId, state.snap.data()!, { ...state.snap.data(), status: 'voided' })
+        : [];
       transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
+      for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
       return {
         entityId: expenseId,
         result: { id: expenseId, version: state.next, status: 'voided' },
