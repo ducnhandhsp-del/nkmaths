@@ -465,6 +465,20 @@ export function useDomains(cfg: DomainConfig) {
         status: editPayment?.status || 'confirmed',
         collector: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
         nguoiThu: editPayment?.status === 'confirmed' ? form.nguoiThu || '' : form.nguoiThu || studentForFee?.teacher || '',
+        ...(editPayment?.status === 'confirmed' ? { documentSnapshot: {
+          ...(editPayment.documentSnapshot || {}),
+          documentDate: form.date,
+          amount: Number(form.soTien),
+          method: form.method || 'Chuyển khoản',
+          payerName: form.nguoiNop || '',
+          collectorName: form.nguoiThu || '',
+          description,
+          tuitionPeriodId: tuitionPeriodId || undefined,
+          periodStart: form.periodStart || editPayment.documentSnapshot?.periodStart,
+          periodEndExclusive: form.periodEndExclusive || editPayment.documentSnapshot?.periodEndExclusive,
+          tuitionMonth: thangHP,
+          tuitionYear: namHP,
+        } } : {}),
       } as any;
       if (!editPayment) {
         setPayments(prev => [previewPayment, ...prev]);

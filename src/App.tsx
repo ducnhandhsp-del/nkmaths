@@ -18,7 +18,7 @@ import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, School, User
 
 import { loadSettings, saveSettings, parseDMY, SCRIPT_URL_DEFAULT, FEE_DEFAULT, CA_DAY_DEFAULT, TEACHER_LIST_DEFAULT, normalizeCaDayOptions, LESSON_OFF_NOTE_TAG } from './helpers';
 import { RULES } from './rules';
-import type { Screen, Student, Payment, DeleteTarget, TrainingSub, OperationsSub, FinanceSub, ReportsSub, TechnicalIssueTarget } from './types';
+import type { Screen, Student, DeleteTarget, TrainingSub, OperationsSub, FinanceSub, ReportsSub, TechnicalIssueTarget } from './types';
 
 import { Sidebar, MobileHeader, BottomNav, useIsDesktop } from './Layout';
 import { ErrorBoundary, MobileActionFab } from './AppComponents';
@@ -31,7 +31,7 @@ import { useScores } from './useScores';
 
 import { StudentModal, StudentDetailModal } from './ModalStudent';
 import { ClassModal, BulkTransferModal } from './ModalClass';
-import { PaymentFormModal, ExpenseFormModal, FinanceAdjustmentModal, InvoiceModal, ExpenseModal, FinanceDetailModal } from './ModalFinance';
+import { PaymentFormModal, ExpenseFormModal, InvoiceModal, ExpenseModal, FinanceDetailModal } from './ModalFinance';
 import { DiaryModal, DiaryDetailModal } from './ModalDiary';
 import { DeleteModal } from './UIComponents';
 import LoadingScreen from './LoadingScreen';
@@ -292,7 +292,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   /* ── Data layer ── */
   const appData = useAppData({ scriptUrl, teacherList, adminToken });
   const {
-    students, uClasses, payments, expenses, financeAdjustments, tlogs,
+    students, uClasses, payments, expenses, tlogs,
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, liveReady,
     tuitionAgreements, tuitionPeriods,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
@@ -342,11 +342,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const financeCanEdit = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.edit');
   const financeCanConfirm = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.confirm');
   const financeCanVoid = backendConfig.profile !== 'firebase' || hasActionCapability(capabilities, 'finance.void');
-  const financeCanAdjust = backendConfig.profile === 'firebase' && (
-    hasActionCapability(capabilities, 'finance.adjust')
-    || hasActionCapability(capabilities, 'finance.transfer')
-    || hasActionCapability(capabilities, 'finance.refund')
-  );
   const financeCanReconcile = backendConfig.profile === 'firebase' && hasActionCapability(capabilities, 'finance.reconcile');
   const firebaseSettingsWritable = backendConfig.profile === 'firebase'
     && hasActionCapability(capabilities, 'settings.manage')
@@ -413,7 +408,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [showClass,    setShowClass]    = useState(false);
   const [showPayment,  setShowPayment]  = useState(false);
   const [showExpense,  setShowExpense]  = useState(false);
-  const [adjustmentPayment, setAdjustmentPayment] = useState<Payment | null>(null);
   const [showDiary,    setShowDiary]    = useState(false);
   const [showBulkXfer, setShowBulkXfer] = useState(false);
   const [teacherAddTrigger, setTeacherAddTrigger] = useState(0);
@@ -957,18 +951,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         canConfirm={financeCanConfirm}
         canSave={d.editExpense?.status === 'confirmed' ? financeCanEdit && domainWriteReady('finance') : financeCanCreate}
       />
-      <FinanceAdjustmentModal
-        open={!!adjustmentPayment}
-        payment={adjustmentPayment}
-        student={adjustmentPayment ? students.find(student => student.id === adjustmentPayment.studentId) : undefined}
-        classes={uClasses}
-        adjustments={financeAdjustments}
-        canReverse={financeCanReconcile}
-        isSaving={d.isSaving('adjustment')}
-        onClose={() => setAdjustmentPayment(null)}
-        onSave={d.handleSaveFinanceAdjustment}
-        onReverse={d.handleReverseFinanceAdjustment}
-      />
       <DiaryModal
         open={showDiary}
         onClose={() => { setShowDiary(false); d.setEditDiary(null); setPreselectedDiaryClass(''); setPreselectedDiaryDate(''); setPreselectedDiaryCaDay(''); }}
@@ -1004,7 +986,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName} students={students} classes={uClasses}
         onEditDraft={d.vInvoice.status === 'draft' && financeCanCreate ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
         onEditConfirmed={d.vInvoice.status === 'confirmed' && financeCanEdit ? () => { const payment = d.vInvoice!; d.setVInvoice(null); d.setEditPayment(payment); setPaymentDraft(null); setShowPayment(true); } : undefined}
-        onAdjust={d.vInvoice.status === 'confirmed' && financeCanAdjust ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setAdjustmentPayment(payment); } : undefined}
         onVoid={financeCanVoid && (d.vInvoice.status === 'draft' || (d.vInvoice.status === 'confirmed' && !d.vInvoice.adjustmentCount)) ? () => { const payment = d.vInvoice!; d.setVInvoice(null); setDelTarget({ type:'payment', id:payment.docNum, name:`${payment.studentName} (${payment.docNum})` }); } : undefined}
       />}
       {vExpense   && <ExpenseModal

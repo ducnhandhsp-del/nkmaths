@@ -44,6 +44,18 @@ const financeWriteReadBack = async (config:FirebaseClientConfig, collection:stri
  if(!snapshot.exists() || Number(snapshot.get('version'))!==Number(result.version) || snapshot.get('status')!=='confirmed') {
   throw Object.assign(new Error('Không xác minh được phiếu vừa lưu; hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
  }
+ if(collection==='payments' && result.tuitionPeriodId && result.periodVersion !== undefined) {
+  const period=await getDocFromServer(doc(db,'tuitionAccounts',result.studentId,'periods',result.tuitionPeriodId));
+  if(!period.exists() || Number(period.get('version'))!==Number(result.periodVersion) || Number(period.get('amountDue'))!==Number(result.amountDue) || Number(period.get('amountPaid'))!==Number(result.amountPaid) || Number(period.get('balance'))!==Number(result.balance)) {
+   throw Object.assign(new Error('Kỳ học phí chưa được xác minh; hãy tải lại trước khi thu tiếp.'),{code:'functions/unavailable'});
+  }
+  if(result.previousTuitionPeriodId) {
+   const previous=await getDocFromServer(doc(db,'tuitionAccounts',result.studentId,'periods',result.previousTuitionPeriodId));
+   if(!previous.exists() || Number(previous.get('version'))!==Number(result.previousPeriodVersion) || Number(previous.get('amountDue'))!==Number(result.previousAmountDue) || Number(previous.get('amountPaid'))!==Number(result.previousAmountPaid) || Number(previous.get('balance'))!==Number(result.previousBalance)) {
+    throw Object.assign(new Error('Kỳ cũ chưa được xác minh; hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
+   }
+  }
+ }
  return {...result,document:snapshot.data(),readBackVerified:true};
 };
 export const normalizeAdminTime=(value:any)=>{
@@ -66,7 +78,7 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(action==='transferStudents')return send(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
  if(['saveDiary','updateDiary'].includes(action))return send(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
  if(action==='savePayment')return send(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,tuitionCycleId:body.tuitionCycleId,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
- if(action==='updatePayment')return send(config,'financeWrite','updatePayment',{id:body.soCT,receiptNumber:body.soCT,paidDate:body.date,amount:body.soTien,method:body.method,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description??body.dienGiai,note:body.note??body.ghiChu},expected(body));
+ if(action==='updatePayment')return send(config,'financeWrite','updatePayment',{id:body.soCT,receiptNumber:body.soCT,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,amount:body.soTien,method:body.method,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description??body.dienGiai,note:body.note??body.ghiChu},expected(body));
  if(action==='saveTuitionAgreement')return send(config,'financeWrite',action,{...body,id:body.id,studentId:body.studentId,amount:body.amount,effectiveFrom:body.effectiveFrom,anchorDay:body.anchorDay,label:body.label,enrollmentId:body.enrollmentId},expected(body),String(body.reason||'').trim()||'Tạo thỏa thuận học phí');
  if(action==='ensureTuitionPeriod')return send(config,'financeWrite',action,{...body,studentId:body.studentId,agreementId:body.agreementId,periodStart:body.periodStart},expected(body),String(body.reason||'').trim()||'Tạo kỳ học phí theo thỏa thuận');
  if(action==='adjustTuitionPeriod')return send(config,'financeWrite',action,{...body,studentId:body.studentId,periodStart:body.periodStart,amountDue:body.amountDue},expected(body),String(body.reason||'').trim());

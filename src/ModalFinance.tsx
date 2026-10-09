@@ -386,6 +386,10 @@ export function PaymentFormModal({
     .filter(item => String(item.studentId || '') === String(selectedStudent?.id || ''))
     .filter(item => String(item.status || '') !== 'cancelled')
     .sort((a, b) => String(a.periodStart || '').localeCompare(String(b.periodStart || ''))), [selectedStudent?.id, tuitionPeriods]);
+  const selectableStudentPeriods = useMemo(() => studentPeriods.filter(period => {
+    const isCurrentEditPeriod = Boolean(editingPayment?.tuitionPeriodId) && String(editingPayment?.tuitionPeriodId) === String(period.id);
+    return isCurrentEditPeriod || (getTuitionPeriodStatus(period) !== 'paid' && Number(period.balance ?? 0) > 0);
+  }), [editingPayment?.tuitionPeriodId, studentPeriods]);
   const studentHasMonthlyRecords = tuitionPeriods.some(item => String(item.studentId || '') === String(selectedStudent?.id || ''));
   const monthlyModelAvailable = editingPayment ? Boolean(editingPayment.tuitionPeriodId) : studentHasMonthlyRecords || Boolean(form.tuitionPeriodId || (form.agreementId && form.periodStart));
   const classTuition = getClassTuition(selectedClass, baseTuition);
@@ -603,12 +607,14 @@ export function PaymentFormModal({
           </div>
           {monthlyPeriod && <div className="ltn-quick-field span-4">
             <label>Kỳ học phí</label>
-            <select disabled={Boolean(editingPayment?.status === 'confirmed')} value={form.tuitionPeriodId || ''} onChange={e => {
-              const period = studentPeriods.find(item => String(item.id) === e.target.value);
+            <select value={form.tuitionPeriodId || ''} onChange={e => {
+              const period = selectableStudentPeriods.find(item => String(item.id) === e.target.value);
               if (!period) {
                 update('tuitionPeriodId', '');
                 return;
               }
+              const oldPeriod = studentPeriods.find(item => String(item.id) === String(form.tuitionPeriodId));
+              const previousDefault = oldPeriod ? `Học phí kỳ ${periodLabel(oldPeriod)}` : '';
               setForm(prev => ({
                 ...prev,
                 tuitionPeriodId: period.id,
@@ -619,15 +625,16 @@ export function PaymentFormModal({
                 ...(getTuitionPeriodMonth(period) ? { thangHP: getTuitionPeriodMonth(period)!.m, namHP: getTuitionPeriodMonth(period)!.y } : {}),
                 remainingAmount: Number(period.balance ?? 0),
                 additionalReceipt: Number(period.balance ?? 0) <= 0,
-                soTien: selectedPeriodPaymentAmount(period),
+                soTien: editingPayment ? prev.soTien : selectedPeriodPaymentAmount(period),
+                ...(editingPayment && (!prev.description || prev.description === previousDefault) ? { description: `Học phí kỳ ${periodLabel(period)}` } : {}),
               }));
             }}>
               <option value="">Chọn kỳ học phí</option>
-              {studentPeriods.map(period => {
-                const status = getTuitionPeriodStatus(period);
-                const balance = Number(period.balance ?? 0);
-                return <option key={period.id} value={period.id}>{periodLabel(period)} · {fmtVND(Number(period.amountDue || 0))} · {status === 'paid' ? 'đã đủ' : `còn ${fmtVND(balance)}`}</option>;
-              })}
+                {selectableStudentPeriods.map(period => {
+                  const label = periodLabel(period);
+                  const compact = label.replace(/^(\d{2}\/\d{2})\/(\d{4})([–—-])(\d{2}\/\d{2})\/\2$/, '$1$3$4/$2');
+                  return <option key={period.id} value={period.id}>{compact}</option>;
+                })}
             </select>
             <span style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: 11, lineHeight: 1.35 }}>
               Chọn đúng kỳ học phí; ngày thu và số tiền có thể khác kỳ.
@@ -1270,12 +1277,12 @@ export function FABModal({
 /* ══════════════════════════════════════════════════════════════════
    InvoiceModal – Hiển thị chi tiết phiếu thu (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
-export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, students = [], classes = [], initialView = 'detail', onEditDraft, onEditConfirmed, onAdjust, onCorrect, onVoid }: {
+export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, students = [], classes = [], initialView = 'detail', onEditDraft, onEditConfirmed, onVoid }: {
   payment: Payment; onClose: () => void; centerName: string;
   bankId: string; accountNo: string; accountName: string;
   students?: Student[]; classes?: ClassRecord[];
   initialView?: 'detail' | 'preview';
-  onEditDraft?: () => void; onEditConfirmed?: () => void; onAdjust?: () => void; onCorrect?: () => void; onVoid?: () => void;
+  onEditDraft?: () => void; onEditConfirmed?: () => void; onVoid?: () => void;
 }) {
   const r = payment;
   const [view, setView] = useState<'detail' | 'preview'>(initialView);
@@ -1322,8 +1329,6 @@ export function InvoiceModal({ payment, onClose, centerName, bankId, accountNo, 
     onPreview={() => setView('preview')}
     secondaryLabel="Sửa"
     onSecondary={r.status === 'draft' ? onEditDraft : onEditConfirmed}
-    correctionLabel={onAdjust ? 'Điều chỉnh' : 'Sửa sai và nhập lại'}
-    onCorrection={r.status === 'confirmed' ? onAdjust || onCorrect : undefined}
     onVoid={onVoid}
     onClose={onClose}
   />;
