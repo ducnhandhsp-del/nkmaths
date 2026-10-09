@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './dsComponents';
 import { DetailModal, DetailMetric, DetailActionMenu } from './uiSystem';
 import { GraduationCap, Phone, StickyNote, Activity, BadgeDollarSign, ReceiptText, BookOpen, ArrowRightLeft, UserX, UserCheck } from 'lucide-react';
@@ -30,10 +30,16 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const body=useRef<HTMLDivElement|null>(null),positions=useRef<Record<Section,number>>({overview:0,learning:0,finance:0}),saving=useRef(false);
  useEffect(()=>{setSection('overview');setExpandedNote(false);setEditor(null);setNote(s.notes||'');setFacebook(s.facebookUrl||'');setError('');setEndPicker(false);positions.current={overview:0,learning:0,finance:0};},[s.id]);
  useEffect(()=>{if(editor!=='note')setNote(s.notes||'');if(editor!=='facebook')setFacebook(s.facebookUrl||'');},[s.notes,s.facebookUrl,editor]);
+ useLayoutEffect(()=>{
+  const node=body.current;
+  if(p.hidden||!node)return;
+  node.scrollTop=positions.current[section];
+ },[p.hidden,section,s.id]);
+ const openChild=(fn:()=>void)=>{if(body.current)positions.current[section]=body.current.scrollTop;fn();};
  const dirty=editor==='note'?note!==(s.notes||''):editor==='facebook'?facebook!==(s.facebookUrl||''):false;
  const leave=(fn:()=>void)=>{if(!busy&&(!dirty||window.confirm('Bỏ thay đổi chưa lưu?')))fn();};
  const run=async(fn:()=>Promise<void>,done?:()=>void)=>{if(saving.current)return;saving.current=true;setBusy(true);setError('');try{await fn();done?.();}catch(e){setError(e instanceof Error?e.message:'Không lưu được. Nội dung đang nhập được giữ lại.');}finally{saving.current=false;setBusy(false);}};
- const changeSection=(next:Section)=>{if(body.current)positions.current[section]=body.current.scrollTop;setSection(next);requestAnimationFrame(()=>{if(body.current)body.current.scrollTop=positions.current[next];});};
+ const changeSection=(next:Section)=>{if(body.current)positions.current[section]=body.current.scrollTop;setSection(next);};
  const klass=classes.find(c=>normalizeClassCode(c)===s.classId);
  const teacher=resolveTeacher(String(klass?.GiaoVien||klass?.['Giáo viên']||s.teacher||''));
  const branch=String(klass?.CoSo||klass?.['Cơ sở']||s.branch||'');
@@ -51,18 +57,18 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const receipts=payments.filter(r=>r.studentId===s.id).sort((a,b)=>parseDMY(b.date)-parseDMY(a.date));
  const confirmed=receipts.filter(isConfirmedPayment),other=receipts.filter(r=>!isConfirmedPayment(r));
  const field=(label:string,value?:React.ReactNode)=> <div className="ltn-info-cell student-profile-field"><dt>{label}</dt><dd>{value||'Chưa cập nhật'}</dd></div>;
- const receiptRows=(rows:Payment[])=>rows.map(r=><button type="button" className="student-profile-receipt" key={r.id||r.docNum} disabled={!p.onViewInvoice} onClick={()=>p.onViewInvoice?.(r,'detail')}>
+ const receiptRows=(rows:Payment[])=>rows.map(r=><button type="button" className="student-profile-receipt" key={r.id||r.docNum} disabled={!p.onViewInvoice} onClick={()=>openChild(()=>p.onViewInvoice?.(r,'detail'))}>
   <span>{formatDate(r.date)}<small>Ngày thu</small></span><span>{receiptHistoryTitle(r,periods.find(t=>t.id===r.tuitionPeriodId))}<small>{r.method||'Chưa có hình thức'}{!isConfirmedPayment(r)?` · ${r.status==='draft'?'Chưa xác nhận':r.status==='voided'?'Đã hủy':r.status}`:''}</small></span><strong>{fmtVND(r.amount)}</strong>
  </button>);
  const tabs:[Section,string][]=[['overview','Tổng quan'],['learning','Học tập'],['finance','Học phí']];
  return <DetailModal open={!p.hidden} title={capitalizeName(s.name)} subtitle={`${s.id} · ${s.classId?`Lớp ${s.classId}`:'Chưa xếp lớp'}`} status={<span className={`student-profile-status ${inactive?'inactive':s.status==='onleave'?'onleave':'active'}`}>{status}</span>} onClose={()=>leave(p.onClose)} busy={busy} panelClassName="student-profile-panel" footer={<></>}
-  primaryAction={<>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>p.onEdit?.(s))}>Sửa hồ sơ</Button>}<DetailActionMenu label="Thao tác khác"
-   actions={[...(p.onTransfer&&!inactive?[{label:'Chuyển lớp',icon:<ArrowRightLeft size={14}/>,disabled:busy,onClick:()=>leave(()=>p.onTransfer?.(s))}]:[]),...(p.onToggleStatus&&inactive?[{label:'Cho học lại',icon:<UserCheck size={14}/>,disabled:busy,onClick:()=>void run(()=>p.onToggleStatus!(s))}]:[])]}
+  primaryAction={<>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Sửa hồ sơ</Button>}<DetailActionMenu label="Thao tác khác"
+   actions={[...(p.onTransfer&&!inactive?[{label:'Chuyển lớp',icon:<ArrowRightLeft size={14}/>,disabled:busy,onClick:()=>leave(()=>openChild(()=>p.onTransfer?.(s)))}]:[]),...(p.onToggleStatus&&inactive?[{label:'Cho học lại',icon:<UserCheck size={14}/>,disabled:busy,onClick:()=>void run(()=>p.onToggleStatus!(s))}]:[])]}
    dangerActions={p.onToggleStatus&&!inactive?[{label:'Nghỉ học',icon:<UserX size={14}/>,disabled:busy,onClick:()=>setEndPicker(true)}]:[]}
   /></>}
   summary={<nav role="tablist" aria-label="Chi tiết học sinh" className="student-profile-tabs">{tabs.map(([key,label],index)=><button key={key} id={`student-tab-${key}`} role="tab" aria-selected={section===key} aria-controls={`student-panel-${key}`} tabIndex={section===key?0:-1} onClick={()=>changeSection(key)} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?2:(index+(e.key==='ArrowRight'?1:2))%3;changeSection(tabs[next][0]);document.getElementById(`student-tab-${tabs[next][0]}`)?.focus();}}}>{label}</button>)}</nav>}
  >
-  <div ref={node=>{body.current=node?.parentElement as HTMLDivElement|null;}}>
+  <div onClickCapture={()=>{if(body.current)positions.current[section]=body.current.scrollTop;}} ref={node=>{body.current=node?.parentElement as HTMLDivElement|null;}}>
    {error&&<p role="alert" className="student-profile-error">{error}</p>}
    {p.dataPending&&<p role="status">Đang xác minh dữ liệu mới nhất…</p>}
    {endPicker&&<section className="ltn-detail-section student-profile-block"><label>Ngày nghỉ học <input type="date" value={endDate} onChange={e=>setEndDate(e.target.value)} disabled={busy}/></label><p>Công nợ không tính sau ngày này.</p><Button size="sm" intent="danger" loading={busy} onClick={()=>void run(()=>p.onToggleStatus!(s,endDate),()=>setEndPicker(false))}>Xác nhận nghỉ</Button> <Button size="sm" variant="ghost" onClick={()=>setEndPicker(false)}>Hủy</Button></section>}

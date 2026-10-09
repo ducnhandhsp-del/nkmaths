@@ -979,7 +979,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent && <StudentDetailModal hidden={studentProfileHidden} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
+      {vStudent && <StudentDetailModal hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
         onToggleStatus={domainWriteReady('training') ? d.handleToggleStudentStatus : undefined} onSaveNote={domainWriteReady('training') ? d.handleSaveNote : undefined} onSaveFacebook={domainWriteReady('training') ? d.handleSaveFacebook : undefined}
         onEdit={(s) => { d.setEditStudent(s); setShowStudent(true); }}
         onTransfer={domainWriteReady('enrollment') ? s=>{d.setBulkStudents([s]);setShowBulkXfer(true);} : undefined}
