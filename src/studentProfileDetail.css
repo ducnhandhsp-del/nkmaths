@@ -1,0 +1,22 @@
+.student-profile-panel .ltn-detail-modal-footer{display:none}
+.student-profile-panel .ltn-detail-modal-summary{padding:0 18px;background:#fff}
+.student-profile-tabs{display:flex;gap:20px;border-bottom:1px solid #e2e8f0}
+.student-profile-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:12px 0;font:inherit;font-size:13px;font-weight:700;color:#64748b;cursor:pointer;white-space:nowrap;min-height:44px}
+.student-profile-tabs button[aria-selected=true]{color:#4f46e5;border-color:#4f46e5}
+.student-profile-block{padding:0 0 16px;margin:0 0 16px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#334155}
+.student-profile-block h4{font-size:13px;margin:0 0 12px;color:#0f172a}
+.student-profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin:0}
+.student-profile-field dt{color:#64748b;font-size:12px;margin-bottom:3px}
+.student-profile-field dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.student-profile-editor{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.student-profile-editor label,.student-profile-editor textarea{width:100%}
+.student-profile-editor input,.student-profile-editor textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+.student-profile-error{color:#be123c;font-size:13px}
+.student-profile-period,.student-profile-receipt{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 0;border:0;border-bottom:1px solid #f1f5f9;background:#fff;width:100%;text-align:left;font:inherit;font-size:13px;color:#334155;overflow-wrap:anywhere}
+.student-profile-receipt{grid-template-columns:100px minmax(0,1fr) auto;cursor:pointer}
+.student-profile-receipt:disabled{cursor:default;opacity:1}
+.student-profile-period small,.student-profile-receipt small{display:block;font-size:11px;color:#64748b;margin-top:4px}
+.student-profile-menu{position:relative;font-size:12px}
+.student-profile-menu summary{cursor:pointer;padding:10px;border:1px solid #e2e8f0;border-radius:8px;min-height:40px;box-sizing:border-box}
+.student-profile-menu>div{position:absolute;right:0;top:100%;z-index:5;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px;min-width:150px;display:grid}
+@media(max-width:600px){.student-profile-fields{grid-template-columns:1fr}.student-profile-receipt{grid-template-columns:minmax(0,1fr) auto}.student-profile-receipt>span:first-child{grid-column:1/-1}.student-profile-receipt>span:first-child small{display:inline;margin-left:6px}.student-profile-tabs{gap:18px}.student-profile-period{gap:8px}.student-profile-period>span{grid-column:1/-1}}

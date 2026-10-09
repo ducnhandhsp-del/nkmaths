@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
 import toast from 'react-hot-toast';
+import { receiptHistoryTitle } from './receiptHistory';
 import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
@@ -1399,11 +1400,7 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
    FinanceDetailModal – Chi tiết tài chính học sinh (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
 /** Display linked service dates without reinterpreting legacy descriptions. */
-export function receiptHistoryTitle(payment: Payment, period?: TuitionPeriodRecord): string {
-  if (period) return `Học phí kỳ ${periodLabel(period)}`;
-  const description = String(payment.description || '').trim();
-  return description && !/chu kỳ|đối soát/i.test(description) ? description : 'Phiếu thu chưa gắn kỳ';
-}
+export { receiptHistoryTitle } from './receiptHistory';
 
 export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onViewInvoice, onClose }: {
   student: Student; payments: Payment[]; onClose: () => void;

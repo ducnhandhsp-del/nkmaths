@@ -417,6 +417,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [preselectedDiaryCaDay, setPreselectedDiaryCaDay] = useState('');
 
   const [vStudent,  setVStudent]  = useState<Student | null>(null);
+  const [studentProfileHidden, setStudentProfileHidden] = useState(false);
   const [vDiary,    setVDiary]    = useState<any>(null);
   const [vFinance,  setVFinance]  = useState<Student | null>(null);
   const [vExpense,  setVExpense]  = useState<any>(null);
@@ -749,6 +750,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
 
             {screen === 'scores' && (
               <ErrorBoundary fallbackLabel="Điểm số">
+                {vStudent && studentProfileHidden && <button type="button" onClick={()=>{goTraining('students');setStudentProfileHidden(false);}}>← Quay lại hồ sơ học sinh</button>}
                 <ScoresTab
                   assessments={scoreDomain.assessments}
                   scores={scoreDomain.scores}
@@ -977,7 +979,13 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent   && <StudentDetailModal student={vStudent} onClose={() => setVStudent(null)} tlogs={tlogs} payments={payments} onToggleStatus={d.handleToggleStudentStatus} onSaveNote={d.handleSaveNote} onSaveFacebook={d.handleSaveFacebook} onEdit={(s) => { setVStudent(null); d.setEditStudent(s); setShowStudent(true); }} onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setVStudent(null); setScreen('scores'); }} />}
+      {vStudent && <StudentDetailModal hidden={studentProfileHidden} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
+        onToggleStatus={domainWriteReady('training') ? d.handleToggleStudentStatus : undefined} onSaveNote={domainWriteReady('training') ? d.handleSaveNote : undefined} onSaveFacebook={domainWriteReady('training') ? d.handleSaveFacebook : undefined}
+        onEdit={(s) => { d.setEditStudent(s); setShowStudent(true); }}
+        onTransfer={domainWriteReady('enrollment') ? s=>{d.setBulkStudents([s]);setShowBulkXfer(true);} : undefined}
+        onCollectFee={financeCanCreate ? draft=>{d.setEditPayment(null);d.setEditExpense(null);setPaymentDraft(draft);setShowPayment(true);} : undefined}
+        onViewInvoice={(payment,view)=>d.setVInvoice(payment,view||'detail')}
+        onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setStudentProfileHidden(true); setScreen('scores'); }} />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
       {d.vInvoice && <InvoiceModal
         payment={d.vInvoice}

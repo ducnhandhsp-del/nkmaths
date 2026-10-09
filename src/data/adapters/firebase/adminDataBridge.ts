@@ -401,6 +401,8 @@ export async function loadFirebaseAdminCore(
     fa: adjustments,
     tuitionAgreements: agreementDocs.map(item => ({
       id: item.id,
+      rateScope: item.rateScope,
+      rateSource: item.rateSource,
       studentId: item.studentId || '',
       enrollmentId: item.enrollmentId || '',
       amount: Number(item.amount || 0),
