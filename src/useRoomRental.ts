@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 
 import { fetchWithTimeout, formatDate, normalizePaymentMethod, normalizeScriptUrl } from './helpers';
 import { RULES } from './rules';
+import { createRequestId } from './data/contracts/common';
 import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
 import {
@@ -52,7 +53,7 @@ export type RentalFirebaseBridge = {
 
 const CONTRACT_VERSION = '5.0-calendar-month';
 
-const requestId = () => globalThis.crypto?.randomUUID?.() || `rr-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const requestId = createRequestId;
 
 function txPayment(raw: Record<string, unknown>): RentalPayment {
   const method = normalizePaymentMethod(raw.HinhThuc || raw.method || 'Tiền mặt');

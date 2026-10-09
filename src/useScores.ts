@@ -4,6 +4,7 @@ import type { Assessment, ScoreEntry } from './types';
 import { fetchWithTimeout, formatDate } from './helpers';
 import { isStudentActiveOnDate } from './measures';
 import { RULES } from './rules';
+import { createRequestId } from './data/contracts/common';
 import { readFirebaseClientConfig } from './firebase/config';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
@@ -119,8 +120,7 @@ function txVersions(raw: unknown): ScoreVersionMap {
 }
 
 function requestId(action: string) {
-  const random = Math.random().toString(36).slice(2, 8).toUpperCase();
-  return `REQ_${Date.now()}_${action.toUpperCase()}_${random}`;
+  return createRequestId();
 }
 
 export function useScores({

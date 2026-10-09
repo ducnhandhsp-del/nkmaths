@@ -22,6 +22,7 @@ import {
 import { buildPaidMap, isPaidFn, getActiveStudents, calcPaidPct, countPaidStudents, isStudentActiveInMonth, isStudentBillableInMonth, tuitionCycleOrdinal } from './measures';
 import { RULES } from './rules';
 import { requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
+import { createRequestId } from './data/contracts/common';
 
 interface DomainConfig {
   dataAuthority?: DataAuthority;
@@ -54,12 +55,7 @@ interface DomainConfig {
 }
 
 const makeWriteRequestId = (action = 'write') => {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const actionKey = String(action || 'write').replace(/[^a-z0-9]/gi, '').slice(0, 16).toUpperCase() || 'WRITE';
-  return `REQ_${stamp}_${actionKey}_${rand}`;
+  return createRequestId();
 };
 
 const isRequestTimeout = (err: any) =>

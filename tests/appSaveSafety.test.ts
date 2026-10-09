@@ -3,8 +3,26 @@ import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { createRentalSlotWorkflow } from '../src/rentalSlotWorkflow';
 import { classifyEntityReadBack } from '../src/writeVerification';
+import { createRequestId } from '../src/data/contracts/common';
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: webcrypto });
+const requestIds = new Set<string>();
+const serverSource = readFileSync(new URL('../functions/src/shared/mutations.ts', import.meta.url), 'utf8');
+const serverUuidPattern = new RegExp(serverSource.match(/const isUuid = .*?=> \/(.+)\/i\.test/)![1], 'i');
+for (let i = 0; i < 100; i++) {
+  const requestId = createRequestId();
+  assert.ok(serverUuidPattern.test(requestId), 'request identity must pass the server UUID contract');
+  requestIds.add(requestId);
+}
+assert.equal(requestIds.size, 100);
+const domainSource = readFileSync(new URL('../src/useDomains.ts', import.meta.url), 'utf8');
+assert.match(domainSource, /const makeWriteRequestId[\s\S]*?return createRequestId\(\)/);
+assert.doesNotMatch(domainSource, /return `REQ_/);
+for (const file of ['useScores.ts', 'useRoomRental.ts']) {
+  const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+  assert.match(source, /createRequestId/);
+  assert.doesNotMatch(source, /return `REQ_|\|\| `rr-/);
+}
 const workflow = createRentalSlotWorkflow();
 const committed = new Map<string, string>();
 const writeRequests: string[] = [];
