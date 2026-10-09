@@ -1398,6 +1398,13 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
 /* ══════════════════════════════════════════════════════════════════
    FinanceDetailModal – Chi tiết tài chính học sinh (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
+/** Display linked service dates without reinterpreting legacy descriptions. */
+export function receiptHistoryTitle(payment: Payment, period?: TuitionPeriodRecord): string {
+  if (period) return `Học phí kỳ ${periodLabel(period)}`;
+  const description = String(payment.description || '').trim();
+  return description && !/chu kỳ|đối soát/i.test(description) ? description : 'Phiếu thu chưa gắn kỳ';
+}
+
 export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onViewInvoice, onClose }: {
   student: Student; payments: Payment[]; onClose: () => void;
   expenses?: Expense[];
@@ -1429,20 +1436,14 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
     .slice()
     .sort((a, b) => parseDMY((b as Payment & { paidDate?: string }).paidDate || b.date) - parseDMY((a as Payment & { paidDate?: string }).paidDate || a.date))[0];
   const monthlyModel = Boolean(monthlyReport);
-  const paymentCycleByKey = useMemo(() => {
-    const map = new Map<string, number>();
-    cycle.cycles.forEach(item => {
-      if (!item.payment) return;
-      const key = String(item.payment.id || item.payment.docNum || '').trim();
-      if (key) map.set(key, item.cycleIndex);
-    });
-    return map;
-  }, [cycle.cycles]);
   const sPayments = payments
     .filter(p => p.studentId === s.id)
     .sort((a, b) => parseDMY((b as Payment & { paidDate?: string }).paidDate || b.date) - parseDMY((a as Payment & { paidDate?: string }).paidDate || a.date));
   const totalPaid = sPayments.filter(isConfirmedPayment).reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const latestPayment = monthlyModel ? monthlyLatestPayment : sPayments[0];
+  const currentPeriodPayment = monthlyModel
+    ? sPayments.find(payment => isConfirmedPayment(payment) && payment.tuitionPeriodId === monthlyLatestRow?.periodId)
+    : latestPayment;
   const contactPhone = digitsOnlyPhone(s.parentPhone || s.studentPhone);
   const genericPaymentDraft = { maHS: s.id, maLop: s.classId || '', periodSelectionRequired: true };
   const collectibleCycle = cycle.oldestUnpaidCollectibleCycle;
@@ -1531,12 +1532,12 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
           <section className="ltn-detail-section soft">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <p className="ltn-section-title">{monthlyModel ? 'Kỳ học phí hiện tại' : 'Chu kỳ hiện tại'}</p>
-              {latestPayment && <span style={{ fontSize: 12, fontWeight: 900, color: '#059669' }}>Gần nhất: {formatDate(latestPayment.date)}</span>}
+              {latestPayment && <span style={{ fontSize: 12, fontWeight: 900, color: '#059669' }}>Lần thu gần nhất: {formatDate(latestPayment.date)}</span>}
             </div>
             <div className="ltn-finance-cycle-grid">
               <div className="ltn-info-cell"><p>{monthlyModel ? 'Kỳ học phí' : 'Phạm vi chu kỳ'}</p><p>{monthlyModel ? (monthlyLatestRow ? periodLabel(studentMonthlyPeriods.find(period => period.id === monthlyLatestRow.periodId) || monthlyLatestRow) : '—') : `Buổi ${currentCycle.startAttendanceIndex}–${currentCycle.endAttendanceIndex}`}</p></div>
               <div className="ltn-info-cell"><p>{monthlyModel ? 'Trạng thái kỳ' : 'Buổi tham khảo'}</p><p>{monthlyModel ? (monthlyLatestRow?.status === 'paid' ? 'Đã thu' : monthlyLatestRow?.status === 'overdue' ? 'Quá hạn' : monthlyLatestRow?.status === 'partial' ? 'Thu một phần' : 'Cần thu') : (cycle.target > 0 ? `${currentCycle.done}/${cycle.target} buổi` : '—')}</p></div>
-              <div className="ltn-info-cell"><p>Phiếu gần nhất</p><p>{latestPayment ? `${formatDate(latestPayment.date)} · ${fmtVND(Number(latestPayment.amount || 0))}` : 'Chưa có'}</p></div>
+              <div className="ltn-info-cell"><p>{monthlyModel ? 'Phiếu của kỳ này' : 'Phiếu gần nhất'}</p><p>{currentPeriodPayment ? `${formatDate(currentPeriodPayment.date)} · ${fmtVND(Number(currentPeriodPayment.amount || 0))}` : 'Chưa có phiếu'}</p></div>
             </div>
           </section>
 
@@ -1553,10 +1554,10 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
                   <div key={p.id || p.docNum || i} role={onViewInvoice ? 'button' : undefined} tabIndex={onViewInvoice ? 0 : undefined} onClick={() => onViewInvoice?.(p, 'detail')} onKeyDown={event => { if (onViewInvoice && (event.key === 'Enter' || event.key === ' ')) onViewInvoice(p, 'detail'); }} style={{ display: 'grid', gridTemplateColumns: 'minmax(86px,105px) minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '11px 14px', borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa', cursor: onViewInvoice ? 'pointer' : 'default' }}>
                     <div>
                       <p style={{ fontSize: 13, fontWeight: 900, color: '#0f172a', margin: 0 }}>{formatDate(p.date)}</p>
-                      <p style={{ fontSize: 11, color: Number(p.amount || 0) !== getClassTuition(cycle.classRecord, baseTuition) ? '#b45309' : '#64748b', margin: '2px 0 0', fontWeight: 800 }}>{(() => { const period = getPaymentTuitionPeriod(p); const cycleIndex = paymentCycleByKey.get(String(p.id || p.docNum || '').trim()); const monthlyPeriod = monthlyModel ? studentMonthlyPeriods.find(item => item.id === p.tuitionPeriodId) : undefined; return monthlyPeriod ? `${periodLabel(monthlyPeriod)} · T${monthlyPeriod.tuitionMonth}/${monthlyPeriod.tuitionYear}` : `${cycleIndex ? `Chu kỳ ${cycleIndex}` : 'Chưa gán chu kỳ'} · ${period ? `T${period.m}/${period.y}` : 'Kỳ phí —'}${Number(p.amount || 0) !== getClassTuition(cycle.classRecord, baseTuition) ? ' · Số tiền điều chỉnh' : ''}`; })()}</p>
+                      <p style={{ fontSize: 11, color: '#64748b', margin: '2px 0 0', fontWeight: 800 }}>Ngày thu</p>
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <p style={{ fontSize: 13, fontWeight: 800, color: '#334155', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.description || p.docNum || 'Phiếu thu'}</p>
+                      <p title={receiptHistoryTitle(p, studentMonthlyPeriods.find(item => item.id === p.tuitionPeriodId))} style={{ fontSize: 13, fontWeight: 800, color: '#334155', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{receiptHistoryTitle(p, studentMonthlyPeriods.find(item => item.id === p.tuitionPeriodId))}</p>
                       <p style={{ fontSize: 11, color: '#94a3b8', margin: '2px 0 0', fontWeight: 800 }}>{normalizePaymentMethod(p.method || '') || '—'}</p>
                     </div>
                     <span style={{ fontSize: 13, fontWeight: 950, color: '#059669', background: '#ecfdf5', padding: '5px 9px', borderRadius: 999, border: '1px solid #a7f3d0', whiteSpace: 'nowrap' }}>+{fmtVND(p.amount)}</span>

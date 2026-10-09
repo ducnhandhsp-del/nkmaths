@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { receiptHistoryTitle } from '../src/ModalFinance';
+import type { Payment, TuitionPeriodRecord } from '../src/types';
+const payment = { description: 'Học phí chu kỳ - kỳ đối soát T8/2026', amount: 500000 } as Payment;
+const period = { periodStart: '2026-08-09', periodEndExclusive: '2026-09-09' } as TuitionPeriodRecord;
+const before = JSON.stringify({ payment, period });
+assert.equal(receiptHistoryTitle(payment, period), 'Học phí kỳ 09/08/2026–08/09/2026');
+assert.equal(receiptHistoryTitle({ ...payment, description: '' }, period), receiptHistoryTitle(payment, period));
+assert.equal(receiptHistoryTitle(payment), 'Phiếu thu chưa gắn kỳ');
+assert.equal(receiptHistoryTitle({ ...payment, description: 'Tiền tài liệu' }), 'Tiền tài liệu');
+assert.equal(JSON.stringify({ payment, period }), before);
+console.log('Receipt history display: PASS');
