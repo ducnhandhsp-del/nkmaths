@@ -5,7 +5,7 @@ import { Banknote, CalendarDays, DollarSign, Download, Pencil, Plus, ReceiptText
 import { Button, Input, Select } from './dsComponents';
 import { fmtVND, formatDate, normalizePhoneWithLeadingZero } from './helpers';
 import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
-import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput } from './useRoomRental';
+import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput, RentalEndSlotInput } from './useRoomRental';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import { FinanceDocumentTemplate, safeFilePart, saveDocumentPng } from './ModalFinance';
 
@@ -28,6 +28,7 @@ type Props = {
   onSaveMonthlyPayment: (input: RentalMonthlyPaymentInput) => Promise<void>;
   onSaveSlot: (input: RentalSlotInput) => Promise<void>;
   onVoidPayment?: (input: RentalVoidPaymentInput) => Promise<void>;
+  onEndSlot?: (input: RentalEndSlotInput) => Promise<void>;
 };
 
 type RentalRow = RentalSlot & { period: RentalMonthlyPeriod };
@@ -271,6 +272,25 @@ function VoidPaymentModal({ payment, saving, onClose, onSave }: {
   </ModalForm>;
 }
 
+function EndSlotModal({ slot, saving, onClose, onSave }: { slot: RentalSlot | null; saving: boolean; onClose: () => void; onSave: (input: RentalEndSlotInput) => Promise<void> }) {
+  const [endDate, setEndDate] = useState('');
+  const [reason, setReason] = useState('Ngừng thuê');
+  const [error, setError] = useState('');
+  useEffect(() => { if (slot) { const date = localYmd() < inputDate(slot.startDate) ? inputDate(slot.startDate) : localYmd(); setEndDate(date > inputDate(slot.endDate) ? inputDate(slot.endDate) : date); setReason('Ngừng thuê'); setError(''); } }, [slot]);
+  const submit = async () => {
+    if (!slot || saving) return;
+    if (!slot.version || endDate < inputDate(slot.startDate) || endDate > inputDate(slot.endDate) || !reason.trim()) { setError('Chọn ngày trong thời hạn thuê và lý do hủy.'); return; }
+    try { await onSave({ slotId: slot.id, expectedVersion: slot.version, endDate, reason: reason.trim() }); onClose(); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Không thể hủy suất thuê.'); }
+  };
+  return <ModalForm open={!!slot} onClose={onClose} onSubmit={submit} title="Hủy suất thuê" subtitle={slot?.name} submitLabel="Xác nhận hủy" isSaving={saving}>
+    <p>Ngừng thuê sau ngày cuối cùng bên dưới. Phiếu đã thu giữ nguyên; phần chưa thu được tính lại.</p>
+    <Input label="Ngày thuê cuối cùng" type="date" value={endDate} onChange={setEndDate}/>
+    <Select label="Lý do" value={reason} onChange={setReason} options={['Ngừng thuê', 'Đổi lịch thuê', 'Nhập nhầm', 'Khác'].map(value => ({ value, label: value }))}/>
+    {error && <p role="alert">{error}</p>}
+  </ModalForm>;
+}
+
 function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
   open: boolean;
   editing: RentalSlot | null;
@@ -284,6 +304,7 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
   const [phone, setPhone] = useState('');
   const [startDate, setStartDate] = useState(localYmd());
   const [endDate, setEndDate] = useState('2027-05-31');
+  const [effectiveFrom, setEffectiveFrom] = useState(localYmd());
   const [priceKey, setPriceKey] = useState('');
   const [count, setCount] = useState('2');
   const [schedules, setSchedules] = useState(defaultSchedules);
@@ -309,6 +330,7 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
     setPhone(editing?.renterPhone || '');
     setStartDate(editing ? inputDate(editing.startDate) : localYmd());
     setEndDate(editing ? inputDate(editing.endDate) : '2027-05-31');
+    setEffectiveFrom(editing && localYmd() < inputDate(editing.startDate) ? inputDate(editing.startDate) : localYmd());
     setPriceKey(targetPlan ? pricePlanValue(targetPlan) : '');
     setCount(String(Math.max(parsedSchedules.length, editing?.weeklySessions || 0, 2) >= 3 ? 3 : 2));
     setSchedules(nextSchedules);
@@ -326,13 +348,15 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
       setError('Cần nhập đủ tên suất, giáo viên, số điện thoại và bảng giá.');
       return;
     }
-    if (endDate < startDate || selected.some(item => item.endTime <= item.startTime)) {
+    if (endDate < startDate || (editing && (effectiveFrom < startDate || effectiveFrom > endDate)) || selected.some(item => item.endTime <= item.startTime)) {
       setError('Ngày kết thúc hoặc khung giờ chưa hợp lệ.');
       return;
     }
     try {
       await onSave({
         id: editing?.id,
+        expectedVersion: editing?.version,
+        effectiveFrom: editing ? effectiveFrom : undefined,
         name: name.trim(),
         renterName: renterName.trim(),
         renterPhone: normalizedPhone,
@@ -369,6 +393,7 @@ function SlotFormModal({ open, editing, pricePlans, saving, onClose, onSave }: {
           <div className="rental-slot-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
             <Input label="Ngày bắt đầu" type="date" value={startDate} onChange={setStartDate}/>
             <Input label="Ngày kết thúc" type="date" value={endDate} onChange={setEndDate}/>
+            {editing && <Input label="Áp dụng thay đổi từ" type="date" value={effectiveFrom} onChange={setEffectiveFrom}/>}
             <Select label="Bảng giá" value={priceKey} onChange={setPriceKey} options={availablePlans.map(plan => ({ value: pricePlanValue(plan), label: pricePlanLabel(plan) }))}/>
             <Select label="Số buổi/tuần" value={count} onChange={setCount} options={[{ value: '2', label: '2 buổi/tuần' }, { value: '3', label: '3 buổi/tuần' }]}/>
           </div>
@@ -398,13 +423,14 @@ export default function RoomRentalTab(props: Props) {
   const [slotFormOpen, setSlotFormOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<RentalSlot | null>(null);
   const [voidingPayment, setVoidingPayment] = useState<RentalPayment | null>(null);
+  const [endingSlot, setEndingSlot] = useState<RentalSlot | null>(null);
   const [receipt, setReceipt] = useState<{ payment: RentalPayment; row: RentalRow } | null>(null);
 
   const slotById = useMemo(() => Object.fromEntries(props.slots.map(slot => [slot.id, slot])), [props.slots]);
   const rows = useMemo(() => props.monthlyPeriods.map(period => {
     const slot = slotById[period.slotId];
     return slot ? { ...slot, period } : null;
-  }).filter((row): row is RentalRow => !!row), [props.monthlyPeriods, slotById]);
+  }).filter((row): row is RentalRow => !!row && !(row.status === 'ended' && row.period.due === 0 && row.period.paid === 0 && row.period.balance === 0)), [props.monthlyPeriods, slotById]);
 
   const totalSessions = rows.reduce((sum, row) => sum + row.period.plannedSessions, 0);
   const totalDue = rows.reduce((sum, row) => sum + row.period.due, 0);
@@ -418,6 +444,7 @@ export default function RoomRentalTab(props: Props) {
   const openCollect = (period: RentalMonthlyPeriod) => { if (!props.readOnly && period.balance > 0) setCollecting(period); };
   const openAdd = () => { if (!props.readOnly) { setEditingSlot(null); setSlotFormOpen(true); } };
   const openEdit = (slot: RentalSlot) => { if (!props.readOnly) { setSelected(null); setEditingSlot(slot); setSlotFormOpen(true); } };
+  const openEnd = (slot: RentalSlot) => { if (!props.readOnly && props.onEndSlot && slot.status !== 'ended') { setSelected(null); setEndingSlot(slot); } };
 
   const columns = [
     { key: 'name', label: 'Suất thuê', width: 130, render: (_: unknown, row: RentalRow) => <strong>{row.name}</strong> },
@@ -426,10 +453,12 @@ export default function RoomRentalTab(props: Props) {
     { key: 'sessions', label: 'Số buổi', width: 90, align: 'center' as const, render: (_: unknown, row: RentalRow) => row.period.plannedSessions },
     { key: 'amount', label: 'Tiền thuê', width: 125, align: 'right' as const, render: (_: unknown, row: RentalRow) => <MoneyText value={row.period.due}/> },
     { key: 'status', label: 'Trạng thái', width: 105, render: (_: unknown, row: RentalRow) => statusBadge(row.period.status) },
-    { key: 'actions', label: 'Thao tác', width: 145, align: 'right' as const, render: (_: unknown, row: RentalRow) => (
+    { key: 'actions', label: 'Thao tác', width: 220, align: 'right' as const, render: (_: unknown, row: RentalRow) => (
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }} onClick={event => event.stopPropagation()}>
         <Button size="xs" variant="outline" disabled={props.readOnly || row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
         <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>•••</Button>
+        {!props.readOnly && row.status !== 'ended' && <Button size="xs" variant="ghost" onClick={() => openEdit(row)}>Sửa</Button>}
+        {!props.readOnly && props.onEndSlot && row.status !== 'ended' && <Button size="xs" intent="danger" variant="ghost" onClick={() => openEnd(row)}>Hủy suất</Button>}
       </div>
     ) },
   ];
@@ -517,9 +546,11 @@ export default function RoomRentalTab(props: Props) {
               { label: 'Số buổi', value: row.period.plannedSessions },
               { label: 'Tiền thuê', value: <MoneyText value={row.period.due}/> },
             ]}
-            actions={<div style={{ display: 'flex', gap: 6 }} onClick={event => event.stopPropagation()}>
+            actions={<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onClick={event => event.stopPropagation()}>
               <Button size="xs" variant="outline" disabled={props.readOnly || row.period.balance <= 0} onClick={() => openCollect(row.period)}>Thu</Button>
               <Button size="xs" variant="ghost" onClick={() => setSelected(row)}>Chi tiết</Button>
+              {!props.readOnly && row.status !== 'ended' && <Button size="xs" variant="ghost" onClick={() => openEdit(row)}>Sửa</Button>}
+              {!props.readOnly && props.onEndSlot && row.status !== 'ended' && <Button size="xs" intent="danger" variant="ghost" onClick={() => openEnd(row)}>Hủy suất</Button>}
             </div>}
             onClick={() => setSelected(row)}
           />
@@ -530,6 +561,7 @@ export default function RoomRentalTab(props: Props) {
       <PaymentModal period={collecting} saving={props.saving} onClose={() => setCollecting(null)} onSave={props.onSaveMonthlyPayment}/>
       {props.onVoidPayment && <VoidPaymentModal payment={voidingPayment} saving={props.saving} onClose={() => setVoidingPayment(null)} onSave={props.onVoidPayment}/>}
       <SlotFormModal open={slotFormOpen} editing={editingSlot} pricePlans={props.pricePlans} saving={props.saving} onClose={() => setSlotFormOpen(false)} onSave={props.onSaveSlot}/>
+      {props.onEndSlot && <EndSlotModal slot={endingSlot} saving={props.saving} onClose={() => setEndingSlot(null)} onSave={props.onEndSlot}/>}
 
       {selected && <DetailModal
         open
@@ -539,7 +571,8 @@ export default function RoomRentalTab(props: Props) {
         status={statusBadge(selected.period.status)}
         primaryAction={<div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {!props.readOnly && selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
-          {!props.readOnly && <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>}
+          {!props.readOnly && selected.status !== 'ended' && <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>}
+          {!props.readOnly && props.onEndSlot && selected.status !== 'ended' && <Button size="sm" intent="danger" variant="outline" onClick={() => openEnd(selected)}>Hủy suất thuê</Button>}
           <Button size="sm" variant="outline" icon={<ZaloMark size={18}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
         </div>}
         width={720}

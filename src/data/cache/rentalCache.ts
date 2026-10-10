@@ -37,3 +37,7 @@ export function writeRentalCache(cacheKey: string, snapshot: RentalSnapshot) {
     localStorage.setItem(cacheKey, JSON.stringify(cache));
   } catch {}
 }
+
+export function invalidateRentalCache(cacheKey: string) {
+  try { localStorage.removeItem(cacheKey); } catch { /* Cache availability must not change the write result. */ }
+}

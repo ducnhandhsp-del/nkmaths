@@ -728,6 +728,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                     onReload={rental.reload}
                     onSaveMonthlyPayment={rental.saveMonthlyPayment}
                     onSaveSlot={rental.saveSlot}
+                    onEndSlot={rental.source === 'firebase' ? rental.endSlot : undefined}
                     onVoidPayment={rental.source === 'firebase' ? rental.voidPayment : undefined}
                   />
                 ) : (

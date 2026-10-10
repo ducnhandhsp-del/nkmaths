@@ -312,9 +312,38 @@ export async function endRentalSlot(db: Firestore, actor: Actor, raw: unknown): 
         const old = snapshot.data() as RentalSlotDocument;
         if (old.version !== expectedVersion) throw new Error('VERSION_CONFLICT');
         if (endDate < old.startDate || endDate > old.endDate) throw new Error('Ngày kết thúc không hợp lệ.');
+        if (old.status === 'ended') throw new Error('Suất thuê đã kết thúc.');
+        const rulesSnapshot = await transaction.get(ref.collection('scheduleRules'));
+        if (rulesSnapshot.size > 200) throw new Error('Lịch sử suất thuê quá dài; cần kiểm tra riêng.');
+        const periodsSnapshot = await transaction.get(db.collection('rentalPeriods').where('slotId', '==', id).limit(121));
+        if (periodsSnapshot.size > 120) throw new Error('Suất thuê có quá nhiều kỳ; cần kiểm tra riêng trước khi hủy.');
+        const rules = rulesSnapshot.docs.map(item => ruleFromData(item.id, item.data()));
+        const changed = new Map<string, DocumentData>();
+        const months = new Set<string>();
+        for (const period of periodsSnapshot.docs) {
+          const data = period.data();
+          if (data.frozen === true) continue;
+          if (Number(data.amountPaid || 0) !== 0 || data.paymentId) throw new Error('Kỳ đã thu chưa được đóng băng; cần đối chiếu trước khi hủy.');
+          const monthKey = assertMonthKey(String(data.monthKey));
+          const calculation = calculateRentalPeriod({ slot: { ...slotCore(id, old), endDate, status: 'ended' }, rules, monthKey, today: todayInVietnam() });
+          changed.set(period.id, calculation ? periodDocument(calculation, data) : {
+            ...data, version: Number(data.version || 0) + 1, plannedSessions: 0, billableSessions: 0,
+            amountDue: 0, amountPaid: 0, balance: 0, status: 'paid', updatedAt: Timestamp.now(), computedAt: Timestamp.now(),
+          });
+          months.add(monthKey);
+        }
+        const summaries = new Map<string, ReturnType<typeof periodTotals>>();
+        for (const monthKey of months) {
+          const monthPeriods = await transaction.get(db.collection('rentalPeriods').where('monthKey', '==', monthKey).limit(101));
+          if (monthPeriods.size > 100) throw new Error('Tháng thuê có quá nhiều kỳ; cần đối chiếu riêng.');
+          summaries.set(monthKey, periodTotals(monthPeriods.docs.map(item => changed.get(item.id) || item.data())));
+        }
         const now = Timestamp.now();
         transaction.update(ref, { endDate, status: 'ended', version: old.version + 1, updatedAt: now, updatedBy: actor.uid });
-        return { entityId: id, result: { id, version: old.version + 1, endDate, status: 'ended' }, audit: { reason } };
+        for (const rule of rulesSnapshot.docs) transaction.update(rule.ref, { slotStatus: 'ended', updatedAt: now, updatedBy: actor.uid });
+        for (const [periodId, document] of changed) transaction.set(db.doc(`rentalPeriods/${periodId}`), document);
+        for (const [monthKey, totals] of summaries) transaction.set(db.doc(`monthlySummaries/rental_${monthKey}`), { schemaVersion: 1, domain: 'rental', monthKey, ...totals, calculationVersion: RENTAL_CALCULATION_VERSION, updatedAt: now }, { merge: true });
+        return { entityId: id, result: { id, version: old.version + 1, endDate, status: 'ended' }, audit: { reason, changedFields: ['endDate', 'status', 'rentalPeriods', 'monthlySummaries'], previousVersion: old.version, nextVersion: old.version + 1, before: old, after: { ...old, endDate, status: 'ended' } } };
       },
     });
   } catch (error) { return errorCode(error); }
@@ -531,7 +560,10 @@ export async function reconcileRentalMonth(db: Firestore, raw: unknown): Promise
         slot: slotCore(slotSnapshot.id, slotSnapshot.data()), rules: rulesSnapshot.docs.map(item => ruleFromData(item.id, item.data())),
         monthKey, today: todayInVietnam(), frozen: actual ? frozenFromPeriod(actual) : undefined,
       });
-      if (!expected && actual) issues.push({ code: 'UNEXPECTED_PERIOD', periodId: id });
+      const clearedEndedPeriod = actual && slotSnapshot.get('status') === 'ended'
+        && actual.frozen !== true && !actual.paymentId
+        && ['plannedSessions', 'billableSessions', 'amountDue', 'amountPaid', 'balance'].every(field => Number(actual[field]) === 0);
+      if (!expected && actual && !clearedEndedPeriod) issues.push({ code: 'UNEXPECTED_PERIOD', periodId: id });
       if (expected && !actual) issues.push({ code: 'MISSING_PERIOD', periodId: id });
       if (expected && actual) {
         for (const field of ['plannedSessions', 'unitPrice', 'amountDue', 'amountPaid', 'balance', 'status'] as const) {

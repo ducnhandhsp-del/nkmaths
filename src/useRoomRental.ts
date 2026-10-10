@@ -13,6 +13,7 @@ import {
   RENTAL_CACHE_TTL,
   type RentalSnapshot,
   writeRentalCache,
+  invalidateRentalCache,
 } from './data/cache/rentalCache';
 
 export type RentalMonthlyPaymentInput = {
@@ -24,6 +25,8 @@ export type RentalMonthlyPaymentInput = {
 
 export type RentalSlotInput = {
   id?: string;
+  expectedVersion?: number;
+  effectiveFrom?: string;
   name: string;
   renterName: string;
   renterPhone: string;
@@ -43,10 +46,14 @@ export type RentalVoidPaymentInput = {
   reason: string;
 };
 
+export type RentalEndSlotInput = { slotId: string; expectedVersion: number; endDate: string; reason: string };
+
 export type RentalFirebaseBridge = {
   loadMonth: (monthKey: string) => Promise<{ snapshot: RentalSnapshot; readOnly: boolean }>;
   saveSlot: (input: RentalSlotInput, current: RentalSlot | undefined, monthKey: string) => Promise<void>;
   completeSlot?: (input: RentalSlotInput, monthKey: string) => void;
+  endSlot: (input: RentalEndSlotInput, monthKey: string) => Promise<void>;
+  completeEndSlot?: (input: RentalEndSlotInput, monthKey: string) => void;
   collectPeriod: (input: RentalMonthlyPaymentInput, period: RentalMonthlyPeriod) => Promise<void>;
   voidPayment: (input: RentalVoidPaymentInput, payment: RentalPayment) => Promise<void>;
 };
@@ -146,6 +153,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
   const [loading, setLoading] = useState(!initialSnapshot);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const loadedSnapshotRef = useRef<RentalSnapshot | null>(initialSnapshot || null);
   const [loadError, setLoadError] = useState('');
   const [readOnly, setReadOnly] = useState(dataSource === 'firebase');
   const monthRef = useRef(month);
@@ -169,6 +177,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
   }, [adminToken, scriptUrl]);
 
   const applySnapshot = useCallback((snapshot: RentalSnapshot) => {
+    loadedSnapshotRef.current = snapshot;
     setSlots(snapshot.slots);
     setMonthlyPeriods(snapshot.monthlyPeriods);
     setPayments(snapshot.payments);
@@ -338,6 +347,23 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     }
   }, [authorityBridge, dataSource, loadMonth, month, payments, readOnly]);
 
+  const endSlot = useCallback(async (input: RentalEndSlotInput) => {
+    if (savingRef.current) throw new Error('Đang lưu thao tác thuê phòng.');
+    savingRef.current = true; setSaving(true);
+    try {
+      if (dataSource !== 'firebase' || readOnly || !authorityBridge) throw new Error('Không được phép hủy suất thuê.');
+      await authorityBridge.endSlot(input, month);
+      invalidateRentalCache(cacheKey);
+      if (!await loadMonth(month, true)) throw new Error('Đã gửi yêu cầu nhưng chưa tải lại được. Giữ nội dung và thử lại để xác minh yêu cầu cũ.');
+      const saved = loadedSnapshotRef.current?.slots.find(slot => slot.id === input.slotId);
+      if (!saved || saved.status !== 'ended' || formatDate(saved.endDate) !== formatDate(input.endDate)) throw new Error('Chưa xác minh được suất thuê đã hủy. Giữ nội dung và thử lại.');
+      authorityBridge.completeEndSlot?.(input, month);
+      toast.success('Đã kết thúc suất thuê. Phiếu đã thu được giữ nguyên.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Không thể hủy suất thuê.'); throw error;
+    } finally { savingRef.current = false; setSaving(false); }
+  }, [authorityBridge, cacheKey, dataSource, loadMonth, month, readOnly]);
+
   return useMemo(() => ({
     month,
     setMonth,
@@ -354,5 +380,6 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
     saveSlot,
     saveMonthlyPayment,
     voidPayment,
-  }), [dataSource, loadError, loadMonth, loading, month, monthlyPeriods, payments, pricePlans, readOnly, saveMonthlyPayment, saveSlot, saving, setMonth, slots, voidPayment]);
+    endSlot,
+  }), [dataSource, loadError, loadMonth, loading, month, monthlyPeriods, payments, pricePlans, readOnly, saveMonthlyPayment, saveSlot, saving, setMonth, slots, voidPayment, endSlot]);
 }

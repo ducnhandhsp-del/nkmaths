@@ -1,7 +1,6 @@
 import { mapFirebaseRentalMonthToUi } from '../data/adapters/firebase/rentalUiMapper';
 import { createRepositoryContext } from '../data/repositories/repositoryFactory';
 import type { RentalFirebaseBridge, RentalSlotInput } from '../useRoomRental';
-import { ensureAdminFirebaseAccess } from './access';
 import { assertBackendEnvironment, readFirebaseClientConfig } from './config';
 import { createRentalSlotWorkflow } from '../rentalSlotWorkflow';
 
@@ -12,6 +11,7 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
   }
   const repositories = createRepositoryContext(config);
   const slotWorkflow = createRentalSlotWorkflow();
+  const endWorkflow = createRentalSlotWorkflow();
   const slotKey = (input: RentalSlotInput, month: string) => JSON.stringify({ input, month });
   if (!repositories.rental) throw new Error('Firebase Rental Repository chưa sẵn sàng.');
 
@@ -19,7 +19,6 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
     ? `${value.slice(6, 10)}-${value.slice(3, 5)}-${value.slice(0, 2)}`
     : value.slice(0, 10);
   const ensureAccess = async (requireWrite = false) => {
-      await ensureAdminFirebaseAccess(config);
       const capabilities = await repositories.system.getCapabilities();
       assertBackendEnvironment(config, capabilities);
       const rentalCapability = capabilities.domains.rental;
@@ -49,10 +48,10 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
     },
     async saveSlot(input, current, monthKey) {
       await ensureAccess(true);
-      await slotWorkflow.run(slotKey(input, monthKey), current?.version, async (requestId, expectedVersion) => {
+      await slotWorkflow.run(slotKey(input, monthKey), input.expectedVersion ?? current?.version, async (requestId, expectedVersion) => {
         if (input.id) {
           if (!expectedVersion) throw new Error('Suất thuê thiếu version để cập nhật an toàn.');
-          await repositories.rental!.updateSlot({ requestId, slotId: input.id, expectedVersion, effectiveFrom: `${monthKey}-01`, payload: payloadOf(input) });
+          await repositories.rental!.updateSlot({ requestId, slotId: input.id, expectedVersion, effectiveFrom: input.effectiveFrom || `${monthKey}-01`, payload: payloadOf(input) });
           return input.id;
         }
         const created = await repositories.rental!.createSlot({ requestId, payload: payloadOf(input) });
@@ -60,6 +59,15 @@ export function createRentalStagingBridge(): RentalFirebaseBridge {
       }, (requestId, slotId) => repositories.rental!.rebuildPeriods({ requestId, monthKey, slotId }));
     },
     completeSlot(input, monthKey) { slotWorkflow.verified(slotKey(input, monthKey)); },
+    async endSlot(input, monthKey) {
+      await ensureAccess(true);
+      const key = JSON.stringify({ input, monthKey });
+      await endWorkflow.run(key, input.expectedVersion, async requestId => {
+        await repositories.rental!.endSlot({ ...input, endDate: toYmd(input.endDate), requestId });
+        return input.slotId;
+      }, async () => undefined);
+    },
+    completeEndSlot(input, monthKey) { endWorkflow.verified(JSON.stringify({ input, monthKey })); },
     async collectPeriod(input, period) {
       await ensureAccess(true);
       await repositories.rental!.collectPeriod({
