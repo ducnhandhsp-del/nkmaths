@@ -1007,6 +1007,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
       />}
       {vFinance   && <FinanceDetailModal
         student={vFinance} classes={uClasses} payments={payments} expenses={expenses} tlogs={tlogs} tuitionPeriods={tuitionPeriods} baseTuition={baseTuition}
+        onPeriodDecision={backendConfig.profile === 'firebase' && hasActionCapability(capabilities, 'finance.adjust') && domainWriteReady('finance') ? async (period, decision, reason) => {
+          const saved = await d.handleAdjustTuitionPeriod({ studentId: period.studentId, periodStart: period.periodStart, amountDue: 0, expectedVersion: period.version, collectionDecision: decision, reason });
+          if (!saved?.period) throw new Error('Chưa xác minh được kỳ học phí. Giữ nội dung và thử lại.');
+          return saved.period;
+        } : undefined}
         onCollectFee={financeCanCreate ? draft => { setVFinance(null); d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
         onViewInvoice={(payment, view = 'detail') => { setVFinance(null); d.setVInvoice(payment, view); }}
         onClose={() => setVFinance(null)}

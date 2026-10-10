@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import type { Actor } from '../shared/contracts';
+import { executeMonthlyTuitionWrite } from './monthlyTuition';
+
+async function main() {
+  if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Emulator required; never run against production');
+  initializeApp({ projectId: 'demo-nk-local' });
+  const db = getFirestore();
+  const actor: Actor = {uid:'waiver-test',role:'owner',capabilities:['finance.adjust']};
+  const studentId = 'WAIVER_TEST';
+  const periodStart = '2026-07-01';
+  const ref = db.doc(`tuitionAccounts/${studentId}/periods/period-${periodStart}`);
+  const initial = {studentId, periodStart, periodEndExclusive:'2026-08-01', amountDue:250000, originalAmountDue:500000, amountPaid:0, refundedAmount:0, balance:250000, status:'overdue',version:1};
+  await ref.set(initial);
+  const command = (decision:string,version?:number) => ({action:'setTuitionPeriodCollection',command:{requestId:randomUUID(),expectedVersion:version,reason:'Học thử rồi nghỉ',payload:{studentId,periodStart,amountDue:0,collectionDecision:decision}}});
+  await assert.rejects(executeMonthlyTuitionWrite(db,actor,command('waive')), /phiên bản/);
+  await assert.rejects(executeMonthlyTuitionWrite(db,{uid:'viewer',role:'admin',capabilities:[]},command('waive',1)));
+  const waive = command('waive',1);
+  await executeMonthlyTuitionWrite(db,actor,waive);
+  assert.equal((await ref.get()).get('status'),'waived');
+  assert.equal((await ref.get()).get('balance'),0);
+  assert.equal((await ref.collection('adjustments').get()).size,1);
+  await executeMonthlyTuitionWrite(db,actor,waive);
+  assert.equal((await ref.collection('adjustments').get()).size,1,'retry creates no duplicate adjustment');
+  await assert.rejects(executeMonthlyTuitionWrite(db,actor,command('restore',1)),/thay đổi/);
+  await executeMonthlyTuitionWrite(db,actor,command('restore',2));
+  assert.equal((await ref.get()).get('amountDue'),250000,'restore actual pre-waiver amount, not original 500k');
+  assert.equal((await ref.get()).get('version'),3);
+  await ref.update({amountPaid:100000});
+  await assert.rejects(executeMonthlyTuitionWrite(db,actor,command('waive',3)),/thu hoặc hoàn/);
+  await ref.update({amountPaid:0});
+  await db.doc('payments/WAIVER_RECEIPT').set({studentId,tuitionPeriodId:ref.id,status:'confirmed',amount:100000});
+  await assert.rejects(executeMonthlyTuitionWrite(db,actor,command('waive',3)),/phiếu thu/);
+  assert.equal((await db.collection('payments').get()).size,1,'no fake receipt');
+  console.log('Period collection decision emulator PASS: waiver/restore, actual rate, permission, version, replay, receipts');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

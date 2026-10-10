@@ -122,7 +122,7 @@ async function editedCashSummaries(transaction: Transaction, db: Firestore, coll
 export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unknown) {
   const input = row(raw);
   const action = str(input.action) as FinanceAction;
-  if (['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod'].includes(action)) {
+  if (['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod', 'setTuitionPeriodCollection'].includes(action)) {
     return executeMonthlyTuitionWrite(db, actor, raw);
   }
   if (!['savePayment', 'updatePayment', 'voidPayment', 'saveExpense', 'updateExpense', 'voidExpense', 'saveAdjustment', 'reverseAdjustment', 'reconcileFinance'].includes(action)) {

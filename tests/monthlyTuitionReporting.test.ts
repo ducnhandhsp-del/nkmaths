@@ -113,3 +113,13 @@ const canonicalPaidDate = buildTuitionAsOfReport({
 assert.equal(canonicalPaidDate.rows[0]?.balance, 0, 'canonical paidDate closes the monthly period');
 assert.equal(canonicalPaidDate.rows[0]?.status, 'paid', 'canonical paidDate produces paid status');
 console.log('monthly tuition as-of reporting tests passed');
+
+const noCollection = (asOfDate: string) => buildTuitionAsOfReport({asOfDate,
+  students:[{id:'TRIAL',name:'Học thử',status:'inactive',startDate:'2026-07-01',endDate:'2026-07-03'} as any], agreements:[],payments:[],expenses:[],
+  periods:[{id:'period-trial',studentId:'TRIAL',agreementId:'AGR',periodStart:'2026-07-01',periodEndExclusive:'2026-08-01',dueDate:'2026-08-01',originalAmountDue:500000,amountDue:0,amountPaid:0,refundedAmount:0,balance:0,status:'waived',version:2,adjustmentReason:'Học thử rồi nghỉ',adjustments:[{amountDelta:-500000,effectiveDate:'2026-10-10',status:'confirmed'}]}]
+});
+const waived = noCollection('2026-10-10');
+assert.equal(waived.rows[0].status,'waived');
+assert.equal(waived.rows[0].requiresReview,false);
+assert.equal(waived.totalBalance,0);
+assert.equal(noCollection('2026-08-01').rows[0].amountDue,500000,'waiver must not rewrite report before its effective date');

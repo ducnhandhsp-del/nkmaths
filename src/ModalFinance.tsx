@@ -1399,10 +1399,10 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
 /* ══════════════════════════════════════════════════════════════════
    FinanceDetailModal – Chi tiết tài chính học sinh (giữ nguyên)
 ══════════════════════════════════════════════════════════════════ */
-/** Display linked service dates without reinterpreting legacy descriptions. */
+/** Display the linked service period, never infer allocation from receipt date or legacy text. */
 export { receiptHistoryTitle } from './receiptHistory';
 
-export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onViewInvoice, onClose }: {
+export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onPeriodDecision, onViewInvoice, onClose }: {
   student: Student; payments: Payment[]; onClose: () => void;
   expenses?: Expense[];
   classes: ClassRecord[];
@@ -1410,17 +1410,37 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
   tuitionPeriods?: TuitionPeriodRecord[];
   baseTuition: number;
   onCollectFee?: (draft: Record<string, unknown>) => void;
+  onPeriodDecision?: (period: TuitionPeriodRecord, decision: 'waive' | 'restore', reason: string) => Promise<TuitionPeriodRecord>;
   onViewInvoice?: (payment: Payment, view?: 'detail' | 'preview') => void;
 }) {
   const s = student;
+  const [periodOverrides, setPeriodOverrides] = useState<Record<string, TuitionPeriodRecord>>({});
+  const [decisionForm, setDecisionForm] = useState<{period: TuitionPeriodRecord; decision: 'waive' | 'restore'} | null>(null);
+  const [decisionReason, setDecisionReason] = useState('Học thử rồi nghỉ');
+  const [decisionNote, setDecisionNote] = useState('');
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const decisionLock = useRef(false);
+  const submitDecision = async () => {
+    if (!decisionForm || !onPeriodDecision || decisionLock.current) return;
+    const reason = decisionForm.decision === 'restore' ? 'Khôi phục thu kỳ đã xác nhận không thu' : decisionReason === 'Khác' ? decisionNote.trim() : decisionReason;
+    if (!reason || reason.length > 240) { toast.error('Nhập lý do từ 1 đến 240 ký tự.'); return; }
+    decisionLock.current = true; setDecisionBusy(true);
+    try {
+      const period = await onPeriodDecision(decisionForm.period, decisionForm.decision, reason);
+      setPeriodOverrides(prev => ({...prev, [period.id]: period}));
+      setDecisionForm(null); setDecisionNote('');
+      toast.success(decisionForm.decision === 'waive' ? 'Đã xác nhận không thu kỳ này.' : 'Đã khôi phục khoản cần thu.');
+    } catch (error) { toast.error(String((error as Error)?.message || 'Chưa lưu được. Giữ nội dung và thử lại.')); }
+    finally { decisionLock.current = false; setDecisionBusy(false); }
+  };
   const cycle = useMemo(
     () => getTuitionAccountState({ student, classes, payments, tlogs, baseTuition }),
     [baseTuition, classes, payments, student, tlogs]
   );
   const currentCycle = cycle.currentCycle;
   const studentMonthlyPeriods = useMemo(
-    () => tuitionPeriods.filter(period => String(period.studentId || '') === String(s.id || '') && period.status !== 'cancelled'),
-    [s.id, tuitionPeriods],
+    () => tuitionPeriods.map(period => period.studentId === s.id && periodOverrides[period.id]?.studentId === s.id && Number(periodOverrides[period.id]?.version || 0) > period.version ? periodOverrides[period.id] : period).filter(period => String(period.studentId || '') === String(s.id || '') && period.status !== 'cancelled'),
+    [s.id, tuitionPeriods, periodOverrides],
   );
   const monthlyReport = useMemo(() => studentMonthlyPeriods.length > 0
     ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students: [student], agreements: [], periods: studentMonthlyPeriods, payments, expenses })
@@ -1456,22 +1476,24 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
     cycleStartAttendanceIndex: collectibleCycle.startAttendanceIndex,
     cycleEndAttendanceIndex: collectibleCycle.endAttendanceIndex,
   } : null;
-  const monthlyCollectDraft = monthlyCollectible ? {
+  const monthlyCollectDraftFor = (row: any) => ({
     maHS: s.id,
     maLop: s.classId || '',
-    soTien: monthlyCollectible.balance,
-    tuitionPeriodId: monthlyCollectible.periodId,
-    agreementId: studentMonthlyPeriods.find(period => period.id === monthlyCollectible.periodId)?.agreementId || '',
-    periodStart: monthlyCollectible.periodStart,
-    periodEndExclusive: monthlyCollectible.periodEndExclusive,
-    thangHP: monthlyCollectible.tuitionMonth,
-    namHP: monthlyCollectible.tuitionYear,
-    remainingAmount: monthlyCollectible.balance,
-  } : null;
+    soTien: row.balance,
+    tuitionPeriodId: row.periodId,
+    agreementId: studentMonthlyPeriods.find(period => period.id === row.periodId)?.agreementId || '',
+    periodStart: row.periodStart,
+    periodEndExclusive: row.periodEndExclusive,
+    periodLabel: periodLabel(studentMonthlyPeriods.find(period => period.id === row.periodId) || row),
+    thangHP: row.tuitionMonth,
+    namHP: row.tuitionYear,
+    remainingAmount: row.balance,
+  });
+  const monthlyCollectDraft = monthlyCollectible ? monthlyCollectDraftFor(monthlyCollectible) : null;
   const detailStatus = monthlyModel
     ? monthlyOpenRows.some(row => row.status === 'overdue') ? 'Quá hạn'
       : monthlyOpenRows.length ? 'Cần thu'
-      : monthlyRows.length ? 'Đã thu' : 'Chưa có kỳ'
+      : monthlyRows.length && monthlyRows.every(row => row.status === 'waived') ? 'Không thu' : monthlyRows.some(row => row.status === 'reviewRequired') ? 'Cần kiểm tra' : monthlyRows.length ? 'Không còn nợ' : 'Chưa có kỳ'
     : '';
   const monthlyStatusMeta = monthlyOpenRows.some(row => row.status === 'overdue')
     ? { color: '#be123c', bg: '#fff1f2' }
@@ -1502,16 +1524,17 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
       status={<span style={{ fontSize:11,fontWeight:850,color: monthlyModel ? monthlyStatusMeta.color : cycleMeta.color,background: monthlyModel ? monthlyStatusMeta.bg : cycleMeta.bg,border:'1px solid #e2e8f0',padding:'3px 8px',borderRadius:999,whiteSpace:'nowrap' }}>{monthlyModel ? detailStatus : cycleMeta.label}</span>}
       primaryAction={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {onCollectFee && <Button intent="success" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onCollectFee(monthlyModel ? (monthlyCollectDraft || genericPaymentDraft) : (collectDraft || genericPaymentDraft))}>{(monthlyModel ? monthlyCollectDraft : collectDraft) ? 'Thu học phí' : 'Thêm phiếu thu'}</Button>}
+          {onCollectFee && <Button intent="success" size="sm" disabled={decisionBusy} icon={<ReceiptText size={15}/>} onClick={() => onCollectFee(monthlyModel ? (monthlyCollectDraft || genericPaymentDraft) : (collectDraft || genericPaymentDraft))}>{(monthlyModel ? monthlyCollectDraft : collectDraft) ? 'Thu học phí' : 'Thêm phiếu thu'}</Button>}
           {latestPayment && onViewInvoice && <Button intent="primary" variant="outline" size="sm" icon={<ReceiptText size={15}/>} onClick={() => onViewInvoice(latestPayment, 'preview')}>Biên lai</Button>}
           {contactPhone.length >= 9 && <button type="button" className="ltn-finance-icon-action" aria-label="Mở Zalo phụ huynh" title="Mở Zalo phụ huynh" onClick={() => window.open(`https://zalo.me/${contactPhone}`, '_blank', 'noopener,noreferrer')}><ZaloMark size={18}/></button>}
         </div>
       )}
       width={760}
+      busy={decisionBusy}
       summary={(
         <div className="ltn-finance-detail-summary" style={{ display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:8 }}>
               {[
-                { label: monthlyModel ? 'Kỳ gần nhất' : `Chu kỳ ${currentCycle.cycleIndex}`, value: monthlyModel ? (monthlyLatestRow ? `T${monthlyLatestRow.tuitionMonth}/${monthlyLatestRow.tuitionYear}` : '—') : (cycle.target > 0 ? `${currentCycle.done}/${cycle.target} buổi` : 'Chưa xác định'), tone: '#4f46e5', bg: '#eef2ff' },
+                { label: monthlyModel ? 'Kỳ gần nhất' : `Kỳ tham khảo ${currentCycle.cycleIndex}`, value: monthlyModel ? (monthlyLatestRow ? `Tháng ${monthlyLatestRow.tuitionMonth}/${monthlyLatestRow.tuitionYear}` : '—') : (cycle.target > 0 ? `${currentCycle.done}/${cycle.target} buổi` : 'Chưa xác định'), tone: '#4f46e5', bg: '#eef2ff' },
                 { label: `Cần thu · ${monthlyModel ? monthlyOpenRows.length : cycle.unpaidCollectibleCycles.length} kỳ`, value: fmtVND(monthlyModel ? monthlyOpenRows.reduce((sum, row) => sum + row.balance, 0) : cycle.totalOutstandingAmount), tone: (monthlyModel ? monthlyOpenRows.length : cycle.totalOutstandingAmount) ? '#e11d48' : '#059669', bg: (monthlyModel ? monthlyOpenRows.length : cycle.totalOutstandingAmount) ? '#fff1f2' : '#ecfdf5' },
                 { label: 'Tổng đã thu', value: fmtVND(totalPaid), tone: '#059669', bg: '#ecfdf5' },
                 { label: 'Phiếu thu', value: sPayments.length, tone: '#0284c7', bg: '#f0f9ff' },
@@ -1528,16 +1551,52 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
 
           <section className="ltn-detail-section soft">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <p className="ltn-section-title">{monthlyModel ? 'Kỳ học phí hiện tại' : 'Chu kỳ hiện tại'}</p>
+            <p className="ltn-section-title">{monthlyModel ? 'Kỳ học phí hiện tại' : 'Kỳ tham khảo hiện tại'}</p>
               {latestPayment && <span style={{ fontSize: 12, fontWeight: 900, color: '#059669' }}>Lần thu gần nhất: {formatDate(latestPayment.date)}</span>}
             </div>
             <div className="ltn-finance-cycle-grid">
-              <div className="ltn-info-cell"><p>{monthlyModel ? 'Kỳ học phí' : 'Phạm vi chu kỳ'}</p><p>{monthlyModel ? (monthlyLatestRow ? periodLabel(studentMonthlyPeriods.find(period => period.id === monthlyLatestRow.periodId) || monthlyLatestRow) : '—') : `Buổi ${currentCycle.startAttendanceIndex}–${currentCycle.endAttendanceIndex}`}</p></div>
-              <div className="ltn-info-cell"><p>{monthlyModel ? 'Trạng thái kỳ' : 'Buổi tham khảo'}</p><p>{monthlyModel ? (monthlyLatestRow?.status === 'paid' ? 'Đã thu' : monthlyLatestRow?.status === 'overdue' ? 'Quá hạn' : monthlyLatestRow?.status === 'partial' ? 'Thu một phần' : 'Cần thu') : (cycle.target > 0 ? `${currentCycle.done}/${cycle.target} buổi` : '—')}</p></div>
+              <div className="ltn-info-cell"><p>{monthlyModel ? 'Kỳ học phí' : 'Phạm vi tham khảo'}</p><p>{monthlyModel ? (monthlyLatestRow ? periodLabel(studentMonthlyPeriods.find(period => period.id === monthlyLatestRow.periodId) || monthlyLatestRow) : '—') : `Buổi ${currentCycle.startAttendanceIndex}–${currentCycle.endAttendanceIndex}`}</p></div>
+              <div className="ltn-info-cell"><p>{monthlyModel ? 'Trạng thái kỳ' : 'Buổi tham khảo'}</p><p>{monthlyModel ? (monthlyLatestRow?.status === 'waived' ? 'Không thu' : monthlyLatestRow?.status === 'reviewRequired' ? 'Cần kiểm tra' : monthlyLatestRow?.status === 'paid' ? 'Đã thu' : monthlyLatestRow?.status === 'overdue' ? 'Quá hạn' : monthlyLatestRow?.status === 'partial' ? 'Chưa thu đủ' : 'Cần thu') : (cycle.target > 0 ? `${currentCycle.done}/${cycle.target} buổi` : '—')}</p></div>
               <div className="ltn-info-cell"><p>{monthlyModel ? 'Phiếu của kỳ này' : 'Phiếu gần nhất'}</p><p>{currentPeriodPayment ? `${formatDate(currentPeriodPayment.date)} · ${fmtVND(Number(currentPeriodPayment.amount || 0))}` : 'Chưa có phiếu'}</p></div>
             </div>
           </section>
 
+          {monthlyModel && <section className="ltn-detail-section" style={{ overflow: 'hidden', padding: 0 }}>
+            <div style={{ padding: '10px 14px', background: '#fff7ed', borderBottom: '1px solid #fed7aa', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <p className="ltn-section-title">Kỳ còn thiếu</p>
+              <span style={{ color: '#b45309', fontSize: 12, fontWeight: 900 }}>{monthlyOpenRows.length} kỳ</span>
+            </div>
+            {monthlyOpenRows.length === 0 ? (
+              <p style={{ padding: 14, margin: 0, color: '#047857', fontSize: 13, fontWeight: 750 }}>Không còn kỳ nào thiếu tiền.</p>
+            ) : monthlyOpenRows.map(row => {
+              const statusLabel = row.status === 'overdue' ? 'Quá hạn' : row.status === 'partial' ? 'Chưa thu đủ' : 'Chưa thu';
+              return <div key={row.periodId} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', padding: '10px 14px', borderBottom: '1px solid #f1f5f9' }}>
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ display: 'block', color: '#334155', fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{periodLabel(studentMonthlyPeriods.find(period => period.id === row.periodId) || row)}</strong>
+                  <span style={{ display: 'block', marginTop: 2, color: row.status === 'overdue' ? '#be123c' : '#64748b', fontSize: 11, fontWeight: 750 }}>{statusLabel}</span>
+                </div>
+                <strong style={{ color: '#be123c', fontSize: 13, whiteSpace: 'nowrap' }}>{fmtVND(row.balance)}</strong>
+                <div style={{display:'flex', gap:6, flexWrap:'wrap', justifyContent:'flex-end'}}>
+                  {onCollectFee && <Button intent="success" size="sm" disabled={decisionBusy} onClick={() => onCollectFee(monthlyCollectDraftFor(row))}>Thu</Button>}
+                  {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(studentMonthlyPeriods.find(p => p.id === row.periodId)?.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử rồi nghỉ'); setDecisionForm({period:studentMonthlyPeriods.find(p => p.id === row.periodId)!,decision:'waive'}); }}>Không thu</Button>}
+                </div>
+              </div>;
+            })}
+          </section>}
+
+          {studentMonthlyPeriods.some(p => p.status === 'waived' || p.status === 'reviewRequired') && <section className="ltn-detail-section">
+            <p className="ltn-section-title">Kỳ đã kiểm tra / cần kiểm tra</p>
+            {studentMonthlyPeriods.filter(p => p.status === 'waived' || p.status === 'reviewRequired').map(period => <div key={period.id} style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',padding:'8px 0'}}>
+              <div><strong>{periodLabel(period)}</strong><div style={{fontSize:12,color:'#64748b'}}>{period.status === 'waived' ? 'Không thu' : 'Cần kiểm tra'}{period.adjustmentReason ? ` · ${period.adjustmentReason}` : ''}</div></div>
+              {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(period.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử rồi nghỉ'); setDecisionForm({period,decision:period.status === 'waived' ? 'restore' : 'waive'}); }}>{period.status === 'waived' ? 'Khôi phục thu' : 'Không thu'}</Button>}
+            </div>)}
+          </section>}
+          {decisionForm && <section className="ltn-detail-section" role="region" aria-label="Xác nhận khoản thu">
+            <strong>{decisionForm.decision === 'waive' ? 'Không thu kỳ này' : 'Khôi phục thu'} · {periodLabel(decisionForm.period)}</strong>
+            {decisionForm.decision === 'waive' && <><select aria-label="Lý do không thu" value={decisionReason} disabled={decisionBusy} onChange={e => setDecisionReason(e.target.value)} style={{display:'block',width:'100%',marginTop:8,padding:8}}>{['Học thử rồi nghỉ','Miễn phí','Khác'].map(reason => <option key={reason}>{reason}</option>)}</select>{decisionReason === 'Khác' && <input aria-label="Lý do khác" maxLength={240} value={decisionNote} disabled={decisionBusy} onChange={e=>setDecisionNote(e.target.value)} style={{width:'100%',marginTop:8,padding:8}} />}</>}
+            <p style={{fontSize:12,color:'#64748b'}}>{decisionForm.decision === 'waive' ? 'Chỉ áp dụng kỳ này. Không tạo phiếu thu, không đổi các kỳ khác.' : 'Khôi phục mức phải thu ngay trước khi xác nhận không thu.'}</p>
+            <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><Button size="sm" disabled={decisionBusy} onClick={()=>setDecisionForm(null)}>Hủy</Button><Button intent="primary" size="sm" disabled={decisionBusy} onClick={()=>void submitDecision()}>{decisionBusy ? 'Đang lưu…' : 'Xác nhận'}</Button></div>
+          </section>}
           <section className="ltn-detail-section" style={{ overflow: 'hidden', padding: 0 }}>
             <div style={{ padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <p className="ltn-section-title">Lịch sử phiếu thu</p>

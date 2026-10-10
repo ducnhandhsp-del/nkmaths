@@ -141,14 +141,15 @@ export function buildTuitionAsOfReport(args: {
       const paid = paidByPeriod.get(key) || 0;
       const refunded = Math.max(0, refundedByPeriod.get(key) || 0);
       const className = period.className || period.classId || '';
-      const outsideEnrollment = Boolean((enrollmentStart && start < enrollmentStart) || (enrollmentEnd && start > enrollmentEnd));
+      const confirmedNoCollection = amountDue <= 0;
+      const outsideEnrollment = !confirmedNoCollection && Boolean((enrollmentStart && start < enrollmentStart) || (enrollmentEnd && start > enrollmentEnd));
       const historyNeedsReview = Boolean((period.adjustmentReason && !periodAdjustments.length) || periodAdjustments.some(item => confirmed(item.status) && !isoDate(item.effectiveDate)));
-      const requiresReview = historyNeedsReview || period.status === 'reviewRequired' || outsideEnrollment || Boolean(enrollmentStart && start < enrollmentStart)
-        || Boolean(enrollmentEnd && enrollmentEnd < isoDate(period.periodEndExclusive));
+      const requiresReview = !confirmedNoCollection && (historyNeedsReview || period.status === 'reviewRequired' || outsideEnrollment || Boolean(enrollmentStart && start < enrollmentStart)
+        || Boolean(enrollmentEnd && enrollmentEnd < isoDate(period.periodEndExclusive)));
       const balance = Math.max(0, amountDue - paid + refunded);
       const overpayment = Math.max(0, paid - refunded - amountDue);
       const status: TuitionAsOfRow['status'] = period.status === 'cancelled' ? 'cancelled'
-        : period.status === 'waived' || amountDue <= 0 ? 'waived'
+        : amountDue <= 0 ? 'waived'
           : requiresReview ? 'reviewRequired'
             : asOf < start ? 'upcoming'
               : balance <= 0 ? 'paid'

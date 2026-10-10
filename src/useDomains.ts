@@ -520,7 +520,7 @@ export function useDomains(cfg: DomainConfig) {
   , [withSave, api, requestReloadAfterSave]);
   const handleSaveTuitionAgreement = useCallback((form: any) => saveMonthlyTuition('saveTuitionAgreement', form), [saveMonthlyTuition]);
   const handleEnsureTuitionPeriod = useCallback((form: any) => saveMonthlyTuition('ensureTuitionPeriod', form), [saveMonthlyTuition]);
-  const handleAdjustTuitionPeriod = useCallback((form: any) => saveMonthlyTuition('adjustTuitionPeriod', form, form.reason), [saveMonthlyTuition]);
+  const handleAdjustTuitionPeriod = useCallback((form: any) => saveMonthlyTuition(form.collectionDecision ? 'setTuitionPeriodCollection' : 'adjustTuitionPeriod', form, form.reason), [saveMonthlyTuition]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
     withSave('expense', async () => {

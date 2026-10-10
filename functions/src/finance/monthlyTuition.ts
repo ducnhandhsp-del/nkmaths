@@ -5,6 +5,7 @@ import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
 import { parseWriteCommand } from '../shared/mutations';
 import { requireCapability } from '../shared/permissions';
+import { collectionDecisionAmount } from './periodCollectionDecision';
 
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
@@ -76,13 +77,13 @@ function versioned(transaction: Transaction, ref: FirebaseFirestore.DocumentRefe
 export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, raw: unknown) {
   const input = row(raw);
   const action = str(input.action);
-  if (!['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod'].includes(action)) throw new HttpsError('invalid-argument', 'Thao tác học phí theo kỳ không hợp lệ.');
-  requireCapability(actor, action === 'adjustTuitionPeriod' ? 'finance.adjust' : 'finance.create');
+  if (!['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod', 'setTuitionPeriodCollection'].includes(action)) throw new HttpsError('invalid-argument', 'Thao tác học phí theo kỳ không hợp lệ.');
+  requireCapability(actor, ['adjustTuitionPeriod', 'setTuitionPeriodCollection'].includes(action) ? 'finance.adjust' : 'finance.create');
   const command = parseWriteCommand<Row>(input.command);
   const payload = command.payload;
 
   return runIdempotentCommand<Record<string, unknown>>({
-    db, actor, requestId: command.requestId, action: `finance.${action}`, payload,
+    db, actor, requestId: command.requestId, action: `finance.${action}`, payload: action === 'setTuitionPeriodCollection' ? { payload, expectedVersion: command.expectedVersion, reason: command.reason } : payload,
     entityType: action === 'saveTuitionAgreement' ? 'tuitionAgreement' : 'tuitionPeriod',
     execute: async transaction => {
       const now = Timestamp.now();
@@ -199,8 +200,22 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
 
       if (!periodState.snap.exists) throw new HttpsError('not-found', 'Không tìm thấy kỳ học phí.');
       if (!command.reason) throw new HttpsError('invalid-argument', 'Thay đổi khoản phải thu cần ghi lý do.');
-      const nextAmount = money(payload.amountDue, true);
       const before = periodState.snap.data() || {};
+      let nextAmount = money(payload.amountDue, true);
+      const decision = action === 'setTuitionPeriodCollection' ? str(payload.collectionDecision) : '';
+      if (action === 'setTuitionPeriodCollection' && !decision) throw new HttpsError('invalid-argument', 'Cần chọn Không thu hoặc Khôi phục thu.');
+      if (decision) {
+        if (command.expectedVersion == null) throw new HttpsError('invalid-argument', 'Cần phiên bản kỳ từ lúc mở xác nhận.');
+        const receipts = await transaction.get(db.collection('payments').where('studentId', '==', studentId).where('tuitionPeriodId', '==', periodId));
+        if (receipts.docs.some(item => (str(item.get('status')) || 'confirmed') === 'confirmed' && Number(item.get('amount') || 0) > 0)) throw new HttpsError('failed-precondition', 'Kỳ có phiếu thu đã ghi nhận; cần đối chiếu chứng từ trước.');
+        let previousAmount: number | undefined;
+        if (decision === 'restore') {
+          const history = await transaction.get(periodRef.collection('adjustments'));
+          const latest = history.docs.filter(item => item.get('status') === 'confirmed').sort((a, b) => Number(b.get('version')) - Number(a.get('version')))[0];
+          if (latest && Number(latest.get('amountDue')) === 0 && Number(latest.get('version')) === Number(before.version)) previousAmount = Number(latest.get('previousAmountDue'));
+        }
+        nextAmount = collectionDecisionAmount(decision, before, previousAmount);
+      }
       const effectiveDate = businessDate(payload.effectiveDate || todayInBusinessTimezone());
       if (effectiveDate > todayInBusinessTimezone()) throw new HttpsError('failed-precondition', 'Ngày hiệu lực không được ở tương lai.');
       const paid = Number(before.amountPaid || 0);
