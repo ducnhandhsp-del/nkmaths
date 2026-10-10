@@ -43,3 +43,23 @@ export async function ensureAdminFirebaseAccess(
     getAuth: () => getAdminFirebaseAuth(config),
   }, options);
 }
+
+/** Callable authentication only; roles remain enforced by the server. */
+export async function prepareAdminFirebaseCallable(
+  config: FirebaseClientConfig,
+  forceTokenRefresh = false,
+): Promise<void> {
+  const [appCheck, auth] = await Promise.all([
+    initializeFirebaseAppCheck('admin', config),
+    getAdminFirebaseAuth(config),
+  ]);
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) throw Object.assign(new Error('Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại; nội dung đang nhập vẫn được giữ.'), { code: 'auth/user-token-expired' });
+  // Prime SDK caches before invoking: the SDK's HTTP timeout does not cover
+  // token acquisition. No role/claim parsing or forced refresh on normal saves.
+  await Promise.all([
+    user.getIdToken(forceTokenRefresh),
+    appCheck ? import('firebase/app-check').then(({ getToken }) => getToken(appCheck, false)) : Promise.resolve(),
+  ]);
+}
