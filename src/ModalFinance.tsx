@@ -1416,21 +1416,20 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
   const s = student;
   const [periodOverrides, setPeriodOverrides] = useState<Record<string, TuitionPeriodRecord>>({});
   const [decisionForm, setDecisionForm] = useState<{period: TuitionPeriodRecord; decision: 'waive' | 'restore'} | null>(null);
-  const [decisionReason, setDecisionReason] = useState('Học thử rồi nghỉ');
-  const [decisionNote, setDecisionNote] = useState('');
+  const [decisionReason, setDecisionReason] = useState('Học thử');
   const [decisionBusy, setDecisionBusy] = useState(false);
   const decisionLock = useRef(false);
   const submitDecision = async () => {
     if (!decisionForm || !onPeriodDecision || decisionLock.current) return;
-    const reason = decisionForm.decision === 'restore' ? 'Khôi phục thu kỳ đã xác nhận không thu' : decisionReason === 'Khác' ? decisionNote.trim() : decisionReason;
+    const reason = decisionForm.decision === 'restore' ? 'Khôi phục thu kỳ đã xác nhận không thu' : decisionReason;
     if (!reason || reason.length > 240) { toast.error('Nhập lý do từ 1 đến 240 ký tự.'); return; }
     decisionLock.current = true; setDecisionBusy(true);
     try {
       const period = await onPeriodDecision(decisionForm.period, decisionForm.decision, reason);
       setPeriodOverrides(prev => ({...prev, [period.id]: period}));
-      setDecisionForm(null); setDecisionNote('');
+      setDecisionForm(null);
       toast.success(decisionForm.decision === 'waive' ? 'Đã xác nhận không thu kỳ này.' : 'Đã khôi phục khoản cần thu.');
-    } catch (error) { toast.error(String((error as Error)?.message || 'Chưa lưu được. Giữ nội dung và thử lại.')); }
+    } catch { /* Domain save reports the error once; preserve selection for retry. */ }
     finally { decisionLock.current = false; setDecisionBusy(false); }
   };
   const cycle = useMemo(
@@ -1578,7 +1577,7 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
                 <strong style={{ color: '#be123c', fontSize: 13, whiteSpace: 'nowrap' }}>{fmtVND(row.balance)}</strong>
                 <div style={{display:'flex', gap:6, flexWrap:'wrap', justifyContent:'flex-end'}}>
                   {onCollectFee && <Button intent="success" size="sm" disabled={decisionBusy} onClick={() => onCollectFee(monthlyCollectDraftFor(row))}>Thu</Button>}
-                  {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(studentMonthlyPeriods.find(p => p.id === row.periodId)?.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử rồi nghỉ'); setDecisionForm({period:studentMonthlyPeriods.find(p => p.id === row.periodId)!,decision:'waive'}); }}>Không thu</Button>}
+                  {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(studentMonthlyPeriods.find(p => p.id === row.periodId)?.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử'); setDecisionForm({period:studentMonthlyPeriods.find(p => p.id === row.periodId)!,decision:'waive'}); }}>Không thu</Button>}
                 </div>
               </div>;
             })}
@@ -1588,12 +1587,12 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
             <p className="ltn-section-title">Kỳ đã kiểm tra / cần kiểm tra</p>
             {studentMonthlyPeriods.filter(p => p.status === 'waived' || p.status === 'reviewRequired').map(period => <div key={period.id} style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',padding:'8px 0'}}>
               <div><strong>{periodLabel(period)}</strong><div style={{fontSize:12,color:'#64748b'}}>{period.status === 'waived' ? 'Không thu' : 'Cần kiểm tra'}{period.adjustmentReason ? ` · ${period.adjustmentReason}` : ''}</div></div>
-              {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(period.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử rồi nghỉ'); setDecisionForm({period,decision:period.status === 'waived' ? 'restore' : 'waive'}); }}>{period.status === 'waived' ? 'Khôi phục thu' : 'Không thu'}</Button>}
+              {onPeriodDecision && <Button size="sm" disabled={decisionBusy || Number(period.amountPaid || 0) > 0} onClick={() => { setDecisionReason('Học thử'); setDecisionForm({period,decision:period.status === 'waived' ? 'restore' : 'waive'}); }}>{period.status === 'waived' ? 'Khôi phục thu' : 'Không thu'}</Button>}
             </div>)}
           </section>}
           {decisionForm && <section className="ltn-detail-section" role="region" aria-label="Xác nhận khoản thu">
             <strong>{decisionForm.decision === 'waive' ? 'Không thu kỳ này' : 'Khôi phục thu'} · {periodLabel(decisionForm.period)}</strong>
-            {decisionForm.decision === 'waive' && <><select aria-label="Lý do không thu" value={decisionReason} disabled={decisionBusy} onChange={e => setDecisionReason(e.target.value)} style={{display:'block',width:'100%',marginTop:8,padding:8}}>{['Học thử rồi nghỉ','Miễn phí','Khác'].map(reason => <option key={reason}>{reason}</option>)}</select>{decisionReason === 'Khác' && <input aria-label="Lý do khác" maxLength={240} value={decisionNote} disabled={decisionBusy} onChange={e=>setDecisionNote(e.target.value)} style={{width:'100%',marginTop:8,padding:8}} />}</>}
+            {decisionForm.decision === 'waive' && <select aria-label="Lý do không thu" value={decisionReason} disabled={decisionBusy} onChange={e => setDecisionReason(e.target.value)} style={{display:'block',width:'100%',marginTop:8,padding:8}}>{['Miễn','Khác','Học thử'].map(reason => <option key={reason}>{reason}</option>)}</select>}
             <p style={{fontSize:12,color:'#64748b'}}>{decisionForm.decision === 'waive' ? 'Chỉ áp dụng kỳ này. Không tạo phiếu thu, không đổi các kỳ khác.' : 'Khôi phục mức phải thu ngay trước khi xác nhận không thu.'}</p>
             <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><Button size="sm" disabled={decisionBusy} onClick={()=>setDecisionForm(null)}>Hủy</Button><Button intent="primary" size="sm" disabled={decisionBusy} onClick={()=>void submitDecision()}>{decisionBusy ? 'Đang lưu…' : 'Xác nhận'}</Button></div>
           </section>}

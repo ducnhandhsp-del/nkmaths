@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocs, getDocsFromServer, limit, orderBy, query, setDoc, startAfter } from 'firebase/firestore';
 
 const projectId = 'demo-nk-local';
 const testEnv = await initializeTestEnvironment({
@@ -26,6 +26,11 @@ try {
     await setDoc(doc(db, 'assessments/KT001/scores/HS001'), { studentId: 'HS001', status: 'scored', score: 8 });
     await setDoc(doc(db, 'tuitionAccounts/HS001'), { studentId: 'HS001', status: 'due' });
     await setDoc(doc(db, 'tuitionAccounts/HS001/cycles/cycle-001'), { studentId: 'HS001', status: 'due' });
+    await setDoc(doc(db, 'tuitionAccounts/HS001/periods/period-2026-07-15'), { status: 'waived', amountDue: 0, version: 2 });
+    await Promise.all(Array.from({ length: 101 }, (_, index) => setDoc(
+      doc(db, 'tuitionAccounts/HS001/periods/period-2026-07-15/adjustments', String(index).padStart(6, '0')),
+      { version: index + 1, amountDue: 0 },
+    )));
     await setDoc(doc(db, 'payments/PT001'), { studentId: 'HS001', amount: 600000, status: 'confirmed' });
     await setDoc(doc(db, 'expenses/PC001'), { amount: 100000, status: 'confirmed' });
     await setDoc(doc(db, 'financeAdjustments/DC001'), { paymentId: 'PT001', type: 'refund', amount: 100000, status: 'confirmed' });
@@ -79,6 +84,15 @@ try {
   await assertSucceeds(getDoc(doc(adminDb, 'tuitionAccounts/HS001/cycles/cycle-001')));
   await assertSucceeds(getDocs(query(collection(adminDb, 'tuitionAccounts/HS001/cycles'), limit(100))));
   await assertFails(setDoc(doc(adminDb, 'tuitionAccounts/HS001'), { status: 'paid' }));
+  const adjustmentHistory = collection(adminDb, 'tuitionAccounts/HS001/periods/period-2026-07-15/adjustments');
+  await assertFails(getDocsFromServer(adjustmentHistory));
+  const firstPage = await assertSucceeds(getDocsFromServer(query(adjustmentHistory, orderBy(documentId()), limit(100))));
+  assert.equal(firstPage.size, 100);
+  const secondPage = await assertSucceeds(getDocsFromServer(query(adjustmentHistory, orderBy(documentId()), startAfter(firstPage.docs.at(-1)!), limit(100))));
+  assert.equal(secondPage.size, 1);
+  assert.equal(new Set([...firstPage.docs, ...secondPage.docs].map(item => item.id)).size, 101);
+  await assertFails(getDocsFromServer(query(collection(anonymousDb, adjustmentHistory.path), limit(100))));
+  await assertFails(setDoc(doc(adminDb, adjustmentHistory.path, 'denied'), { amountDue: 0 }));
   await assertSucceeds(getDoc(doc(adminDb, 'payments/PT001')));
   await assertSucceeds(getDocs(query(collection(adminDb, 'payments'), limit(100))));
   await assertFails(getDocs(collection(adminDb, 'payments')));

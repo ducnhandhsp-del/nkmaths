@@ -49,12 +49,20 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
   }
   if(action==='setTuitionPeriodCollection') {
    const {getAdminFirestore}=await import('../../../firebase/firestore');
-   const {doc,getDocFromServer,collection,getDocsFromServer}=await import('firebase/firestore');
+   const {doc,getDocFromServer,collection,getDocsFromServer,query,limit,orderBy,documentId,startAfter}=await import('firebase/firestore');
    const db=await getAdminFirestore(config);
    const snap=await getDocFromServer(doc(db,'tuitionAccounts',payload.studentId,'periods',result.id));
    if(classifyEntityReadBack(snap.exists(),snap.get('version'),result.version)!=='verified' || Number(snap.get('amountDue'))!==Number(result.amountDue))throw Object.assign(new Error('Chưa xác minh được khoản thu của kỳ. Giữ nội dung và thử lại.'),{code:'functions/unavailable'});
-   const history=await getDocsFromServer(collection(db,'tuitionAccounts',payload.studentId,'periods',result.id,'adjustments'));
-   acknowledged.period={...snap.data(),id:snap.id,adjustments:history.docs.map(item=>item.data())};
+   const adjustmentCollection=collection(db,'tuitionAccounts',payload.studentId,'periods',result.id,'adjustments');
+   const adjustments: Row[]=[];
+   let cursor: any;
+   while(true) {
+    const history=await getDocsFromServer(query(adjustmentCollection,orderBy(documentId()),...(cursor?[startAfter(cursor)]:[]),limit(100)));
+    adjustments.push(...history.docs.map(item=>item.data()));
+    if(history.size<100)break;
+    cursor=history.docs.at(-1);
+   }
+   acknowledged.period={...snap.data(),id:snap.id,adjustments};
   }
   pending.delete(key);
   return acknowledged;

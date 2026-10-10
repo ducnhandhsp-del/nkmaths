@@ -24,6 +24,18 @@ for (const file of ['useScores.ts', 'useRoomRental.ts']) {
   assert.doesNotMatch(source, /return `REQ_|\|\| `rr-/);
 }
 const workflow = createRentalSlotWorkflow();
+const bridgeSource = readFileSync(new URL('../src/data/adapters/firebase/adminWriteBridge.ts', import.meta.url), 'utf8');
+const collectionReadBack = bridgeSource.slice(bridgeSource.indexOf("if(action==='setTuitionPeriodCollection')"), bridgeSource.indexOf('pending.delete(key);'));
+assert.match(collectionReadBack, /getDocsFromServer\(query\(/);
+assert.match(collectionReadBack, /limit\(100\)/, 'read-back must satisfy bounded Firestore list rules');
+assert.match(collectionReadBack, /startAfter\(cursor\)/);
+assert.match(collectionReadBack, /history.size<100/, 'all bounded pages must be read');
+const financeModalSource = readFileSync(new URL('../src/ModalFinance.tsx', import.meta.url), 'utf8');
+const decisionSubmit = financeModalSource.slice(financeModalSource.indexOf('const submitDecision ='), financeModalSource.indexOf('const cycle =', financeModalSource.indexOf('const submitDecision =')));
+assert.match(decisionSubmit, /catch \{ \/\* Domain save reports the error once/);
+assert.doesNotMatch(decisionSubmit, /catch[\s\S]*?toast.error/);
+assert.doesNotMatch(financeModalSource, /decisionNote|Lý do khác/);
+assert.match(financeModalSource, /\['Miễn','Khác','Học thử'\]/);
 const committed = new Map<string, string>();
 const writeRequests: string[] = [];
 const rebuildRequests: string[] = [];
