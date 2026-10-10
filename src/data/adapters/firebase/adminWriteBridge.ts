@@ -64,6 +64,15 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
    }
    acknowledged.period={...snap.data(),id:snap.id,adjustments};
   }
+  if(action==='setTuitionAccountReview') {
+   const {getAdminFirestore}=await import('../../../firebase/firestore');
+   const {doc,getDocFromServer}=await import('firebase/firestore');
+   const db=await getAdminFirestore(config);
+   const snap=await getDocFromServer(doc(db,'tuitionAccounts',payload.studentId));
+   const review=snap.get('review');
+   if(!review || Number(review.version)!==Number(result.reviewVersion) || review.status!==payload.decision || review.snapshotKey!==payload.snapshotKey)throw Object.assign(new Error('Chưa xác minh được kết quả kiểm tra. Giữ lựa chọn và thử lại.'),{code:'functions/unavailable'});
+   acknowledged.review={...review,checkedAt:review.checkedAt?.toDate?.().toISOString() || review.checkedAt};
+  }
   pending.delete(key);
   return acknowledged;
  } catch(error) {
@@ -121,6 +130,7 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(action==='saveTuitionAgreement')return send(config,'financeWrite',action,{...body,id:body.id,studentId:body.studentId,amount:body.amount,effectiveFrom:body.effectiveFrom,anchorDay:body.anchorDay,label:body.label,enrollmentId:body.enrollmentId},expected(body),String(body.reason||'').trim()||'Tạo thỏa thuận học phí');
  if(action==='ensureTuitionPeriod')return send(config,'financeWrite',action,{...body,studentId:body.studentId,agreementId:body.agreementId,periodStart:body.periodStart},expected(body),String(body.reason||'').trim()||'Tạo kỳ học phí theo thỏa thuận');
  if(['adjustTuitionPeriod','setTuitionPeriodCollection'].includes(action))return send(config,'financeWrite',action,{...body,studentId:body.studentId,periodStart:body.periodStart,amountDue:body.amountDue},expected(body),String(body.reason||'').trim());
+ if(action==='setTuitionAccountReview')return send(config,'financeWrite',action,{studentId:body.studentId,decision:body.decision,snapshotKey:body.snapshotKey},body.expectedVersion);
  if(action==='deletePayment')return send(config,'financeWrite','voidPayment',{id:body.docNum},body.expectedVersion,String(body.reason||'').trim()||'Hủy từ giao diện Admin');
  if(action==='saveFinanceAdjustment')return send(config,'financeWrite','saveAdjustment',{id:body.id,adjustmentNumber:body.adjustmentNumber,paymentId:body.paymentId,type:body.type,targetClassId:body.targetClassId,direction:body.direction,amount:body.amount,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());
  if(action==='reverseFinanceAdjustment')return send(config,'financeWrite','reverseAdjustment',{id:body.id,adjustmentId:body.adjustmentId,effectiveDate:body.effectiveDate},undefined,String(body.reason||'').trim());

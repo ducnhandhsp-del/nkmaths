@@ -17,6 +17,9 @@ function canonicalJson(value: unknown): string { if (Array.isArray(value)) retur
 
 async function getExisting(db: Firestore, collectionName: string, ids: string[]): Promise<Set<string>> { const existing = new Set<string>(); for (let offset = 0; offset < ids.length; offset += 100) { const snapshots = await db.getAll(...ids.slice(offset, offset + 100).map(id => db.doc(`${collectionName}/${id}`))); snapshots.forEach(snapshot => { if (snapshot.exists) existing.add(snapshot.id); }); } return existing; }
 async function assertDependencies(db: Firestore, documents: FinancePlannedDocument[]): Promise<void> {
+  for (const item of documents.filter(item => /^tuitionAccounts\/[^/]+$/.test(item.path))) {
+    if ((await db.doc(item.path).get()).get('review')) throw new Error(`REVIEW_CONFLICT: ${item.path} đã được kiểm tra; không ghi đè bằng import.`);
+  }
   const payments = documents.filter(item => /^payments\/[^/]+$/.test(item.path)), expenses = documents.filter(item => /^expenses\/[^/]+$/.test(item.path)), cycles = documents.filter(item => item.path.includes('/cycles/'));
   const dependencies: Array<[string, string[]]> = [
     ['students', [...new Set([...payments.map(item => String(item.data.studentId || '')), ...documents.filter(item => /^tuitionAccounts\/[^/]+$/.test(item.path)).map(item => String(item.data.studentId || ''))].filter(Boolean))]],

@@ -1006,6 +1006,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onVoid={vExpense.sourceType === 'expense' && financeCanVoid && (vExpense.status === 'draft' || vExpense.status === 'confirmed') ? () => { const expense = vExpense; setVExpense(null); setDelTarget({ type:'expense', id:expense.docNum, expectedVersion:expense.version, name:`${expense.description} (${expense.docNum})` }); } : undefined}
       />}
       {vFinance   && <FinanceDetailModal
+        onAccountReview={backendConfig.profile === 'firebase' && hasActionCapability(capabilities, 'finance.adjust') && domainWriteReady('finance') ? decision => d.handleTuitionAccountReview(students.find(item => item.id === vFinance.id) || vFinance, decision) : undefined}
         student={vFinance} classes={uClasses} payments={payments} expenses={expenses} tlogs={tlogs} tuitionPeriods={tuitionPeriods} baseTuition={baseTuition}
         onPeriodDecision={backendConfig.profile === 'firebase' && hasActionCapability(capabilities, 'finance.adjust') && domainWriteReady('finance') ? async (period, decision, reason) => {
           const saved = await d.handleAdjustTuitionPeriod({ studentId: period.studentId, periodStart: period.periodStart, amountDue: 0, expectedVersion: period.version, collectionDecision: decision, reason });

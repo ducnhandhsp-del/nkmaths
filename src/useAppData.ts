@@ -55,6 +55,7 @@ function txStudents(raw: any[], tl: string[]): Student[] {
     createdAt:     String(s.createdAt   || s.CreatedAt || ''),
     updatedAt:     String(s.updatedAt   || s.UpdatedAt || ''),
     version:       Number(s.version || 0),
+    tuitionReview: s.tuitionReview,
   }));
 }
 

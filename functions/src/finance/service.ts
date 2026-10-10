@@ -7,6 +7,7 @@ import { parseWriteCommand } from '../shared/mutations';
 import { hasCapability, requireCapability } from '../shared/permissions';
 import { resolvePaymentCycle, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './tuitionCycles';
 import { executeMonthlyTuitionWrite, tuitionPeriodBusinessMonth } from './monthlyTuition';
+import { executeTuitionAccountReview } from './tuitionAccountReview';
 
 export const FINANCE_WRITE_CONTRACT = 'finance-write-v1' as const;
 type Row = Record<string, unknown>;
@@ -122,6 +123,7 @@ async function editedCashSummaries(transaction: Transaction, db: Firestore, coll
 export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unknown) {
   const input = row(raw);
   const action = str(input.action) as FinanceAction;
+  if (str(input.action) === 'setTuitionAccountReview') return executeTuitionAccountReview(db, actor, input);
   if (['saveTuitionAgreement', 'ensureTuitionPeriod', 'adjustTuitionPeriod', 'setTuitionPeriodCollection'].includes(action)) {
     return executeMonthlyTuitionWrite(db, actor, raw);
   }

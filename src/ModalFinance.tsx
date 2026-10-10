@@ -1402,7 +1402,7 @@ export function ExpenseModal({ expense, onClose, centerName, initialView = 'deta
 /** Display the linked service period, never infer allocation from receipt date or legacy text. */
 export { receiptHistoryTitle } from './receiptHistory';
 
-export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onPeriodDecision, onViewInvoice, onClose }: {
+export function FinanceDetailModal({ student, classes, payments, expenses = [], tlogs, tuitionPeriods = [], baseTuition, onCollectFee, onPeriodDecision, onAccountReview, onViewInvoice, onClose }: {
   student: Student; payments: Payment[]; onClose: () => void;
   expenses?: Expense[];
   classes: ClassRecord[];
@@ -1411,6 +1411,7 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
   baseTuition: number;
   onCollectFee?: (draft: Record<string, unknown>) => void;
   onPeriodDecision?: (period: TuitionPeriodRecord, decision: 'waive' | 'restore', reason: string) => Promise<TuitionPeriodRecord>;
+  onAccountReview?: (decision: 'checked' | 'open') => Promise<NonNullable<Student['tuitionReview']>>;
   onViewInvoice?: (payment: Payment, view?: 'detail' | 'preview') => void;
 }) {
   const s = student;
@@ -1418,6 +1419,8 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
   const [decisionForm, setDecisionForm] = useState<{period: TuitionPeriodRecord; decision: 'waive' | 'restore'} | null>(null);
   const [decisionReason, setDecisionReason] = useState('Học thử');
   const [decisionBusy, setDecisionBusy] = useState(false);
+  const [accountReview, setAccountReview] = useState(student.tuitionReview);
+  const [confirmReview, setConfirmReview] = useState(false);
   const decisionLock = useRef(false);
   const submitDecision = async () => {
     if (!decisionForm || !onPeriodDecision || decisionLock.current) return;
@@ -1547,6 +1550,23 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
       )}
     >
         <div style={{ display:'grid',gap:14 }}>
+          {onAccountReview && accountReview && <section className="ltn-detail-section">
+            <p className="ltn-section-title">Kiểm tra hồ sơ công nợ</p>
+            {accountReview.valid ? <p>Đã kiểm tra · Không còn khoản cần thu<br /><small>{accountReview.checkedByName || 'Quản trị viên'} · {formatDate(accountReview.checkedAt || '')}</small></p> : <p>Chỉ xác nhận khi không còn khoản cần thu. Không thay đổi tiền hoặc phiếu đã thu.</p>}
+            {confirmReview && <p><strong>Xác nhận: Không còn khoản cần thu?</strong></p>}
+            {!accountReview.valid && !accountReview.eligible && <p>Vẫn có kỳ còn khoản phải thu. Hãy thu hoặc xác nhận Không thu từng kỳ trước.</p>}
+            <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
+              {confirmReview && <Button size="sm" disabled={decisionBusy} onClick={() => setConfirmReview(false)}>Hủy</Button>}
+              <Button size="sm" disabled={decisionBusy || (!accountReview.valid && !accountReview.eligible)} onClick={async () => {
+                if (!accountReview.valid && !confirmReview) { setConfirmReview(true); return; }
+                if (decisionLock.current) return;
+                decisionLock.current = true; setDecisionBusy(true);
+                try { setAccountReview(await onAccountReview(accountReview.valid ? 'open' : 'checked')); setConfirmReview(false); toast.success(accountReview.valid ? 'Đã mở lại kiểm tra.' : 'Đã xác nhận kiểm tra.'); }
+                catch { /* Domain save reports the error once. */ }
+                finally { decisionLock.current = false; setDecisionBusy(false); }
+              }}>{decisionBusy ? 'Đang lưu…' : accountReview.valid ? 'Mở lại kiểm tra' : confirmReview ? 'Xác nhận' : 'Đã kiểm tra'}</Button>
+            </div>
+          </section>}
 
           <section className="ltn-detail-section soft">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>

@@ -286,6 +286,7 @@ export default function OverviewTab({
   const debtAmount = useMemo(() => debtScope.rows.filter(isCollectibleDebt).reduce((sum, row) => sum + row.balance, 0), [debtScope]);
   const debtReviewCount = useMemo(() => students.filter(student => {
     const rows = debtScope.rowsByStudent.get(student.id) || [];
+    if (student.tuitionReview?.valid && !rows.some(isCollectibleDebt)) return false;
     return rows.some(row => row.requiresReview || row.overpayment > 0)
       || (isStudentActive(student) && (!tuitionAgreements.some(agreement => agreement.studentId === student.id)
       || !tuitionPeriods.some(period => period.studentId === student.id)));

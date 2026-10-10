@@ -3,6 +3,8 @@ import { getAdminFirestore } from '../../../firebase/firestore';
 import { initializeFirebaseAppCheck } from '../../../firebase/appCheck';
 import { readFirebaseClientConfig, type FirebaseClientConfig } from '../../../firebase/config';
 import { normalizeClassCode } from '../../../helpers';
+import reviewState from '../../../../functions/src/finance/tuitionReviewState';
+const { tuitionReviewSnapshot, tuitionReviewIsValid, hasConfirmedTuitionDebt } = reviewState;
 
 type Row = Record<string, any>;
 export type FirebaseAppSettings = Row & { id: 'app'; version: number };
@@ -199,7 +201,7 @@ export async function loadFirebaseAdminCore(
 ): Promise<FirebaseAdminCoreSnapshot> {
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
-  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs] =
+  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs] =
     await Promise.all([
       readCollectionPages(db, 'students'),
       readCollectionPages(db, 'teachers'),
@@ -214,6 +216,7 @@ export async function loadFirebaseAdminCore(
       readCollectionPages(db, 'monthlySummaries', 50),
       readAppSettings(db),
       readCollectionPages(db, 'tuitionAgreements'),
+      readCollectionPages(db, 'tuitionAccounts'),
     ]);
 
   const tuitionPeriodGroups: Row[][] = await Promise.all(studentDocs.map(async student => {
@@ -256,7 +259,16 @@ export async function loadFirebaseAdminCore(
   const classTeachers = new Map(classes.map(item => [normalizeClassCode(item), String(item.GiaoVien)]));
   const students = studentDocs
     .filter(item => item.legacyTombstone !== true)
-    .map(item => mapFirebaseStudent(item, classTeachers));
+    .map((item): Row => {
+      const periods = tuitionPeriods.filter(period => period.studentId === item.id);
+      const agreements = agreementDocs.filter(agreement => agreement.studentId === item.id);
+      const receipts = paymentDocs.filter(payment => payment.studentId === item.id);
+      const snapshotKey = tuitionReviewSnapshot(item, periods, agreements, receipts);
+      const review = accountDocs.find(account => account.id === item.id)?.review;
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      return { ...mapFirebaseStudent(item, classTeachers), tuitionReview: { ...review, version: Number(review?.version || 1), snapshotKey,
+        valid: tuitionReviewIsValid(review, snapshotKey, periods, today), eligible: !hasConfirmedTuitionDebt(periods, today) } };
+    });
   const studentNames = new Map(students.map(item => [String(item.id), String(item.name || '')]));
 
   const logs = await Promise.all(lessonDocs.filter(lesson => lesson.status !== 'voided').map(async lesson => {

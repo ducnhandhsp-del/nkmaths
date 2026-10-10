@@ -521,6 +521,13 @@ export function useDomains(cfg: DomainConfig) {
   const handleSaveTuitionAgreement = useCallback((form: any) => saveMonthlyTuition('saveTuitionAgreement', form), [saveMonthlyTuition]);
   const handleEnsureTuitionPeriod = useCallback((form: any) => saveMonthlyTuition('ensureTuitionPeriod', form), [saveMonthlyTuition]);
   const handleAdjustTuitionPeriod = useCallback((form: any) => saveMonthlyTuition(form.collectionDecision ? 'setTuitionPeriodCollection' : 'adjustTuitionPeriod', form, form.reason), [saveMonthlyTuition]);
+  const handleTuitionAccountReview = useCallback(async (student: Student, decision: 'checked' | 'open') => {
+    if (!student.tuitionReview) throw new Error('Tải lại hồ sơ để kiểm tra.');
+    const saved = await saveMonthlyTuition('setTuitionAccountReview', { studentId: student.id, decision, snapshotKey: student.tuitionReview.snapshotKey, expectedVersion: student.tuitionReview.version });
+    const tuitionReview = { ...student.tuitionReview, ...saved.review, valid: decision === 'checked' };
+    setStudents(prev => prev.map(item => item.id === student.id ? { ...item, tuitionReview } : item));
+    return tuitionReview;
+  }, [saveMonthlyTuition, setStudents]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
     withSave('expense', async () => {
@@ -1038,7 +1045,7 @@ export function useDomains(cfg: DomainConfig) {
     editPayment, setEditPayment,
     editExpense, setEditExpense,
     editDiary,   setEditDiary,
-    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveTuitionAgreement, handleEnsureTuitionPeriod, handleAdjustTuitionPeriod, handleSaveExpense, handleVoidPaymentForReplacement, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
+    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveTuitionAgreement, handleEnsureTuitionPeriod, handleAdjustTuitionPeriod, handleTuitionAccountReview, handleSaveExpense, handleVoidPaymentForReplacement, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
     handleSaveDiary, handleDelete, handleToggleStudentStatus,
     handleSaveNote, handleSaveFacebook,
     handleSaveTeacher, handleSaveMaterial, handleDeleteMaterial,

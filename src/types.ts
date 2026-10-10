@@ -180,6 +180,7 @@ export interface RentalPricePlan {
 }
 
 export interface Student {
+  tuitionReview?: { version: number; status?: string; snapshotKey: string; checkedBy?: string; checkedByName?: string; checkedAt?: string; valid: boolean; eligible: boolean };
   id:            string;
   name:          string;
   dob:           string;
