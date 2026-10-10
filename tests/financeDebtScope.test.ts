@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildFinanceDebtScope, isCollectibleDebt } from '../src/financeDebtScope';
+import { buildFinanceDebtScope, isCollectibleDebt, hasActionableFinanceReview } from '../src/financeDebtScope';
 
 const students = [{ id: 'S1', name: 'An', status: 'active', startDate: '2026-08-15' }, { id: 'S2', name: 'Bình', status: 'active', startDate: '2026-08-15' }] as any;
 const agreements = [{ id: 'A1', studentId: 'S1', amount: 500000, effectiveFrom: '2026-08-15', status: 'active', anchorDay: 15, version: 1 }] as any;
@@ -36,3 +36,19 @@ const unconfigured = buildFinanceDebtScope({ ...input, month: '', periods: [] })
 assert.equal(unconfigured.rows.length, 0, 'missing periods never create class-rate debt');
 assert.deepEqual(unconfigured.report.studentsWithoutAgreement.map(student => student.id), ['S2']);
 console.log('finance debt scope tests passed');
+const reviewRow = { ...september.rows[0], requiresReview: true, status: 'reviewRequired' as const };
+assert.equal(hasActionableFinanceReview([]), false, 'zero periods do not require manual acknowledgment');
+assert.equal(hasActionableFinanceReview([{ ...reviewRow, balance: 0 }]), false, 'settled records do not create debt warnings');
+assert.equal(hasActionableFinanceReview([{ ...reviewRow, outsideEnrollment: true }]), false, 'unbilled periods outside enrollment are not actionable debt');
+assert.equal(hasActionableFinanceReview([{ ...reviewRow, amountDue: 0, balance: 0, status: 'waived' }]), false, 'no-collection period stays quiet');
+assert.equal(hasActionableFinanceReview([{ ...reviewRow, status: 'cancelled' }]), false);
+assert.equal(hasActionableFinanceReview([reviewRow]), true, 'unresolved positive obligation must stay visible');
+assert.equal(hasActionableFinanceReview([{ ...reviewRow, balance: 0, overpayment: 100000 }]), true, 'real excess receipts must stay visible');
+assert.equal(isCollectibleDebt({ ...september.rows[1], status: 'overdue' }), true, 'real prior debt remains collectible even when student has left');
+const leftStudent = { ...students[1], status: 'inactive', endDate: '2026-10-15' };
+const leftInput = { ...input, students: [leftStudent], periods: periods.filter((period: any) => period.studentId === leftStudent.id), payments: payments.filter((payment: any) => payment.studentId === leftStudent.id) };
+const leftScope = buildFinanceDebtScope({ ...leftInput, month: '' });
+assert.equal(leftScope.rows.filter(isCollectibleDebt).reduce((sum, row) => sum + row.balance, 0), 100000, 'leaving school does not erase an existing unpaid period');
+const noEnrollmentScope = buildFinanceDebtScope({ ...leftInput, students: [{ ...leftStudent, endDate: '2026-09-01' }], month: '' });
+assert.equal(noEnrollmentScope.rows.filter(isCollectibleDebt).length, 0);
+assert.equal(hasActionableFinanceReview(noEnrollmentScope.rows), false, 'period after leaving without excess money does not need acknowledgment');

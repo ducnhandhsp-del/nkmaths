@@ -14,7 +14,7 @@
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
-import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher, localDateStr } from './helpers';
+import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
   getPaymentCollectorName,
@@ -28,7 +28,7 @@ import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, Mobi
 import type { Payment, Expense, Student, FinanceSub, TeachingLog, FinanceReconciliationSummary, TuitionAgreementRecord } from './types';
 import type { TuitionStatus, TuitionAccountSummary } from './measures';
 import { getTuitionPeriodMonth, getTuitionPeriodStatus, periodLabel } from './monthlyTuition';
-import { buildFinanceDebtScope, isCollectibleDebt } from './financeDebtScope';
+import { buildFinanceDebtScope, isCollectibleDebt, hasActionableFinanceReview } from './financeDebtScope';
 import { notify } from './uiSystem';
 
 interface Props {
@@ -178,8 +178,8 @@ export default function FinanceTab({
     const amount = debtAmount;
     return `Chào phụ huynh em ${s.name || ''}, LỚP TOÁN NK thông báo kỳ học phí hiện tại của em đang cần thu, số tiền ${fmtVND(amount)}. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.`;
   };
-  const debtStatusFilter: 'all' | 'review' | 'checked' | 'collected' | 'due' | 'overdue' =
-    fSt === 'review' || fSt === 'checked' || fSt === 'collected' || fSt === 'due' || fSt === 'overdue' ? fSt : 'all';
+  const debtStatusFilter: 'all' | 'review' | 'collected' | 'due' | 'overdue' =
+    fSt === 'review' || fSt === 'collected' || fSt === 'due' || fSt === 'overdue' ? fSt : 'all';
   const debtListRef = useRef<HTMLDivElement>(null);
   const ledgerListRef = useRef<HTMLDivElement>(null);
   const expenseListRef = useRef<HTMLDivElement>(null);
@@ -271,7 +271,6 @@ export default function FinanceTab({
   }), [debtPeriodValue, students, tuitionAgreements, tuitionPeriods, payments, expenses]);
   const periodsByKey = useMemo(() => new Map(tuitionPeriods.map(period => [`${period.studentId}/${period.id}`, period])), [tuitionPeriods]);
   const periodStudents = useMemo(() => new Set(tuitionPeriods.map(period => period.studentId)), [tuitionPeriods]);
-  const missingAgreementStudents = useMemo(() => new Set(debtScope.report.studentsWithoutAgreement.map(student => student.id)), [debtScope]);
   const paymentsByStudent = useMemo(() => {
     const grouped = new Map<string, Payment[]>();
     for (const payment of payments) {
@@ -289,9 +288,7 @@ export default function FinanceTab({
     const due = collectible.filter(item => item.status !== 'overdue');
     const overdue = collectible.filter(item => item.status === 'overdue');
     const hasMonthlyModel = periodStudents.has(s.id);
-    const checked = s.tuitionReview?.valid && debtScope.asOfDate === localDateStr() && !scoped.some(isCollectibleDebt);
-    const hasReview = !checked && (scoped.some(item => item.requiresReview || item.overpayment > 0)
-      || missingAgreementStudents.has(s.id) || !hasMonthlyModel);
+    const hasReview = hasActionableFinanceReview(scoped);
     const liveOpen = collectible.filter(item => {
       const live = debtScope.liveByPeriod.get(`${s.id}/${item.periodId}`);
       return live && isCollectibleDebt(live);
@@ -323,7 +320,7 @@ export default function FinanceTab({
       })),
       actionPeriod, actionStatus: live ? toDebtActionStatus(live.status) : undefined,
     };
-  }, [debtScope, debtStatusFilter, periodsByKey, periodStudents, missingAgreementStudents, paymentsByStudent]);
+  }, [debtScope, debtStatusFilter, periodsByKey, periodStudents, paymentsByStudent]);
   const financeStudents = useMemo(() => students.filter(s => {
     if (fFC && s.classId !== fFC) return false;
     if (fTch && s.teacher !== fTch) return false;
@@ -336,7 +333,6 @@ export default function FinanceTab({
 
   const debtTableRows = useMemo(() => financeCycleRows
     .filter(row => {
-      if (debtStatusFilter === 'checked' && (!row.student.tuitionReview?.valid || debtScope.asOfDate !== localDateStr() || row.debtAmount > 0)) return false;
       if (debtStatusFilter === 'review' && !row.hasReview) return false;
       if (debtStatusFilter === 'due' && row.dueCycleCount === 0) return false;
       if (debtStatusFilter === 'overdue' && row.overdueCycleCount === 0) return false;
@@ -543,7 +539,6 @@ export default function FinanceTab({
       render: (_: unknown, row: DebtTableRow) => {
         const periodStatus = getDebtPeriodStatus(row);
         const meta = debtStatusMeta(periodStatus);
-        if (debtStatusFilter === 'checked') return <StatusBadge domain="tuition" status="paid" label="Đã kiểm tra" tone="success" />;
         return <StatusBadge domain="tuition" status={periodStatus} label={meta.label} tone={meta.tone} />;
       },
     },
@@ -772,7 +767,7 @@ export default function FinanceTab({
       {finSub === 'debt' && (
         <>
           <MonthSelect value={debtPeriodValue} allLabel="Tất cả kỳ" title="Phạm vi kỳ học phí" onChange={v => { setFMo(v); setFSt('all'); setPgF(1); }} />
-          <Select value={debtStatusFilter} onChange={v => { setFSt(v); setPgF(1); }} options={[{value:'all',label:'Cần xử lý'},{value:'review',label:'Cần kiểm tra'},{value:'checked',label:'Đã kiểm tra'},{value:'due',label:'Cần thu'},{value:'overdue',label:'Quá hạn'},{value:'collected',label:'Đã đóng'}]} size="md" />
+          <Select value={debtStatusFilter} onChange={v => { setFSt(v); setPgF(1); }} options={[{value:'all',label:'Cần xử lý'},{value:'review',label:'Cần kiểm tra'},{value:'due',label:'Cần thu'},{value:'overdue',label:'Quá hạn'},{value:'collected',label:'Đã đóng'}]} size="md" />
           <div className="finance-desktop-only">
             <Select value={fFC} onChange={v => { setFFC(v); setPgF(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
@@ -934,7 +929,7 @@ export default function FinanceTab({
                   title={capitalizeName(s.name)}
                   right={row.hasReview && row.debtAmount <= 0 && debtStatusFilter !== 'collected' ? <span>—</span> : <MoneyText value={amount} compact tone={periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />}
                   meta={`${debtPeriodValue ? `Kỳ T${selectedDebtMonth.m}/${selectedDebtMonth.y}` : 'Tất cả kỳ'} · ${sessionLabel}`}
-                  note={<StatusBadge domain="tuition" status={periodStatus} label={debtStatusFilter === 'checked' ? 'Đã kiểm tra' : meta.label} tone={debtStatusFilter === 'checked' ? 'success' : meta.tone} />}
+                  note={<StatusBadge domain="tuition" status={periodStatus} label={meta.label} tone={meta.tone} />}
                   tone={meta.tone}
                   muted={row.isInactive}
                   onClick={() => onViewFinance(s)}

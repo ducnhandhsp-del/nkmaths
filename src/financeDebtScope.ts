@@ -3,6 +3,13 @@ import { buildTuitionAsOfReport, type TuitionAsOfRow } from './monthlyTuitionRep
 import type { Expense, Payment, Student, TuitionAgreementRecord } from './types';
 const businessDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Saigon', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+
+/** Debt UI only: missing setup alone is not evidence of a financial obligation. */
+export const hasActionableFinanceReview = (rows: TuitionAsOfRow[]) => rows.some(row =>
+  row.status !== 'cancelled' && (
+    row.overpayment > 0
+    || (row.requiresReview && !row.outsideEnrollment && row.balance > 0 && row.amountDue > 0)
+  ));
 /** One scope for table, counts, KPIs and exports. Monthly periods only. */
 export function buildFinanceDebtScope(args: {
   month: string;

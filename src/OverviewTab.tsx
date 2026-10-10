@@ -25,7 +25,7 @@ import {
 } from './measures';
 import { ActionableKpi, ActionableKpiGrid, EmptyState, MoneyText, PageToolbar } from './uiSystem';
 import type { Student, Payment, Expense, TeachingLog, TrainingSub, OperationsSub, FinanceSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
-import { buildFinanceDebtScope, isCollectibleDebt } from './financeDebtScope';
+import { buildFinanceDebtScope, isCollectibleDebt, hasActionableFinanceReview } from './financeDebtScope';
 
 const DAYS_VN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const CA_MINS: Record<string, number> = {
@@ -286,11 +286,8 @@ export default function OverviewTab({
   const debtAmount = useMemo(() => debtScope.rows.filter(isCollectibleDebt).reduce((sum, row) => sum + row.balance, 0), [debtScope]);
   const debtReviewCount = useMemo(() => students.filter(student => {
     const rows = debtScope.rowsByStudent.get(student.id) || [];
-    if (student.tuitionReview?.valid && !rows.some(isCollectibleDebt)) return false;
-    return rows.some(row => row.requiresReview || row.overpayment > 0)
-      || (isStudentActive(student) && (!tuitionAgreements.some(agreement => agreement.studentId === student.id)
-      || !tuitionPeriods.some(period => period.studentId === student.id)));
-  }).length, [students, debtScope, tuitionAgreements, tuitionPeriods]);
+    return hasActionableFinanceReview(rows);
+  }).length, [students, debtScope]);
 
   const activeClasses = useMemo(
     () => uClasses.filter(c => !['inactive', 'nghi', 'da nghi', 'dong'].includes(norm(c.status || c.TrangThai))),
