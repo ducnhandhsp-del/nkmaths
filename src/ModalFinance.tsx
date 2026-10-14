@@ -1448,12 +1448,12 @@ export function FinanceDetailModal({ student, classes, payments, expenses = [], 
   const monthlyOpenRows = monthlyRows.filter(row => ['unpaid', 'partial', 'overdue'].includes(row.status) && row.balance > 0);
   const monthlyLatestRow = monthlyRows.slice().sort((a, b) => b.periodStart.localeCompare(a.periodStart))[0];
   const monthlyLatestPayment = payments
-    .filter(payment => payment.studentId === s.id)
+    .filter(payment => payment.studentId === s.id && isConfirmedPayment(payment))
     .slice()
     .sort((a, b) => parseDMY((b as Payment & { paidDate?: string }).paidDate || b.date) - parseDMY((a as Payment & { paidDate?: string }).paidDate || a.date))[0];
   const monthlyModel = Boolean(monthlyReport);
   const sPayments = payments
-    .filter(p => p.studentId === s.id)
+    .filter(p => p.studentId === s.id && isConfirmedPayment(p))
     .sort((a, b) => parseDMY((b as Payment & { paidDate?: string }).paidDate || b.date) - parseDMY((a as Payment & { paidDate?: string }).paidDate || a.date));
   const totalPaid = sPayments.filter(isConfirmedPayment).reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const latestPayment = monthlyModel ? monthlyLatestPayment : sPayments[0];
