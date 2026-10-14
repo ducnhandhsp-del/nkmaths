@@ -4,7 +4,10 @@ import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isV
 import { Button, Input, Select } from './dsComponents';
 import { DetailMetric, DetailModal, FormModalBoundary, ResponsiveDataViews } from './uiSystem';
 import { calcStudentAttendance } from './measures';
+import { getClassTuition } from './measures';
 import type { Student, Payment } from './types';
+import type { TuitionAgreementRecord } from './types';
+import { TuitionRateFields, type TuitionRateAction } from './TuitionRateFields';
 
 const MODAL_STYLE: React.CSSProperties = {
   position:'fixed', inset:0, zIndex:200,
@@ -31,12 +34,14 @@ function gradeFromClassId(classId: string): string {
 }
 
 export function StudentModal({
-  open, onClose, editing, uniqueClasses, uniqueBranches, isSaving, onSave, existingIds = [],
+  open, onClose, editing, uniqueClasses, uniqueBranches, isSaving, onSave, existingIds = [], tuitionAgreements = [], onTuitionAction,
 }: {
   open:boolean; onClose:()=>void; editing:Student|null;
   uniqueClasses:any[]; uniqueBranches:string[]; isSaving:boolean; onSave:(f:any)=>Promise<void>;
   existingIds?: string[];
+  tuitionAgreements?: TuitionAgreementRecord[]; onTuitionAction?: TuitionRateAction;
 }) {
+  const [tuitionBusy,setTuitionBusy]=useState(false);
   const preferredBranch = 'Đào Tấn';
   const defaultBranch = uniqueBranches.find(b => b.trim().toLowerCase() === preferredBranch.toLowerCase()) || preferredBranch;
   const generatedId = nextStudentId(existingIds);
@@ -50,7 +55,7 @@ export function StudentModal({
     const previous = previousFormRef.current;
     previousFormRef.current = { open, id: editing?.id };
     if (open && (!previous.open || previous.id !== editing?.id)) {
-      setF(editing??{id:generatedId,branch:defaultBranch,academicLevel:'Khá',startDate:new Date().toISOString().split('T')[0]});
+      setF(editing??{id:generatedId,branch:defaultBranch,academicLevel:'Khá',startDate:new Date().toISOString().split('T')[0],tuitionMode:'class'});
       setErrors({}); attemptedIdRef.current = null;
     }
   },[editing,open,defaultBranch,generatedId]);
@@ -71,6 +76,10 @@ export function StudentModal({
     if(f.parentPhone&&!isValidPhone(f.parentPhone)) err.parentPhone='SĐT không hợp lệ';
     if(f.studentPhone&&!isValidPhone(f.studentPhone)) err.studentPhone='SĐT không hợp lệ';
     if(f.dob&&!isValidDateDMY(f.dob)) err.dob='Dạng DD/MM/YYYY';
+    if(!editing&&f.classId){
+      const fee=f.tuitionMode==='student'?Number(f.tuitionAmount):getClassTuition(uniqueClasses.find(c=>c.MaLop===f.classId));
+      if(!Number.isSafeInteger(fee)||fee<=0)err.tuition='Thiết lập học phí lớp hoặc chọn Mức riêng lớn hơn 0.';
+    }
     setErrors(err); return Object.keys(err).length===0;
   };
 
@@ -86,7 +95,7 @@ export function StudentModal({
   const branchOptions=branchValues.map(b=>({value:b,label:b}));
 
   const handleSave = async () => {
-    if (submitRef.current || isSaving) return;
+    if (submitRef.current || isSaving || tuitionBusy) return;
     if(validate()) {
       submitRef.current = true;
       const normalId = (f.id||'').trim().replace(/\s+/g,'').toUpperCase();
@@ -107,7 +116,7 @@ export function StudentModal({
   };
 
   return (
-    <FormModalBoundary label={editing ? 'Sửa học sinh' : 'Thêm học sinh'} onClose={onClose} busy={isSaving} style={MODAL_STYLE}>
+    <FormModalBoundary label={editing ? 'Sửa học sinh' : 'Thêm học sinh'} onClose={onClose} busy={isSaving || tuitionBusy} style={MODAL_STYLE}>
       <div className="ltn-quick-modal">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -117,7 +126,7 @@ export function StudentModal({
                 <h2>{editing ? 'Sửa học sinh' : 'Thêm học sinh'}</h2>
               </div>
             </div>
-            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving} aria-label="Đóng">×</button>
+            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving || tuitionBusy} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -151,6 +160,10 @@ export function StudentModal({
             </div>
           </section>
 
+          {editing?<TuitionRateFields scope="student" targetId={editing.id} currentAmount={0} agreements={tuitionAgreements} onAction={onTuitionAction} onBusy={setTuitionBusy}/>:<section className="ltn-quick-card soft"><div className="ltn-quick-grid three">
+            <Select label="Học phí" value={f.tuitionMode||'class'} onChange={v=>u('tuitionMode',v)} options={[{value:'class',label:'Theo lớp'},{value:'student',label:'Mức riêng'}]}/>
+            {f.tuitionMode==='student'?<Input label="Học phí mỗi kỳ" type="number" value={String(f.tuitionAmount||'')} onChange={v=>u('tuitionAmount',v)}/>:<p>{fmtVND(getClassTuition(uniqueClasses.find(c=>c.MaLop===f.classId)))} / kỳ</p>}
+          </div>{errors.tuition&&<p role="alert">{errors.tuition}</p>}<p style={{fontSize:11,color:'#64748b'}}>Tạo kỳ từ ngày bắt đầu học.</p></section>}
           {Object.keys(errors).length>0&&(
             <div style={{ display:'flex',alignItems:'center',gap:10,padding:'12px 16px',borderRadius:10,background:'#fff1f2',border:'1px solid #fecaca' }}>
               <span style={{ fontSize:18 }}>⚠️</span>
@@ -160,8 +173,8 @@ export function StudentModal({
         </div>
 
         <div className="ltn-quick-foot">
-          <Button variant="outline" intent="neutral" size="lg" disabled={isSaving} onClick={onClose}>Hủy</Button>
-          <Button intent={editing ? 'primary' : 'success'} size="lg" loading={isSaving} icon={<Save size={16}/>} onClick={handleSave}>
+          <Button variant="outline" intent="neutral" size="lg" disabled={isSaving || tuitionBusy} onClick={onClose}>Hủy</Button>
+          <Button intent={editing ? 'primary' : 'success'} size="lg" disabled={tuitionBusy} loading={isSaving} icon={<Save size={16}/>} onClick={handleSave}>
             {isSaving ? 'Đang lưu...' : editing ? 'Cập nhật' : 'Thêm mới'}
           </Button>
         </div>

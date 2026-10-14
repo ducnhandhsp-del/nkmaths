@@ -47,6 +47,16 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
    if(action.startsWith('deactivate') && snap.get('status')!=='inactive')throw Object.assign(new Error('Chưa xác minh được trạng thái ngừng hoạt động. Tải lại để kiểm tra.'),{code:'functions/unavailable'});
    acknowledged.readBackVerified=true;
   }
+  if(action==='saveTuitionRateChange' || action==='saveStudent' && result.readBack?.length) {
+   const {getAdminFirestore}=await import('../../../firebase/firestore');
+   const {doc,getDocFromServer}=await import('firebase/firestore');
+   const db=await getAdminFirestore(config);
+   for(const item of result.readBack || []) {
+    const snap=await getDocFromServer(doc(db,item.path));
+    if(!snap.exists() || Object.entries(item.fields).some(([key,value])=>canonical(snap.get(key))!==canonical(value)))throw Object.assign(new Error('Chưa xác minh được mức học phí. Hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
+   }
+   acknowledged.readBackVerified=true;
+  }
   if(action==='setTuitionPeriodCollection') {
    const {getAdminFirestore}=await import('../../../firebase/firestore');
    const {doc,getDocFromServer,collection,getDocsFromServer,query,limit,orderBy,documentId,startAfter}=await import('firebase/firestore');
@@ -122,6 +132,7 @@ export function createAdminWriteBridge(config:FirebaseClientConfig){return async
  if(['saveTeacher','updateTeacher'].includes(action))return send(config,'trainingWrite','saveTeacher',{...body,id:body.id||body.MaGV,name:body.name||body.HoTen},expected(body));
  if(action==='deleteTeacher')return send(config,'trainingWrite','deactivateTeacher',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(['saveClass','updateClass'].includes(action))return send(config,'trainingWrite','saveClass',{...body,id:body.MaLop,name:body.TenLop,grade:body.Khoi,teacherId:body.MaGV,branch:body.CoSo,defaultTuition:body.HocPhiMacDinh,schedule:Array.isArray(body.schedule)?body.schedule:schedules(body)},expected(body));
+ if(['previewTuitionRateChange','saveTuitionRateChange'].includes(action))return send(config,'financeWrite',action,{scope:body.scope,targetId:body.targetId,mode:body.mode,amount:body.amount,notBefore:body.notBefore,...(body.previewToken?{previewToken:body.previewToken}:{})},expected(body));
  if(action==='deleteClass')return send(config,'trainingWrite','deactivateClass',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(action==='transferStudents')return send(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
  if(['saveDiary','updateDiary'].includes(action))return send(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));

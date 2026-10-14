@@ -4,7 +4,7 @@
 import React, { useState, useMemo } from 'react';
 import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, localDateStr, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
-import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
+import { getClassTuition, getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
 import { Button } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionPeriodRecord } from './types';
@@ -194,6 +194,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
             <div className="ltn-info-grid">
               {[
                 { label:'Giáo viên', value: teacherName },
+                { label:'Học phí mỗi kỳ', value: getClassTuition(cls)>0 ? getClassTuition(cls).toLocaleString('vi-VN')+'đ' : 'Chưa thiết lập' },
                 { label:'Cơ sở',     value: getClassBranch(cls) || '---' },
                 { label:'Lịch học',  value: scheduleSlots.filter(slot => slot.value).length ? `${scheduleSlots.filter(slot => slot.value).length} buổi/tuần` : 'Chưa có lịch' },
               ].map(row => (

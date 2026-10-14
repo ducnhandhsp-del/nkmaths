@@ -3,8 +3,10 @@ import { AlertTriangle, Save, X } from 'lucide-react';
 import { Button, IconButton, Input, Select } from './dsComponents';
 import type { ClassRecord, Student } from './types';
 import toast from 'react-hot-toast';
-import { compareClassCode, normalizeClassCode, normalizeScheduleCaText } from './helpers';
+import { compareClassCode, normalizeClassCode, normalizeScheduleCaText, toInputDate } from './helpers';
 import { FormModalBoundary } from './uiSystem';
+import { TuitionRateFields, type TuitionRateAction } from './TuitionRateFields';
+import { getClassTuition } from './measures';
 
 const FS_WRAP: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 12, overflowY: 'auto', background: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(5px)' };
 const FS_DLG: React.CSSProperties = { background: 'white', width: '100%', maxWidth: 640, maxHeight: '92vh', borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.28)' };
@@ -42,12 +44,14 @@ function normalizeClassForm(c: ClassRecord | null): Partial<ClassRecord> {
 }
 
 export function ClassModal({
-  open, onClose, editing, isSaving, onSave, uniqueBranches = [], teacherOptions = [],
+  open, onClose, editing, isSaving, onSave, uniqueBranches = [], teacherOptions = [], onTuitionAction,
 }: {
   open: boolean; onClose: () => void; editing: ClassRecord | null; isSaving: boolean;
   onSave: (f: ClassRecord) => Promise<void>;
   uniqueBranches?: string[]; teacherOptions?: ClassTeacherOption[];
+  onTuitionAction?: TuitionRateAction;
 }) {
+  const [tuitionBusy,setTuitionBusy]=useState(false);
   const [f, setF] = useState<Partial<ClassRecord> & { __editingId?: string }>({});
   useEffect(() => {
     if (!open) return;
@@ -66,6 +70,7 @@ export function ClassModal({
       return;
     }
     const classCode = String(f['Mã Lớp'] || '').trim().toUpperCase();
+    if(!isEditing&&(!f.startDate||Number(f.HocPhiMacDinh)<=0||!Number.isSafeInteger(Number(f.HocPhiMacDinh)))){toast.error('Nhập ngày bắt đầu và học phí mỗi kỳ lớn hơn 0.');return;}
     const grade = gradeFromClassCode(classCode) || String(f.Khối || '').trim();
     const teacher = String(f['Giáo viên'] || '').trim();
     const branch = String(f['Cơ sở'] || '').trim();
@@ -104,7 +109,7 @@ export function ClassModal({
   const branchOptions = [{ value: '', label: 'Chọn cơ sở' }, ...(uniqueBranches.length > 0 ? uniqueBranches.map(b => ({ value: b, label: b })) : [{ value: 'Đào Tấn', label: 'Đào Tấn' }, { value: 'Nguyễn Quang Bích', label: 'Nguyễn Quang Bích' }])];
 
   return (
-    <FormModalBoundary label={isEditing ? 'Sửa lớp học' : 'Thêm lớp học'} onClose={onClose} busy={isSaving} style={FS_WRAP}>
+    <FormModalBoundary label={isEditing ? 'Sửa lớp học' : 'Thêm lớp học'} onClose={onClose} busy={isSaving || tuitionBusy} style={FS_WRAP}>
       <div className="ltn-quick-modal narrow">
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
@@ -114,7 +119,7 @@ export function ClassModal({
                 <h2>{isEditing ? 'Sửa lớp học' : 'Thêm lớp học'}</h2>
               </div>
             </div>
-            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving} aria-label="Đóng">×</button>
+            <button className="ltn-quick-close" onClick={onClose} disabled={isSaving || tuitionBusy} aria-label="Đóng">×</button>
           </div>
         </header>
 
@@ -167,10 +172,15 @@ export function ClassModal({
               ))}
             </div>
           </section>
+          <section className="ltn-quick-card soft"><div className="ltn-quick-grid three">
+            <Input label="Ngày bắt đầu lớp" type="date" value={toInputDate(String(f.startDate||''))} onChange={v=>u('startDate',v)}/>
+            {!editing&&<Input label="Học phí mỗi kỳ" type="number" value={String(f.HocPhiMacDinh||'')} onChange={v=>u('HocPhiMacDinh',v)}/>}
+          </div></section>
+          {editing && <TuitionRateFields scope="class" targetId={editing.MaLop} currentAmount={getClassTuition(editing)} onAction={onTuitionAction} onBusy={setTuitionBusy} onSaved={result=>setF(prev=>({...prev,version:result.classVersion+1}))}/>}
         </div>
         <div className="ltn-quick-foot">
-          <Button variant="outline" intent="neutral" disabled={isSaving} onClick={onClose}>Hủy</Button>
-          <Button intent={isEditing ? 'primary' : 'success'} loading={isSaving} icon={<Save size={15} />} onClick={handleSave}>
+          <Button variant="outline" intent="neutral" disabled={isSaving || tuitionBusy} onClick={onClose}>Hủy</Button>
+          <Button intent={isEditing ? 'primary' : 'success'} disabled={tuitionBusy} loading={isSaving} icon={<Save size={15} />} onClick={handleSave}>
             {isSaving ? 'Đang lưu...' : isEditing ? 'Cập nhật lớp' : 'Lưu lớp học'}
           </Button>
         </div>

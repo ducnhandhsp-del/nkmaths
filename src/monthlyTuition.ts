@@ -1,4 +1,7 @@
 export type TuitionAgreement = {
+  rateScope?: 'class' | 'student';
+  rateSource?: string;
+  classId?: string;
   id: string;
   studentId: string;
   enrollmentId?: string;

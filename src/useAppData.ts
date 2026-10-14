@@ -232,6 +232,7 @@ export function txClasses(raw: any[], tl: string[]): any[] {
     map.set(maLop, {
       status: c.status || 'active',
       defaultTuition: Number(c.HocPhiMacDinh ?? c.defaultTuition ?? 0),
+      tuitionRateSchedule: c.tuitionRateSchedule,
       schoolYear: c.schoolYear,
       startDate: c.startDate,
       endDate: c.endDate,

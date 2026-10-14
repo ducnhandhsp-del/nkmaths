@@ -124,6 +124,7 @@ export const trainingWrite = onCall({
     const actor = await requireAdminActor(request, db);
     await requireDomainWritesEnabled(db, 'training', TRAINING_CONTRACT_VERSION);
     if (action === 'transferStudents') await requireDomainWritesEnabled(db, 'enrollment', ENROLLMENT_CONTRACT_VERSION);
+    if(action==='saveStudent' && (command.payload as Record<string,unknown> | undefined)?.tuitionMode) await requireDomainWritesEnabled(db,'finance','finance-v1');
     const result = await executeTrainingWrite(db, actor, data);
     logEvent('training_write', { requestId, action, actorRole: actor.role, outcome: 'success' });
     return successEnvelope(TRAINING_WRITE_CONTRACT, requestId, result);

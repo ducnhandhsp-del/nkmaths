@@ -240,6 +240,9 @@ export interface Payment {
 }
 
 export interface TuitionAgreementRecord {
+  rateScope?: 'class' | 'student';
+  rateSource?: string;
+  classId?: string;
   id: string;
   studentId: string;
   enrollmentId?: string;
@@ -507,6 +510,7 @@ export interface Lead {
 }
 
 export interface ClassRecord {
+  tuitionRateSchedule?: { amount: number; effectiveFrom: string };
   MaLop:         string;
   'Mã Lớp':    string;
   'Tên Lớp'?:  string;
@@ -519,5 +523,5 @@ export interface ClassRecord {
   MaGV?:         string;
   GiaoVien?:     string;
   teacherId?:    string;
-  [key: string]: string | number | undefined;
+  [key: string]: string | number | undefined | { amount: number; effectiveFrom: string };
 }

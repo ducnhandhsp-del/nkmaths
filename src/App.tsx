@@ -922,6 +922,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         editing={d.editStudent} uniqueClasses={uClasses} uniqueBranches={d.uniqueBranches}
         isSaving={d.isSaving('student')} onSave={async (f) => { await d.handleSaveStudent(f); setShowStudent(false); d.setEditStudent(null); }}
         existingIds={students.map(s => s.id)}
+        tuitionAgreements={tuitionAgreements} onTuitionAction={d.handleTuitionRateChange}
       />
       <ClassModal
         open={showClass}
@@ -929,6 +930,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         editing={d.editClass} isSaving={d.isSaving('class')}
         onSave={(f) => d.handleSaveClass(f).then(() => { setShowClass(false); d.setEditClass(null); })}
         uniqueBranches={d.uniqueBranches} teacherOptions={classTeacherOptions}
+        onTuitionAction={d.handleTuitionRateChange}
       />
       <PaymentFormModal
         open={showPayment}

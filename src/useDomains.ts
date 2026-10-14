@@ -390,7 +390,7 @@ export function useDomains(cfg: DomainConfig) {
         ...(editClass && Array.isArray(editClass.schedule) &&
           ['Buoi1', 'Buoi2', 'Buoi3'].every((key, index) => normalizedForm[key as 'Buoi1'] === String(editClass[key] || editClass[`Buổi ${index + 1}`] || '').trim())
           ? { schedule: editClass.schedule } : {}),
-        expectedVersion: editClass?.version,
+        expectedVersion: form.version ?? editClass?.version,
       });
       requestReloadAfterSave();
     }, editClass ? '✅ Đã cập nhật lớp!' : '✅ Đã thêm lớp mới!', true)
@@ -528,6 +528,8 @@ export function useDomains(cfg: DomainConfig) {
     setStudents(prev => prev.map(item => item.id === student.id ? { ...item, tuitionReview } : item));
     return tuitionReview;
   }, [saveMonthlyTuition, setStudents]);
+
+  const handleTuitionRateChange = useCallback((action: string, form: any) => saveMonthlyTuition(action, form), [saveMonthlyTuition]);
 
   const handleSaveExpense = useCallback(async (form: any) =>
     withSave('expense', async () => {
@@ -1045,7 +1047,7 @@ export function useDomains(cfg: DomainConfig) {
     editPayment, setEditPayment,
     editExpense, setEditExpense,
     editDiary,   setEditDiary,
-    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveTuitionAgreement, handleEnsureTuitionPeriod, handleAdjustTuitionPeriod, handleTuitionAccountReview, handleSaveExpense, handleVoidPaymentForReplacement, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
+    handleSaveStudent, handleSaveClass, handleSaveFee, handleSaveTuitionAgreement, handleEnsureTuitionPeriod, handleAdjustTuitionPeriod, handleTuitionAccountReview, handleTuitionRateChange, handleSaveExpense, handleVoidPaymentForReplacement, handleSaveFinanceAdjustment, handleReverseFinanceAdjustment, handleReconcileFinance,
     handleSaveDiary, handleDelete, handleToggleStudentStatus,
     handleSaveNote, handleSaveFacebook,
     handleSaveTeacher, handleSaveMaterial, handleDeleteMaterial,

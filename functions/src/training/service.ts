@@ -1,6 +1,9 @@
 import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
+import { classRateAt } from '../finance/rateSettings';
+import { planInitialTuition } from '../finance/initialTuition';
+import { requireCapability } from '../shared/permissions';
 import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
 import { parseWriteCommand } from '../shared/mutations';
@@ -42,18 +45,24 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         if (!initialClass.exists || initialClass.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp ban đầu không hoạt động hoặc không tồn tại.');
       }
       const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.exists ? state.snap.get('createdAt') : now, createdBy: state.snap.exists ? state.snap.get('createdBy') : actor.uid, updatedAt: now, updatedBy: actor.uid };
+      const tuitionChanges = !state.snap.exists && payload.tuitionMode && initialClass
+        ? await planInitialTuition(db,transaction,id,doc,initialClass.data()||{},str(payload.tuitionMode),payload.tuitionMode==='student'?money(payload.tuitionAmount):classRateAt(initialClass.data()||{},startDate),new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()))
+        : [];
+      if(tuitionChanges.length)requireCapability(actor,'finance.adjust');
+      for(const change of tuitionChanges)if((await transaction.get(db.doc(change.path))).exists)throw new HttpsError('already-exists','Kỳ học phí đã tồn tại.');
       if (!state.snap.exists && currentClassId && initialClass) {
         const enrollmentId = deterministicEnrollmentId(id, currentClassId, startDate);
         transaction.create(db.doc(`enrollments/${enrollmentId}`), {
           schemaVersion: 1, version: 1, studentId: id, classId: currentClassId,
           startDate, status: 'active',
           tuitionTargetSnapshot: initialClass.get('tuitionCycleTarget'),
-          tuitionAmountSnapshot: initialClass.get('defaultTuition'),
+          tuitionAmountSnapshot: classRateAt(initialClass.data() || {}, startDate),
           source: 'initial', previousEnrollmentId: null,
           createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid,
         });
       }
-      transaction.set(ref, doc); return { entityId: id, result: { id, version: state.next }, audit: { changedFields: Object.keys(doc), previousVersion: state.current, nextVersion: state.next, before: state.snap.data(), after: doc } };
+      for(const change of tuitionChanges)transaction.create(db.doc(change.path),{...change.patch,createdAt:now,createdBy:actor.uid,updatedAt:now,updatedBy:actor.uid});
+      transaction.set(ref, doc); return { entityId: id, result: { id, version: state.next,readBack:tuitionChanges.map(c=>({path:c.path,fields:c.patch})) }, audit: { changedFields: [...Object.keys(doc),...(tuitionChanges.length?['initialTuition']:[])], previousVersion: state.current, nextVersion: state.next, before: state.snap.data(), after: doc } };
     }
     if (action === 'saveTeacher') {
       const id = code(payload.id || payload.teacherCode, 'Mã giáo viên'), name = str(payload.name); if (!name) throw new HttpsError('invalid-argument', 'Tên giáo viên là bắt buộc.'); const ref = db.doc(`teachers/${id}`), state = await versioned(transaction, ref, command.expectedVersion);

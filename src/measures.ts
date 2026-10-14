@@ -12,7 +12,7 @@
 
 import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary, TechnicalIssueTarget } from './types';
 import { RULES } from './rules';
-import { isLessonOffLog, isStudentActive, normalizeClassCode, parseDMY } from './helpers';
+import { isLessonOffLog, isStudentActive, normalizeClassCode, parseDMY, localDateStr } from './helpers';
 
 /* ─────────────────────────────────────────────
    FORMATTERS — số tiền rút gọn
@@ -357,6 +357,8 @@ export const getClassTuition = (
   fallback = 0,
 ): number => {
   const configured = Number(classRecord?.defaultTuition || classRecord?.HocPhiMacDinh || 0);
+  const scheduled = classRecord?.tuitionRateSchedule;
+  if (scheduled && typeof scheduled === 'object' && String(scheduled.effectiveFrom) <= localDateStr() && Number(scheduled.amount)>0) return Number(scheduled.amount);
   return Number.isSafeInteger(configured) && configured > 0 ? configured : fallback;
 };
 
