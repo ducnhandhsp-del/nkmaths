@@ -248,7 +248,7 @@ export function useDomains(cfg: DomainConfig) {
         ? prev.map(s => s.id === normalizedId ? { ...s, ...verifiedStudent } : s)
         : [verifiedStudent, ...prev]);
       requestReloadAfterSave();
-    }, editStudent ? '✅ Đã cập nhật học sinh!' : '✅ Đã thêm học sinh mới!', true)
+    }, editStudent ? 'Đã cập nhật học sinh!' : 'Đã thêm học sinh mới!', true)
   , [withSave, editStudent, students, api, setStudents, setSilent, loadData]);
 
   const handleToggleStudentStatus = useCallback(async (s: Student, chosenEndDate?: string) => {
@@ -286,7 +286,7 @@ export function useDomains(cfg: DomainConfig) {
         expectedVersion: s.version,
       });
       requestReloadAfterSave();
-    }, isInactive ? '✅ Đã kích hoạt lại!' : '✅ Đã đánh dấu nghỉ học!');
+    }, isInactive ? 'Đã kích hoạt lại!' : 'Đã đánh dấu nghỉ học!');
   }, [withSave, api, setStudents, setSilent, loadData]);
 
   const handleSaveFacebook = useCallback(async (s: Student, facebookUrl: string) =>
@@ -302,7 +302,7 @@ export function useDomains(cfg: DomainConfig) {
         expectedVersion: s.version,
       });
       requestReloadAfterSave();
-    }, '✅ Đã lưu Facebook URL!', true)
+    }, 'Đã lưu Facebook URL!', true)
   , [withSave, api, setStudents, setSilent, loadData]);
 
   const handleSaveNote = useCallback(async (s: Student, notes: string) =>
@@ -317,7 +317,7 @@ export function useDomains(cfg: DomainConfig) {
         expectedVersion: s.version,
       });
       requestReloadAfterSave();
-    }, '✅ Đã lưu nhận xét!', true)
+    }, 'Đã lưu nhận xét!', true)
   , [withSave, api, setStudents, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
@@ -393,7 +393,7 @@ export function useDomains(cfg: DomainConfig) {
         expectedVersion: form.version ?? editClass?.version,
       });
       requestReloadAfterSave();
-    }, editClass ? '✅ Đã cập nhật lớp!' : '✅ Đã thêm lớp mới!', true)
+    }, editClass ? 'Đã cập nhật lớp!' : 'Đã thêm lớp mới!', true)
   , [withSave, editClass, api, setUClasses, teachers, schoolYear, requestReloadAfterSave]);
 
   const [bulkStudents, setBulkStudents] = useState<Student[]>([]);
@@ -414,7 +414,7 @@ export function useDomains(cfg: DomainConfig) {
       });
       setBulkStudents([]);
       requestReloadAfterSave();
-    }, `✅ Đã chuyển ${bulkStudents.length} học sinh!`, true)
+    }, `Đã chuyển ${bulkStudents.length} học sinh!`, true)
   , [withSave, bulkStudents, api, setStudents, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
@@ -735,7 +735,7 @@ export function useDomains(cfg: DomainConfig) {
       pendingLessonRef.current = null;
       applyLog(saved);
       requestReloadAfterSave();
-    }, isEdit ? '✅ Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? '✅ Đã lưu nghỉ buổi!' : '✅ Đã ghi buổi dạy!', true);
+    }, isEdit ? 'Đã cập nhật buổi dạy!' : isLessonOffLog(form) ? 'Đã lưu nghỉ buổi!' : 'Đã ghi buổi dạy!', true);
   }, [withSave, api, setTlogs, setSilent, loadData, teachers, editDiary]);
 
   /* ════════════════════════════════════════════
@@ -749,7 +749,7 @@ export function useDomains(cfg: DomainConfig) {
       await withSave('delete', async () => {
         await api({ action: 'deleteTeacher', id: delTarget.id });
         requestReloadAfterSave();
-      }, '✅ Đã ngừng giảng dạy!');
+      }, 'Đã ngừng giảng dạy!');
       return;
     }
     if (delTarget.type === 'class') {
@@ -757,7 +757,7 @@ export function useDomains(cfg: DomainConfig) {
       await withSave('delete', async () => {
         await api({ action: 'deleteClass', id: delTarget.id });
         requestReloadAfterSave();
-      }, '✅ Đã bế giảng lớp!');
+      }, 'Đã bế giảng lớp!');
       return;
     }
     if (delTarget.type === 'material') {
@@ -765,7 +765,7 @@ export function useDomains(cfg: DomainConfig) {
       await withSave('delete', async () => {
         await api({ action: 'deleteMaterial', id: delTarget.id });
         requestReloadAfterSave();
-      }, '✅ Đã xóa học liệu!');
+      }, 'Đã xóa học liệu!');
       return;
     }
 
@@ -788,7 +788,7 @@ export function useDomains(cfg: DomainConfig) {
         expectedVersion: delTarget.expectedVersion,
       });
       requestReloadAfterSave();
-    }, '✅ Đã xóa thành công!', true);
+    }, 'Đã xóa thành công!', true);
   }, [withSave, api, setStudents, setPayments, setExpenses, setTeachers, setMaterials, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
@@ -877,7 +877,7 @@ export function useDomains(cfg: DomainConfig) {
         if (persistedId !== teacherId) throw new Error('Firebase không xác nhận đúng giáo viên vừa lưu.');
       }
       requestReloadAfterSave();
-    }, '✅ Đã lưu giáo viên!', true);
+    }, 'Đã lưu giáo viên!', true);
   }, [teachers, withSave, api, dataAuthority, setTeachers, setSilent, loadData]);
 
   /* ════════════════════════════════════════════
@@ -906,7 +906,7 @@ export function useDomains(cfg: DomainConfig) {
       }
       await api({ action: isEdit ? 'updateMaterial' : 'saveMaterial', ...payload });
       requestReloadAfterSave();
-    }, '✅ Đã lưu học liệu!');
+    }, 'Đã lưu học liệu!');
   }, [materials, withSave, api, setMaterials, setSilent, loadData]);
 
   const handleDeleteMaterial = useCallback(async (id: string) => {
@@ -914,7 +914,7 @@ export function useDomains(cfg: DomainConfig) {
     await withSave('material', async () => {
       await api({ action: 'deleteMaterial', id });
       requestReloadAfterSave();
-    }, '✅ Đã xóa học liệu!');
+    }, 'Đã xóa học liệu!');
   }, [withSave, api, setMaterials, setSilent, loadData]);
 
   const handleApproveLeave = useCallback((_id: string) => {}, []);
