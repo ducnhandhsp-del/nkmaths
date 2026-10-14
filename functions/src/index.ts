@@ -22,6 +22,7 @@ import { ENROLLMENT_CONTRACT_VERSION, TRAINING_CONTRACT_VERSION } from './traini
 import { executeTrainingWrite, TRAINING_WRITE_CONTRACT } from './training/service';
 import { RENTAL_CONTRACT_VERSION } from './rental/domain';
 import { runRentalIntegritySweep } from './rental/integrity';
+import { runTuitionPeriodSweep } from './finance/tuitionPeriodSweep';
 import { getOnlineExamAccess as readOnlineExamAccess, issueOnlineExamTicket as createOnlineExamTicket } from './onlineExam/service';
 import { captureGasRentalObservation, observeRentalParity } from './rental/observation';
 import {
@@ -288,6 +289,18 @@ export const rentalReconcileMonth = onCall(rentalCallableOptions, async request 
   const result = await reconcileRentalMonth(db, request.data);
   logEvent('rental_reconcile_month', { requestId, actorRole: actor.role, outcome: 'success' });
   return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const tuitionPeriodSweep = onSchedule({
+  region: REGION, schedule: '15 0 * * *', timeZone: 'Asia/Ho_Chi_Minh', retryCount: 1, timeoutSeconds: 540, maxInstances: 1,
+}, async () => {
+  const environment = emulator ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown';
+  if (!['dev','staging','prod','local'].includes(environment)) {
+    logEvent('tuition_period_sweep',{outcome:'skipped',reason:'environment_not_enabled'});return;
+  }
+  const result = await runTuitionPeriodSweep(db);
+  logEvent('tuition_period_sweep',{outcome:result.blocked?'needs_review':'success',businessDate:result.businessDate,created:result.created,existing:result.existing,blocked:result.blocked,skipped:result.skipped});
+  for(const item of result.rows.filter(row=>row.status==='blocked'))logEvent('tuition_period_sweep_blocked',{studentId:item.studentId,reason:item.reason});
 });
 
 export const rentalIntegritySweep = onSchedule({
