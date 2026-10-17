@@ -43,6 +43,8 @@ export async function executeReportsWrite(db:Firestore,actor:Actor,raw:unknown,s
    tx.set(ref,document,{merge:false});return{entityId:monthKey,result:{monthKey,version:document.version,quality,rowCount:rows.length,metrics},audit:{changedFields:Object.keys(document),previousVersion:Number(previous.get('version')||0),nextVersion:document.version,before:previous.data(),after:document}};
   }
   const monthKey=month(command.payload.monthKey),start=`${monthKey}-01`,endDate=new Date(`${start}T00:00:00Z`);endDate.setUTCMonth(endDate.getUTCMonth()+1);const end=endDate.toISOString().slice(0,10);
+  // Concurrent cash mutations must force a rebuild retry instead of losing their deltas.
+  await tx.get(db.doc(`monthlySummaries/${monthKey}-finance`));
   const [students,classes,lessons,payments,expenses,assessments,adjustments]=await Promise.all([
    tx.get(db.collection('students')),tx.get(db.collection('classes').where('status','==','active')),tx.get(db.collection('lessonSessions').where('businessDate','>=',start).where('businessDate','<',end)),tx.get(db.collection('payments').where('paidDate','>=',start).where('paidDate','<',end)),tx.get(db.collection('expenses').where('expenseDate','>=',start).where('expenseDate','<',end)),tx.get(db.collection('assessments').where('assessmentDate','>=',start).where('assessmentDate','<',end)),tx.get(db.collection('financeAdjustments').where('effectiveDate','>=',start).where('effectiveDate','<',end))]);
   const activeStudents=students.docs.filter(d=>activeInMonth(d.data(),start,end));

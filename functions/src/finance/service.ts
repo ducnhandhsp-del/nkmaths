@@ -1,4 +1,4 @@
-import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor } from '../shared/contracts';
@@ -57,6 +57,16 @@ async function versioned(transaction: Transaction, ref: FirebaseFirestore.Docume
 
 const canVoidDraft = (actor: Actor, createdBy: unknown) => actor.uid === str(createdBy) || hasCapability(actor, 'finance.void');
 
+type CashDelta = Partial<Record<'paymentCount' | 'paymentTotal' | 'expenseCount' | 'expenseTotal' | 'refundCount' | 'refundReversalCount' | 'refundTotal', number>>;
+function incrementCashSummary(transaction: Transaction, db: Firestore, businessDate: string, delta: CashDelta, now: Timestamp) {
+  const monthKey = businessDate.slice(0, 7);
+  const fields = ['paymentCount', 'paymentTotal', 'expenseCount', 'expenseTotal', 'refundCount', 'refundReversalCount', 'refundTotal'] as const;
+  transaction.set(db.doc(`monthlySummaries/${monthKey}-finance`), {
+    schemaVersion: 1, domain: 'finance', monthKey, source: 'firebase-live', updatedAt: now,
+    ...Object.fromEntries(fields.map(field => [field, FieldValue.increment(delta[field] || 0)])),
+  }, { merge: true });
+}
+
 const cycleOutstanding = (data: Row) => {
   const due = Number(data.adjustedAmountDue ?? data.amountDue ?? 0);
   const applied = Number(data.netAppliedAmount ?? data.actualPaidAmount ?? 0);
@@ -92,33 +102,24 @@ const activeAdjustmentChain = (items: Array<{ id: string; data: Row }>) => {
   return ordered.filter(item => item.data.type !== 'reversal' && !reversedIds.has(item.id));
 };
 
-// Read every affected cash month before writing, then publish current totals in
-// the same transaction as the edit. Refunds retain their own transaction dates.
-async function editedCashSummaries(transaction: Transaction, db: Firestore, collection: 'payments' | 'expenses', entityId: string, before: Row, after: Row) {
+// Cash deltas commute with concurrent receipts; full-query replacement can lose one.
+function editedCashSummaries(transaction: Transaction, db: Firestore, collection: 'payments' | 'expenses', before: Row, after: Row, now: Timestamp) {
   const dateField = collection === 'payments' ? 'paidDate' : 'expenseDate';
-  const months = [...new Set([date(before[dateField]).slice(0, 7), date(after[dateField]).slice(0, 7)])];
-  return Promise.all(months.map(async monthKey => {
-    const start = `${monthKey}-01`;
-    const boundary = new Date(`${start}T00:00:00Z`);
-    boundary.setUTCMonth(boundary.getUTCMonth() + 1);
-    const end = boundary.toISOString().slice(0, 10);
-    const [payments, expenses, adjustments] = await Promise.all([
-      transaction.get(db.collection('payments').where('paidDate', '>=', start).where('paidDate', '<', end)),
-      transaction.get(db.collection('expenses').where('expenseDate', '>=', start).where('expenseDate', '<', end)),
-      transaction.get(db.collection('financeAdjustments').where('effectiveDate', '>=', start).where('effectiveDate', '<', end)),
-    ]);
-    const effective = (items: FirebaseFirestore.QueryDocumentSnapshot[], kind: string) => {
-      const documents = items.filter(item => kind !== collection || item.id !== entityId).map(item => item.data());
-      if (kind === collection && date(after[dateField]).slice(0, 7) === monthKey) documents.push(after);
-      return documents.filter(item => (str(item.status) || 'confirmed') === 'confirmed');
-    };
-    const receipts = effective(payments.docs, 'payments');
-    const costs = effective(expenses.docs, 'expenses');
-    const refunds = adjustments.docs.filter(item => item.get('status') === 'confirmed' && item.get('type') === 'refund');
-    const reversals = adjustments.docs.filter(item => item.get('status') === 'confirmed' && item.get('type') === 'reversal' && item.get('originalType') === 'refund');
-    const refundTotal = refunds.reduce((sum, item) => sum + Number(item.get('amount') || 0), 0) - reversals.reduce((sum, item) => sum + Number(item.get('amount') || 0), 0);
-    return { monthKey, paymentCount: receipts.length, paymentTotal: receipts.reduce((sum, item) => sum + Number(item.amount || 0), 0), expenseCount: costs.length + refunds.length + reversals.length, expenseTotal: costs.reduce((sum, item) => sum + Number(item.amount || 0), 0) + refundTotal, refundCount: refunds.length, refundReversalCount: reversals.length, refundTotal };
-  }));
+  const countField = collection === 'payments' ? 'paymentCount' : 'expenseCount';
+  const totalField = collection === 'payments' ? 'paymentTotal' : 'expenseTotal';
+  const deltas = new Map<string, CashDelta>();
+  for (const [item, sign] of [[before, -1], [after, 1]] as const) {
+    if ((str(item.status) || 'confirmed') !== 'confirmed') continue;
+    const businessDate = date(item[dateField]);
+    const monthKey = businessDate.slice(0, 7);
+    const delta = deltas.get(monthKey) || {};
+    delta[countField] = (delta[countField] || 0) + sign;
+    delta[totalField] = (delta[totalField] || 0) + sign * Number(item.amount || 0);
+    deltas.set(monthKey, delta);
+  }
+  for (const [monthKey, delta] of deltas) {
+    if (delta[countField] || delta[totalField]) incrementCashSummary(transaction, db, `${monthKey}-01`, delta, now);
+  }
 }
 
 export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unknown) {
@@ -249,10 +250,9 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         };
         const changedFields = Object.keys(updates).filter(field => field !== 'version' && field !== 'updatedAt' && field !== 'updatedBy' && JSON.stringify(before[field]) !== JSON.stringify(updates[field]));
         const after = { ...before, ...updates };
-        const summaries = await editedCashSummaries(transaction, db, 'payments', paymentId, before, after);
+        editedCashSummaries(transaction, db, 'payments', before, after, now);
         transaction.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
         transaction.create(ref.collection('revisions').doc(String(state.next)), { requestId: command.requestId, actorUid: actor.uid, changedAt: now, previousVersion: state.current, nextVersion: state.next, before, after });
-        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
 
         let periodVersion: number | undefined;
         let sourcePeriodVersion: number | undefined;
@@ -383,6 +383,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             ...(confirmed ? { confirmedAt: now, confirmedBy: actor.uid } : {}),
           };
           transaction.set(ref, doc);
+          if (confirmed) incrementCashSummary(transaction, db, paidDate, { paymentCount: 1, paymentTotal: paidAmount }, now);
           if (confirmed) {
             const nextPaid = alreadyPaid + paidAmount;
             const due = Number(period.amountDue || 0);
@@ -474,6 +475,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           ...(confirmed ? { confirmedAt: now, confirmedBy: actor.uid } : {}),
         };
         transaction.set(ref, doc);
+        if (confirmed) incrementCashSummary(transaction, db, paidDate, { paymentCount: 1, paymentTotal: paidAmount }, now);
 
         const cycleVersion = Number(cycle.cycleSnapshot.get('version') || 0) + 1;
         if (!confirmed) {
@@ -555,9 +557,6 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
 
         const studentId = str(state.snap.get('studentId'));
         const tuitionPeriodId = str(state.snap.get('tuitionPeriodId'));
-        const summaries = paymentStatus === 'confirmed'
-          ? await editedCashSummaries(transaction, db, 'payments', paymentId, state.snap.data()!, { ...state.snap.data(), status: 'voided' })
-          : [];
         if (tuitionPeriodId) {
           const periodRef = db.doc(`tuitionAccounts/${studentId}/periods/${tuitionPeriodId}`);
           const [periodSnap, monthlyAdjustments] = await Promise.all([
@@ -565,6 +564,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             transaction.get(db.collection('financeAdjustments').where('paymentId', '==', paymentId)),
           ]);
           if (monthlyAdjustments.docs.some(item => item.get('status') === 'confirmed')) throw new HttpsError('failed-precondition', 'Phiếu thu đã có điều chỉnh; hãy đảo chứng từ điều chỉnh trước khi void.');
+          if (paymentStatus === 'confirmed') editedCashSummaries(transaction, db, 'payments', state.snap.data()!, { ...state.snap.data(), status: 'voided' }, now);
           if (paymentStatus === 'confirmed' && periodSnap.exists) {
             const paid = Math.max(0, Number(periodSnap.get('amountPaid') || 0) - Number(state.snap.get('amount') || 0));
             const due = Number(periodSnap.get('amountDue') || 0);
@@ -578,7 +578,6 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             });
           }
           transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
-          for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
           return {
             entityId: paymentId,
             result: { id: paymentId, version: state.next, status: 'voided', tuitionPeriodId },
@@ -603,9 +602,9 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         const cyclePaymentsSnapshot = cycleRef && cycleSnapshot?.exists && paymentStatus === 'confirmed'
           ? await transaction.get(db.collection('payments').where('studentId', '==', studentId).where('tuitionCycleId', '==', cycleId))
           : null;
+        if (paymentStatus === 'confirmed') editedCashSummaries(transaction, db, 'payments', state.snap.data()!, { ...state.snap.data(), status: 'voided' }, now);
         transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
 
-        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
 
         if (cycleRef && cycleSnapshot?.exists) {
           if (paymentStatus === 'draft' && cycleSnapshot.get('draftPaymentId') === paymentId) {
@@ -721,6 +720,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             createdAt: now, createdBy: actor.uid, confirmedAt: now, confirmedBy: actor.uid,
           };
           transaction.create(adjustmentRef, adjustmentDocument);
+          incrementCashSummary(transaction, db, effectiveDate, { expenseCount: 1, expenseTotal: adjustmentAmount, refundCount: 1, refundTotal: adjustmentAmount }, now);
           return {
             entityId: adjustmentId,
             result: { id: adjustmentId, version: 1, status: 'confirmed', type: adjustmentType, paymentId, tuitionPeriodId },
@@ -929,6 +929,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           confirmedBy: actor.uid,
         };
         transaction.create(adjustmentRef, adjustmentDocument);
+        if (adjustmentType === 'refund') incrementCashSummary(transaction, db, effectiveDate, { expenseCount: 1, expenseTotal: adjustmentAmount, refundCount: 1, refundTotal: adjustmentAmount }, now);
         return {
           entityId: adjustmentId,
           result: { id: adjustmentId, version: 1, status: 'confirmed', type: adjustmentType, paymentId, sourceCycleId, targetCycleId: targetCycleId || null },
@@ -997,6 +998,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
             createdAt: now, createdBy: actor.uid, confirmedAt: now, confirmedBy: actor.uid,
           };
           transaction.create(reversalRef, reversalDocument);
+          incrementCashSummary(transaction, db, reversalEffectiveDate, { expenseCount: 1, expenseTotal: -refundAmount, refundReversalCount: 1, refundTotal: -refundAmount }, now);
           return {
             entityId: reversalId,
             result: { id: reversalId, version: 1, status: 'confirmed', type: 'reversal', reversesAdjustmentId: adjustmentId, paymentId, tuitionPeriodId },
@@ -1107,6 +1109,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           confirmedBy: actor.uid,
         };
         transaction.create(reversalRef, reversalDocument);
+        if (originalType === 'refund') incrementCashSummary(transaction, db, reversalEffectiveDate, { expenseCount: 1, expenseTotal: -Number(adjustmentSnapshot.get('amount') || 0), refundReversalCount: 1, refundTotal: -Number(adjustmentSnapshot.get('amount') || 0) }, now);
         return {
           entityId: reversalId,
           result: { id: reversalId, version: 1, status: 'confirmed', type: 'reversal', reversesAdjustmentId: adjustmentId, paymentId },
@@ -1329,10 +1332,9 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         };
         const changedFields = Object.keys(updates).filter(field => field !== 'version' && field !== 'updatedAt' && field !== 'updatedBy' && JSON.stringify(before[field]) !== JSON.stringify(updates[field]));
         const after = { ...before, ...updates };
-        const summaries = await editedCashSummaries(transaction, db, 'expenses', expenseId, before, after);
+        editedCashSummaries(transaction, db, 'expenses', before, after, now);
         transaction.update(ref, updates as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
         transaction.create(ref.collection('revisions').doc(String(state.next)), { requestId: command.requestId, actorUid: actor.uid, changedAt: now, previousVersion: state.current, nextVersion: state.next, before, after });
-        for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
         return {
           entityId: expenseId,
           result: { id: expenseId, version: state.next, status: 'confirmed' },
@@ -1386,6 +1388,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
           ...(confirmed ? { confirmedAt: now, confirmedBy: actor.uid } : {}),
         };
         transaction.set(ref, doc);
+        if (confirmed) incrementCashSummary(transaction, db, doc.expenseDate, { expenseCount: 1, expenseTotal: doc.amount }, now);
         return {
           entityId: expenseId,
           result: { id: expenseId, version: state.next, status },
@@ -1402,11 +1405,8 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
       if (expenseStatus === 'voided') throw new HttpsError('failed-precondition', 'Phiếu chi đã hủy.');
       if (expenseStatus === 'confirmed') requireCapability(actor, 'finance.void');
       else if (!canVoidDraft(actor, state.snap.get('createdBy'))) throw new HttpsError('permission-denied', 'Chỉ người tạo hoặc người có quyền hủy mới được hủy phiếu nháp.');
-      const summaries = expenseStatus === 'confirmed'
-        ? await editedCashSummaries(transaction, db, 'expenses', expenseId, state.snap.data()!, { ...state.snap.data(), status: 'voided' })
-        : [];
+      if (expenseStatus === 'confirmed') editedCashSummaries(transaction, db, 'expenses', state.snap.data()!, { ...state.snap.data(), status: 'voided' }, now);
       transaction.update(ref, { status: 'voided', voidReason: command.reason, voidedAt: now, voidedBy: actor.uid, version: state.next, updatedAt: now, updatedBy: actor.uid });
-      for (const summary of summaries) transaction.set(db.doc(`monthlySummaries/${summary.monthKey}-finance`), { ...summary, domain: 'finance', schemaVersion: 1, source: 'firebase-live', rebuiltAt: now, rebuiltBy: actor.uid }, { merge: true });
       return {
         entityId: expenseId,
         result: { id: expenseId, version: state.next, status: 'voided' },
