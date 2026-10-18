@@ -19,6 +19,8 @@ const money = (v: unknown) => { const n = Number(v || 0); if (!Number.isSafeInte
 const date = (v: unknown, required = false) => { const raw = str(v); if (!raw && !required) return ''; const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw); const iso = dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : /^(\d{4}-\d{2}-\d{2})/.exec(raw)?.[1] || ''; if (!iso || new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) !== iso) throw new HttpsError('invalid-argument', 'Ngày nghiệp vụ không hợp lệ.'); return iso; };
 const code = (v: unknown, label: string) => { const value = normalizeTrainingCode(v); if (!/^[A-Z0-9][A-Z0-9_-]{0,127}$/.test(value)) throw new HttpsError('invalid-argument', `${label} không hợp lệ.`); return value; };
 
+const previousBusinessDate = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+
 async function versioned(transaction: Transaction, ref: FirebaseFirestore.DocumentReference, expected?: number) {
   const snap = await transaction.get(ref); const current = snap.exists ? Number(snap.get('version') || 0) : 0;
   if (expected != null && current !== expected) throw new HttpsError('aborted', 'Dữ liệu đã thay đổi, hãy tải lại.');
@@ -31,11 +33,14 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
   const command = parseWriteCommand<Row>(input.command);
   const payload = command.payload;
   return runIdempotentCommand<Record<string, unknown>>({ db, actor, requestId: command.requestId, action: `training.${action}`, payload, entityType: action.includes('Student') ? 'student' : action.includes('Teacher') ? 'teacher' : action.includes('Class') ? 'class' : 'enrollment', execute: async transaction => {
+    const routing = await transaction.get(db.doc('settings/backendRouting'));
+    if (routing.get('globalWriteLocked') === true) throw new HttpsError('failed-precondition', 'Hệ thống đang khóa ghi.');
     const now = Timestamp.now();
     if (action === 'saveStudent') {
       const id = code(payload.id || payload.studentCode, 'Mã học sinh'), name = str(payload.name); if (!name) throw new HttpsError('invalid-argument', 'Tên học sinh là bắt buộc.');
       const ref = db.doc(`students/${id}`), state = await versioned(transaction, ref, command.expectedVersion);
       const startDate = date(payload.startDate, true), endDate = date(payload.endDate); const status = payload.status === 'inactive' ? 'inactive' : 'active'; if (status === 'inactive' && !endDate) throw new HttpsError('invalid-argument', 'Học sinh nghỉ cần ngày kết thúc.');
+      if (endDate && endDate < startDate) throw new HttpsError('invalid-argument', 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
       const currentClassId = str(payload.classId || payload.currentClassId);
       const previousClassId = state.snap.exists ? str(state.snap.get('currentClassId')) : '';
       if (state.snap.exists && currentClassId !== previousClassId) throw new HttpsError('failed-precondition', 'Không thể đổi lớp trong hồ sơ học sinh. Hãy dùng thao tác Chuyển lớp.');
@@ -44,6 +49,13 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         initialClass = await transaction.get(db.doc(`classes/${currentClassId}`));
         if (!initialClass.exists || initialClass.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp ban đầu không hoạt động hoặc không tồn tại.');
       }
+      const exitEnrollments = status === 'inactive' && state.snap.exists
+        ? await transaction.get(db.collection('enrollments').where('studentId', '==', id)) : null;
+      const closing = (exitEnrollments?.docs || []).filter(item => item.get('status') === 'active'
+        || (state.snap.get('status') === 'inactive' && item.get('status') === 'closed'
+          && item.get('classId') === currentClassId && item.get('endDate') === state.snap.get('endDate')));
+      if (closing.length > 1) throw new HttpsError('failed-precondition', 'Cần đối soát đăng ký lớp trước khi sửa ngày nghỉ.');
+      if (closing.some(item => date(item.get('startDate'), true) > endDate)) throw new HttpsError('failed-precondition', 'Ngày nghỉ trước ngày bắt đầu đăng ký lớp.');
       const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.exists ? state.snap.get('createdAt') : now, createdBy: state.snap.exists ? state.snap.get('createdBy') : actor.uid, updatedAt: now, updatedBy: actor.uid };
       const tuitionChanges = !state.snap.exists && payload.tuitionMode && initialClass
         ? await planInitialTuition(db,transaction,id,doc,initialClass.data()||{},str(payload.tuitionMode),payload.tuitionMode==='student'?money(payload.tuitionAmount):classRateAt(initialClass.data()||{},startDate),new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()))
@@ -54,15 +66,16 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         const enrollmentId = deterministicEnrollmentId(id, currentClassId, startDate);
         transaction.create(db.doc(`enrollments/${enrollmentId}`), {
           schemaVersion: 1, version: 1, studentId: id, classId: currentClassId,
-          startDate, status: 'active',
+          startDate, status: status === 'inactive' ? 'closed' : 'active', ...(status === 'inactive' ? { endDate } : {}),
           tuitionTargetSnapshot: initialClass.get('tuitionCycleTarget'),
           tuitionAmountSnapshot: classRateAt(initialClass.data() || {}, startDate),
           source: 'initial', previousEnrollmentId: null,
           createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid,
         });
       }
+      for (const item of closing) transaction.update(item.ref, { status: 'closed', endDate, version: Number(item.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
       for(const change of tuitionChanges)transaction.create(db.doc(change.path),{...change.patch,createdAt:now,createdBy:actor.uid,updatedAt:now,updatedBy:actor.uid});
-      transaction.set(ref, doc); return { entityId: id, result: { id, version: state.next,readBack:tuitionChanges.map(c=>({path:c.path,fields:c.patch})) }, audit: { changedFields: [...Object.keys(doc),...(tuitionChanges.length?['initialTuition']:[])], previousVersion: state.current, nextVersion: state.next, before: state.snap.data(), after: doc } };
+      transaction.set(ref, doc); return { entityId: id, result: { id, version: state.next,readBack:tuitionChanges.map(c=>({path:c.path,fields:c.patch})) }, audit: { changedFields: [...Object.keys(doc),...(tuitionChanges.length?['initialTuition']:[]),...(closing.length?['enrollment']:[])], previousVersion: state.current, nextVersion: state.next, before: state.snap.data(), after: doc } };
     }
     if (action === 'saveTeacher') {
       const id = code(payload.id || payload.teacherCode, 'Mã giáo viên'), name = str(payload.name); if (!name) throw new HttpsError('invalid-argument', 'Tên giáo viên là bắt buộc.'); const ref = db.doc(`teachers/${id}`), state = await versioned(transaction, ref, command.expectedVersion);
@@ -88,7 +101,16 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         const activeClasses = await transaction.get(db.collection('classes').where('teacherId', '==', id).where('status', '==', 'active').limit(1));
         if (!activeClasses.empty) throw new HttpsError('failed-precondition', 'Cần bàn giao các lớp đang phụ trách trước khi ngừng giảng dạy.');
       }
-      const endDate = date(payload.endDate) || new Date().toISOString().slice(0, 10);
+      const endDate = action === 'deactivateStudent' ? date(payload.endDate, true) : date(payload.endDate) || new Date().toISOString().slice(0, 10);
+      const exitEnrollments = action === 'deactivateStudent'
+        ? await transaction.get(db.collection('enrollments').where('studentId', '==', id)) : null;
+      const closing = (exitEnrollments?.docs || []).filter(item => item.get('status') === 'active'
+        || (state.snap.get('status') === 'inactive' && item.get('status') === 'closed'
+          && item.get('classId') === state.snap.get('currentClassId') && item.get('endDate') === state.snap.get('endDate')));
+      if (closing.length > 1) throw new HttpsError('failed-precondition', 'Cần đối soát đăng ký lớp trước khi sửa ngày nghỉ.');
+      if (action === 'deactivateStudent' && (endDate < date(state.snap.get('startDate'), true)
+        || closing.some(item => date(item.get('startDate'), true) > endDate))) throw new HttpsError('failed-precondition', 'Ngày nghỉ trước ngày bắt đầu học.');
+      for (const item of closing) transaction.update(item.ref, { status: 'closed', endDate, version: Number(item.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
       const reason = command.reason || str(payload.exitReason);
       transaction.update(ref, {
         status: 'inactive',
@@ -97,10 +119,31 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         updatedAt: now,
         updatedBy: actor.uid,
       });
-      return { entityId: id, result: { id, version: state.next, status: 'inactive' }, audit: { changedFields: ['status', 'endDate'], previousVersion: state.current, nextVersion: state.next, reason: command.reason } };
+      return { entityId: id, result: { id, version: state.next, status: 'inactive' }, audit: { changedFields: ['status', 'endDate', ...(closing.length ? ['enrollment'] : [])], previousVersion: state.current, nextVersion: state.next, reason: command.reason } };
     }
-    const ids = Array.isArray(payload.studentIds) ? [...new Set(payload.studentIds.map(x => code(x, 'Mã học sinh')))] : []; if (!ids.length || ids.length > 100) throw new HttpsError('invalid-argument', 'Danh sách chuyển lớp không hợp lệ.'); const classId = code(payload.targetClassId, 'Mã lớp'), transferDate = date(payload.transferDate, true); const classSnap = await transaction.get(db.doc(`classes/${classId}`)); if (!classSnap.exists || classSnap.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp đích không hoạt động.');
-    for (const studentId of ids) { const studentRef = db.doc(`students/${studentId}`), student = await transaction.get(studentRef); if (!student.exists || student.get('status') !== 'active') throw new HttpsError('failed-precondition', `Học sinh ${studentId} không hoạt động.`); const previousClassId = str(student.get('currentClassId')); const active = await transaction.get(db.collection('enrollments').where('studentId','==',studentId).where('status','==','active').limit(2)); if (active.size > 1) throw new HttpsError('failed-precondition', 'Phát hiện nhiều enrollment đang mở.'); active.docs.forEach(doc => transaction.update(doc.ref, { status: 'closed', endDate: transferDate, version: Number(doc.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid })); const enrollmentId = deterministicEnrollmentId(studentId, classId, transferDate); transaction.create(db.doc(`enrollments/${enrollmentId}`), { schemaVersion: 1, version: 1, studentId, classId, startDate: transferDate, status: 'active', tuitionTargetSnapshot: classSnap.get('tuitionCycleTarget'), tuitionAmountSnapshot: classSnap.get('defaultTuition'), source: previousClassId ? 'transfer' : 'initial', previousEnrollmentId: active.docs[0]?.id || null, createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid }); transaction.update(studentRef, { currentClassId: classId, version: Number(student.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid }); }
+    const ids = Array.isArray(payload.studentIds) ? [...new Set(payload.studentIds.map(x => code(x, 'Mã học sinh')))] : [];
+    if (!ids.length || ids.length > 100) throw new HttpsError('invalid-argument', 'Danh sách chuyển lớp không hợp lệ.');
+    const classId = code(payload.targetClassId, 'Mã lớp'), transferDate = date(payload.transferDate, true);
+    const classSnap = await transaction.get(db.doc(`classes/${classId}`));
+    if (!classSnap.exists || classSnap.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp đích không hoạt động.');
+    const plans = [];
+    for (const studentId of ids) {
+      const studentRef = db.doc(`students/${studentId}`), student = await transaction.get(studentRef);
+      if (!student.exists || student.get('status') !== 'active') throw new HttpsError('failed-precondition', `Học sinh ${studentId} không hoạt động.`);
+      const previousClassId = str(student.get('currentClassId'));
+      if (previousClassId === classId) throw new HttpsError('failed-precondition', 'Học sinh đã thuộc lớp đích.');
+      const active = await transaction.get(db.collection('enrollments').where('studentId','==',studentId).where('status','==','active').limit(2));
+      if (active.size > 1) throw new HttpsError('failed-precondition', 'Phát hiện nhiều enrollment đang mở.');
+      if (transferDate < date(student.get('startDate'), true) || active.docs.some(item => date(item.get('startDate'), true) >= transferDate)) throw new HttpsError('failed-precondition', 'Ngày chuyển phải sau ngày bắt đầu đăng ký lớp cũ.');
+      plans.push({ studentId, studentRef, student, previousClassId, active });
+    }
+    // Complete every read before writing, including bulk transfers.
+    for (const { studentId, studentRef, student, previousClassId, active } of plans) {
+      active.docs.forEach(item => transaction.update(item.ref, { status: 'closed', endDate: previousBusinessDate(transferDate), version: Number(item.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid }));
+      const enrollmentId = deterministicEnrollmentId(studentId, classId, transferDate);
+      transaction.create(db.doc(`enrollments/${enrollmentId}`), { schemaVersion: 1, version: 1, studentId, classId, startDate: transferDate, status: 'active', tuitionTargetSnapshot: classSnap.get('tuitionCycleTarget'), tuitionAmountSnapshot: classSnap.get('defaultTuition'), source: previousClassId ? 'transfer' : 'initial', previousEnrollmentId: active.docs[0]?.id || null, createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid });
+      transaction.update(studentRef, { currentClassId: classId, version: Number(student.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
+    }
     return { entityId: classId, result: { studentIds: ids, targetClassId: classId, transferDate }, audit: { changedFields: ['currentClassId','enrollment'], reason: command.reason } };
   }});
 }

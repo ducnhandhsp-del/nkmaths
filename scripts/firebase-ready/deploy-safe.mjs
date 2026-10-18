@@ -27,6 +27,7 @@ const HOSTING_RELEASES = Object.freeze({
 const ALLOWED_TARGETS = new Set([
   'functions',
   'functions:financeWrite',
+  'functions:trainingWrite',
   'functions:financeWrite,functions:reportsWrite',
   'functions:tuitionPeriodSweep',
   'functions:financeWrite,functions:trainingWrite',
@@ -42,6 +43,7 @@ const PRODUCTION_APPROVAL = Object.freeze({
   'firestore:rules': 'CONFIRM-PRODUCTION-FIRESTORE-RULES-ltnk-prod-20260728',
   functions: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  'functions:trainingWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite,functions:reportsWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:tuitionPeriodSweep': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite,functions:trainingWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
@@ -317,7 +319,7 @@ async function main() {
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'functions:financeWrite,functions:reportsWrite', 'functions:tuitionPeriodSweep', 'functions:financeWrite,functions:trainingWrite', 'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep', 'hosting:production-admin'].includes(target)) {
+  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'functions:trainingWrite', 'functions:financeWrite,functions:reportsWrite', 'functions:tuitionPeriodSweep', 'functions:financeWrite,functions:trainingWrite', 'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep', 'hosting:production-admin'].includes(target)) {
     fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
   const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
