@@ -499,9 +499,9 @@ export default function SettingsTab({
           <FormGrid>
             <LField label="Mức học phí mặc định"><input type="number" value={baseTuition} onChange={e => setBaseTuition(Number(e.target.value))} placeholder="600000" style={INP} min={0} /></LField>
             <LField label="Niên khóa"><input value={schoolYear} onChange={e => setSchoolYear(e.target.value)} placeholder="2026-2027" style={INP} /></LField>
-            <LField label="Hạn đóng học phí"><input type="number" value={tuitionDueDay} onChange={e => setTuitionDueDay(Number(e.target.value))} placeholder="15" style={INP} min={1} max={31} /></LField>
+            <LField label="Hạn đóng cũ (lưu tương thích)"><input type="number" value={tuitionDueDay} onChange={e => setTuitionDueDay(Number(e.target.value))} placeholder="15" style={INP} min={1} max={31} /></LField>
           </FormGrid>
-          <p style={{ margin: 0, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Chu kỳ: lớp 2 buổi/tuần đến hạn ở buổi 8; lớp 3 buổi/tuần đến hạn ở buổi 12.</p>
+          <p style={{ margin: 0, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>Công nợ theo kỳ lấy ngày đến hạn trên từng kỳ học phí và thỏa thuận. Quy tắc đếm buổi chỉ dùng khi đối chiếu dữ liệu cũ chưa có kỳ học phí; hạn đóng cũ không thay đổi ngày đến hạn của kỳ đã tạo.</p>
           <div style={{ borderTop: '1px solid #eef2f7', paddingTop: 16, display: 'grid', gap: 12 }}>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Tài khoản nhận tiền</p>
             <FormGrid>

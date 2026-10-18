@@ -771,7 +771,7 @@ export default function FinanceTab({
           <div className="finance-desktop-only">
             <Select value={fFC} onChange={v => { setFFC(v); setPgF(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
-          <div className="finance-desktop-only">
+          <div className="finance-search">
             <SearchBar value={qF} onChange={v => { setQF(v); setPgF(1); }} placeholder="Học sinh" width={116} size="md" />
           </div>
           <div className="finance-mobile-only">
@@ -790,7 +790,7 @@ export default function FinanceTab({
           <div className="finance-desktop-only">
             <Select value={lFilterCls} onChange={v => { setLFilterCls(v); setPgLedger(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
-          <div className="finance-desktop-only">
+          <div className="finance-search">
             <SearchBar value={ledgerQuery} onChange={v => { setLedgerQuery(v); setPgLedger(1); }} placeholder="Học sinh/phiếu" width={128} size="sm" />
           </div>
           <div className="finance-mobile-only">
@@ -830,10 +830,13 @@ export default function FinanceTab({
           .finance-toolbar-filters select{width:100%!important;min-width:0!important}
           .finance-desktop-only{display:none!important}
           .finance-mobile-only{display:block!important}
+          .finance-search{grid-column:1 / -1;order:2}
+          .finance-search > div{width:100%!important}
+          .finance-search input{width:100%!important}
         }
       `}</style>
       <PageToolbar
-        title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'HỌC PHÍ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>}
+        title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'Công nợ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>}
         hideActionsOnMobile
         actions={(canCreateDocuments || canReconcile) ? (
           <div style={{ display: 'flex', gap: 8 }}>

@@ -368,10 +368,10 @@ export default function StudentsTab({
                 marker={<MobileRecordMarker tone={inactive ? 'neutral' : 'primary'}>{primaryClass}</MobileRecordMarker>}
                 title={capitalizeName(s.name)}
                 right={<TuitionCycleBadge state={tuitionState} monthly={monthlySummary} legacyEligible={legacyEligibleByStudent.get(s.id)} />}
-                meta={parentLabel}
+                meta={`${s.id} · ${parentLabel}`}
                 note={(
                   <span style={{ color: zaloPhone.length >= 9 ? '#047857' : '#b45309' }}>
-                    {inactive ? 'Đã nghỉ' : phoneLabel}
+                    {inactive ? 'Đã nghỉ' : 'Đang học'} · {phoneLabel}
                   </span>
                 )}
                 tone={inactive ? 'neutral' : 'primary'}

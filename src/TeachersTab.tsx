@@ -553,7 +553,7 @@ export default function TeachersTab({
     },
     {
       key: 'students',
-      label: 'Số học sinh',
+      label: 'HS trong tháng',
       align: 'center' as const,
       width: '11%',
       render: (_: unknown, r: TeacherRow) => (
@@ -595,7 +595,7 @@ export default function TeachersTab({
     },
     {
       key: 'revenue',
-      label: `Học phí lớp`,
+      label: `Đã thu T${curMo}/${curYr}`,
       align: 'right' as const,
       width: '18%',
       render: (_: unknown, r: TeacherRow) => <MoneyText value={r.monthRevenue} compact tone={r.monthRevenue > 0 ? 'success' : 'neutral'} />,
@@ -626,7 +626,9 @@ export default function TeachersTab({
       <style>{`
         .teacher-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         @media(max-width:767px){
-          .teacher-toolbar-filters{display:none!important}
+          .teacher-toolbar-filters{display:grid;width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+          .teacher-toolbar-filters > *{width:100%!important;min-width:0!important}
+          .teacher-toolbar-filters input,.teacher-toolbar-filters select{width:100%!important}
         }
       `}</style>
 
@@ -653,6 +655,7 @@ export default function TeachersTab({
           />
         </div>
       </PageToolbar>
+      <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>T{curMo}/{curYr} · Học sinh có học trong tháng · Đã thu theo ngày phiếu</p>
       <ResponsiveDataViews
         desktop={(
         <div>
@@ -692,7 +695,7 @@ export default function TeachersTab({
                 note={(
                   <span>
                     {tuitionText}
-                    {r.monthRevenue > 0 && <> · <MoneyText value={r.monthRevenue} compact tone="success" /></>}
+                    {r.monthRevenue > 0 && <> · Đã thu T{curMo}: <MoneyText value={r.monthRevenue} compact tone="success" /></>}
                   </span>
                 )}
                 tone={status === 'active' ? 'warning' : 'neutral'}

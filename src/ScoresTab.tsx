@@ -742,14 +742,14 @@ export default function ScoresTab({
     { key: 'date', label: 'Ngày', width: 125, render: (_: unknown, row: Assessment) => <strong>{formatDate(row.date)}</strong> },
     { key: 'name', label: 'Khảo sát', render: (_: unknown, row: Assessment) => <div><strong>{row.name}</strong><div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{typeLabel(row.type)}{row.topic ? ` · ${row.topic}` : ''}{sourceLabel(row) ? ` · ${sourceLabel(row)}` : ''}</div></div> },
     { key: 'classId', label: 'Lớp', align: 'center', width: 80, render: (_: unknown, row: Assessment) => <StatusBadge status="class" label={row.classId} tone="violet" dot={false} /> },
-    { key: 'scale', label: 'Thang / HS', align: 'center', width: 90, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
+    { key: 'scale', label: 'Thang / Hệ số', align: 'center', width: 112, render: (_: unknown, row: Assessment) => <strong>{row.maxScore} / {row.weight}</strong> },
     { key: 'progress', label: 'Tiến độ', align: 'center', width: 85, render: (_: unknown, row: Assessment) => { const progress = progressOf(row); return <strong style={{ color: progress.total && progress.entered === progress.total ? '#047857' : '#334155' }}>{progress.entered}/{progress.total}</strong>; } },
     { key: 'status', label: 'Trạng thái', align: 'center', width: 105, render: (_: unknown, row: Assessment) => <StatusBadge status={row.status} label={statusMeta(row.status).label} tone={statusMeta(row.status).tone} /> },
   ];
 
   const gradebookColumns: any[] = [
     { key: 'student', label: 'Học sinh', width: 190, render: (_: unknown, row: { student: Student }) => <div><strong>{row.student.name}</strong><div style={{ color: '#94a3b8', fontSize: 10 }}>{row.student.id}</div></div> },
-    ...finalizedForGradebook.slice(-5).map(assessment => ({ key: assessment.id, label: <span title={assessment.name}>{assessment.name}<small style={{ display: 'block', color: '#94a3b8', fontWeight: 700 }}>{formatDate(assessment.date)} · HS {assessment.weight}</small></span>, align: 'center', width: 125, render: (_: unknown, row: { student: Student }) => {
+    ...finalizedForGradebook.slice(-5).map(assessment => ({ key: assessment.id, label: <span title={assessment.name}>{assessment.name}<small style={{ display: 'block', color: '#94a3b8', fontWeight: 700 }}>{formatDate(assessment.date)} · Hệ số {assessment.weight}</small></span>, align: 'center', width: 125, render: (_: unknown, row: { student: Student }) => {
       const entry = scoreByKey.get(`${assessment.id}:${row.student.id}`);
       if (!entry) return <span style={{ color: '#cbd5e1' }}>-</span>;
       if (entry.status === 'absent') return <span style={{ color: '#e11d48', fontWeight: 800 }}>Vắng</span>;
@@ -818,7 +818,7 @@ export default function ScoresTab({
       <ResponsiveDataViews desktop={<div><DataTable columns={assessmentColumns} data={filteredAssessments} rowKey="id" loading={loading} emptyText="Chưa có khảo sát phù hợp" onRowClick={row => setDetailAssessment(row)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{filteredAssessments.length === 0 ? <EmptyState compact text="Chưa có khảo sát phù hợp" /> : filteredAssessments.map(item => {
         const progress = progressOf(item);
         return <article key={item.id} onClick={() => setDetailAssessment(item)} style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · HS {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><div style={{ minWidth: 0 }}><strong style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</strong><div style={{ fontSize: 10, color: '#64748b', marginTop: 3 }}>Lớp {item.classId} · {formatDate(item.date)} · Hệ số {item.weight}{sourceLabel(item) ? ` · ${sourceLabel(item)}` : ''}</div></div><StatusBadge status={item.status} label={statusMeta(item.status).label} tone={statusMeta(item.status).tone} /></div>
           <div style={{ marginTop: 9, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: '#64748b' }}>Thang {item.maxScore} · đã xử lý {progress.entered}/{progress.total}</span><Button size="xs" variant="outline" disabled={!contractReady || item.status === 'voided'} onClick={() => openScores(item)}>{item.status === 'finalized' ? 'Xem' : progress.entered ? 'Tiếp tục' : 'Ghi điểm'}</Button></div>
         </article>;
       })}</div>} />

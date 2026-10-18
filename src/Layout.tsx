@@ -83,7 +83,7 @@ const SIDEBAR_ITEMS: FlatNavItem[] = [
   { key: 'training', screen: 'training', sub: 'students', label: 'Đào tạo', icon: GraduationCap },
   { key: 'scores', screen: 'scores', label: 'Điểm số', icon: ClipboardCheck },
   { key: 'operations', screen: 'operations', sub: 'schedule', label: 'Vận hành', icon: Calendar },
-  { key: 'finance', screen: 'finance', sub: 'debt', label: 'Học phí', icon: Wallet },
+  { key: 'finance', screen: 'finance', sub: 'debt', label: 'Tài chính', icon: Wallet },
   { key: 'reports', screen: 'reports', sub: 'finance', label: 'Báo cáo', icon: BarChart3 },
   { key: 'settings', screen: 'settings', label: 'Cài đặt', icon: Settings },
 ];

@@ -4,7 +4,7 @@
 import React, { useState, useMemo } from 'react';
 import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, localDateStr, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
-import { getClassTuition, getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
+import { getClassTuition, getPaymentReceiptPeriod, isConfirmedPayment, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
 import { Button } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionPeriodRecord } from './types';
@@ -325,7 +325,7 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     const paidAmount = payments
       .filter(p => {
         const period = getPaymentReceiptPeriod(p);
-        return paymentClassId(p, students) === classId && period?.m === curMo && period?.y === curYr;
+        return isConfirmedPayment(p) && Number(p.amount) > 0 && paymentClassId(p, students) === classId && period?.m === curMo && period?.y === curYr;
       })
       .reduce((sum, p) => sum + (p.amount || 0), 0);
     return { ...c, studentCount: cls.length, billableCount: billable.length, paidCount, collectionCount, reviewCount, pct, paidAmount };
@@ -398,7 +398,7 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     },
     {
       key: 'tuitionRate',
-      label: 'Cần thu',
+      label: 'HS còn nợ',
       align: 'center' as const,
       width: 110,
       render: (_: unknown, c: ClassRecord & { collectionCount?: number; paidAmount?: number }) => {
@@ -415,7 +415,7 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     },
     {
       key: 'tuitionAmount',
-      label: 'Số tiền',
+      label: `Đã thu T${curMo}/${curYr}`,
       align: 'right' as const,
       width: '12%',
       render: (_: unknown, c: ClassRecord & { paidAmount?: number }) => (
@@ -473,7 +473,7 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
             const branch = getClassBranch(c);
             const status = getClassStatus(c);
             const meta = classStatusMeta(status);
-            const tuitionLabel = `Cần thu: ${c.collectionCount || 0} HS`;
+            const tuitionLabel = `Còn nợ: ${c.collectionCount || 0} HS`;
             return (
               <MobileRecordRow
                 key={classId || idx}
