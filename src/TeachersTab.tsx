@@ -18,11 +18,13 @@ import {
 } from 'lucide-react';
 
 import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, localDateStr, normalizeCaDayLabel, normalizeClassCode, parseDMY } from './helpers';
-import { getPaymentReceiptPeriod, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence, isStudentActiveInMonth } from './measures';
+import { getPaymentReceiptPeriod, isConfirmedPayment, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence, isStudentActiveInMonth } from './measures';
 import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
 import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog, Expense, TuitionPeriodRecord } from './types';
 import { buildTuitionAsOfReport, summarizeTuitionRows } from './monthlyTuitionReporting';
+
+import { paymentAssignedToTeacher } from './teacherPaymentAttribution';
 
 type TeacherStatus = 'active' | 'inactive' | 'onleave' | string;
 
@@ -144,7 +146,7 @@ const paymentInReceiptMonth = (p: Payment, mo: number, yr: number) => {
 
 function teacherMatchesRecord(rawName: any, rawId: any, teacher: Teacher) {
   const id = String(rawId || '').trim();
-  if (id && teacher.id && norm(id) === norm(teacher.id)) return true;
+  if (id) return norm(id) === norm(teacher.id);
   return teacherMatches(rawName, teacher.name);
 }
 
@@ -400,7 +402,7 @@ export default function TeachersTab({
       uClasses.forEach(c => {
         const classId = getClassId(c);
         if (!classId) return;
-        if (teacherMatchesRecord(getClassTeacherName(c), getClassTeacherId(c), teacher) || (teacher.classes || []).includes(classId)) {
+        if (teacherMatchesRecord(getClassTeacherName(c), getClassTeacherId(c), teacher) || (!getClassTeacherId(c) && !getClassTeacherName(c) && (teacher.classes || []).includes(classId))) {
           classMap.set(classId, c);
         }
       });
@@ -421,12 +423,8 @@ export default function TeachersTab({
         if (monthly) return summarizeTuitionRows(student.id, monthlyReport?.rows || [], true).rows.length > 0;
         return tuitionStates.find(state => state.student.id === student.id)?.billable;
       });
-      const teacherPayments = payments.filter(p => {
-        if (p.teacherId) return p.teacherId === teacher.id;
-        if (p.maLop && classIds.has(p.maLop)) return true;
-        const st = studentById.get(p.studentId);
-        return !!st && (teacherMatches(st.teacher, name) || classIds.has(st.classId));
-      });
+      const teacherPayments = payments.filter(p => isConfirmedPayment(p) && Number(p.amount) > 0
+        && paymentAssignedToTeacher(p, teacher.id, classIds, studentById.get(p.studentId), teacherMatches(studentById.get(p.studentId)?.teacher, name)));
       const logs = tlogs.filter(l => teacherMatchesRecord(l.teacherName, getLogTeacherId(l), teacher) || classIds.has(l.classId));
       const monthLogs = logs.filter(l => sameMonth(l.date, curMo, curYr));
       const recentLogs = [...logs].sort((a, b) => parseDMY(b.date) - parseDMY(a.date)).slice(0, 5);

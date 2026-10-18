@@ -9,6 +9,7 @@ import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabe
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
 import { Button, Pager, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
+import { parseScheduleSlot as parseBuoi, resolveScheduledLog } from './scheduleClock';
 import type { Student, TeachingLog, LeaveRequest, OperationsSub } from './types';
 
 const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -21,10 +22,8 @@ const DAY_FULL: Record<string, string> = {
   T7: 'Thứ 7',
   CN: 'Chủ nhật',
 };
-const CA_SLOTS = ['7h30', '9h15', '14h', '15h30', '17h30', '19h30'];
-const CA_MINS = [7 * 60 + 30, 9 * 60 + 15, 14 * 60, 15 * 60 + 30, 17 * 60 + 30, 19 * 60 + 30];
 
-type ScheduleStatus = 'future' | 'inProgress' | 'logged' | 'pending' | 'cancelled';
+type ScheduleStatus = 'future' | 'inProgress' | 'logged' | 'pending' | 'cancelled' | 'timeConflict';
 
 interface ScheduledSlot {
   date: Date;
@@ -32,7 +31,7 @@ interface ScheduledSlot {
   classId: string;
   className: string;
   caDay: string;
-  caIdx: number;
+  startMinute: number;
   teacher: string;
   facility: string;
   status?: string;
@@ -126,36 +125,6 @@ function getClassSchedules(c: Record<string, any>) {
   return raw.filter(Boolean);
 }
 
-function normalizeScheduleText(v: string) {
-  return normalizeScheduleCaText(v);
-}
-
-function parseBuoi(v: string) {
-  if (!v) return null;
-  const text = normalizeScheduleText(v);
-  const dayMatch = text.match(/^(T[2-7]|CN)\b/i);
-  if (!dayMatch) return null;
-  const day = dayMatch[1].toUpperCase();
-  if (!DAYS.includes(day)) return null;
-  const timeText = text.slice(dayMatch[0].length).replace(/^[:\-–—.\s]+/, '').trim();
-  const hourMatch = timeText.match(/(\d{1,2})\s*[h:]/i);
-  if (!hourMatch) return null;
-  const hour = parseInt(hourMatch[1], 10);
-  const minuteMatch = timeText.match(/[h:]\s*(\d{1,2})/i);
-  const minute = minuteMatch ? parseInt(minuteMatch[1], 10) : 0;
-  const total = hour * 60 + minute;
-  let best = 0;
-  let bestDiff = Infinity;
-  CA_MINS.forEach((caMinute, index) => {
-    const diff = Math.abs(total - caMinute);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = index;
-    }
-  });
-  return { day, caIdx: best };
-}
-
 function monthKey(d: Date) {
   return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
@@ -189,7 +158,7 @@ function sameDay(a: Date, b: Date) {
 }
 
 function getSlotStart(slot: ScheduledSlot) {
-  const mins = CA_MINS[slot.caIdx] ?? 0;
+  const mins = slot.startMinute;
   const startsAt = new Date(slot.date);
   startsAt.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
   return startsAt;
@@ -206,28 +175,8 @@ function getScheduleStatus(slot: ScheduledSlot, tlog: TeachingLog | undefined, n
   return startsAt > now ? 'future' : 'pending';
 }
 
-function findMatchingTlog(slot: ScheduledSlot, tlogs: TeachingLog[]): TeachingLog | undefined {
-  return tlogs.find(log => {
-    if (log.classId !== slot.classId) return false;
-    const raw = log.rawDate || log.date || '';
-    let logDate: Date | null = null;
-    if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) {
-      const [d, m, y] = raw.split('/').map(Number);
-      logDate = new Date(y, m - 1, d);
-    } else if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-      const [y, m, d] = raw.slice(0, 10).split('-').map(Number);
-      logDate = new Date(y, m - 1, d);
-    } else {
-      const ts = parseDMY(raw);
-      if (ts) logDate = new Date(ts);
-    }
-    if (!logDate || !sameDay(logDate, slot.date)) return false;
-    if (log.caDay && slot.caDay && normalizeCaDayLabel(log.caDay) !== normalizeCaDayLabel(slot.caDay)) return false;
-    return true;
-  });
-}
-
 function scheduleStatusLabel(status: ScheduleStatus) {
+  if (status === 'timeConflict') return 'Cần kiểm tra giờ';
   if (status === 'logged') return 'Đã ghi';
   if (status === 'pending') return 'Có thể ghi';
   if (status === 'inProgress') return 'Có thể ghi';
@@ -236,6 +185,7 @@ function scheduleStatusLabel(status: ScheduleStatus) {
 }
 
 function scheduleStatusTone(status: ScheduleStatus): 'success' | 'warning' | 'info' | 'neutral' {
+  if (status === 'timeConflict') return 'warning';
   if (status === 'logged') return 'success';
   if (status === 'pending') return 'warning';
   if (status === 'inProgress') return 'info';
@@ -243,7 +193,7 @@ function scheduleStatusTone(status: ScheduleStatus): 'success' | 'warning' | 'in
 }
 
 function ScheduleBadge({ status, log }: { status: ScheduleStatus; log?: TeachingLog }) {
-  if (log && isLessonOffLog(log)) {
+  if (status !== 'timeConflict' && log && isLessonOffLog(log)) {
     return (
       <StatusBadge
         domain="lesson"
@@ -258,7 +208,7 @@ function ScheduleBadge({ status, log }: { status: ScheduleStatus; log?: Teaching
     <StatusBadge
       domain="lesson"
       status={status}
-      label={scheduleStatusLabel(status)}
+      label={status === 'timeConflict' ? `Cần kiểm tra giờ · đã ghi ${log?.caDay || 'chưa rõ giờ'}` : scheduleStatusLabel(status)}
       tone={scheduleStatusTone(status)}
       dot={false}
     />
@@ -435,8 +385,8 @@ export default function OperationsTab({
             isoDate: toISO(date),
             classId,
             className: getClassName(c),
-            caDay: CA_SLOTS[parsed.caIdx],
-            caIdx: parsed.caIdx,
+            caDay: parsed.caDay,
+            startMinute: parsed.startMinute,
             teacher,
             facility: getFacility(c),
             status: readFirst(c, ['status', 'TrangThai', 'Trạng thái']),
@@ -446,20 +396,22 @@ export default function OperationsTab({
     });
     return slots
       .map(slot => {
-        const tlog = findMatchingTlog(slot, tlogs);
+        const match = resolveScheduledLog(slot, tlogs);
+        const tlog = match.log;
         return {
           id: `${slot.classId}-${slot.isoDate}-${slot.caDay}`,
           slot,
           tlog,
-          status: getScheduleStatus(slot, tlog, now),
+          status: match.timeConflict ? 'timeConflict' : getScheduleStatus(slot, tlog, now),
         };
       })
-      .sort((a, b) => a.slot.date.getTime() - b.slot.date.getTime() || a.slot.caIdx - b.slot.caIdx || a.slot.classId.localeCompare(b.slot.classId, 'vi'));
+      .sort((a, b) => a.slot.date.getTime() - b.slot.date.getTime() || a.slot.startMinute - b.slot.startMinute || a.slot.classId.localeCompare(b.slot.classId, 'vi'));
   }, [scheduleClass, scheduleDates, tlogs, uClasses]);
 
   const displayScheduleRows = useMemo(() => {
     const nowTs = Date.now();
     const rank = (row: ScheduleRow) => {
+      if (row.status === 'timeConflict') return -1;
       if (row.status === 'inProgress') return 0;
       if (row.status === 'pending') return 1;
       if (row.status === 'future') return 2;
@@ -1059,7 +1011,7 @@ export default function OperationsTab({
                   title={`${DAY_FULL[dayCode]} · ${fmtWeekDate(row.slot.date)}`}
                   right={<span style={{ height: 22, display: 'inline-flex', alignItems: 'center', padding: '0 9px', borderRadius: 999, background: '#eef2ff', border: '1px solid #c7d2fe', color: '#4338ca', fontSize: 12, fontWeight: 950 }}>{row.slot.caDay || 'Ca dạy'}</span>}
                   meta={row.slot.facility || 'Chưa rõ cơ sở'}
-                  note={row.slot.teacher || 'Chưa rõ GV'}
+                  note={row.status === 'timeConflict' ? `Cần kiểm tra giờ · buổi đã ghi ${row.tlog?.caDay || 'chưa rõ giờ'}` : row.slot.teacher || 'Chưa rõ GV'}
                   tone={scheduleStatusTone(row.status)}
                   onClick={() => openScheduleRow(row)}
                   actions={(

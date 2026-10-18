@@ -27,6 +27,8 @@ import { ActionableKpi, ActionableKpiGrid, EmptyState, MoneyText, PageToolbar } 
 import type { Student, Payment, Expense, TeachingLog, TrainingSub, OperationsSub, FinanceSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 import { buildFinanceDebtScope, isCollectibleDebt, hasActionableFinanceReview } from './financeDebtScope';
 
+import { parseScheduleSlot as parseSlot, resolveScheduledLog } from './scheduleClock';
+
 const DAYS_VN = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const CA_MINS: Record<string, number> = {
   '7h30': 7 * 60 + 30,
@@ -44,23 +46,6 @@ function norm(raw: unknown) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd');
-}
-
-function parseTimeLabel(raw: string) {
-  const match = raw.match(/(\d{1,2})[h:](\d{0,2})/);
-  if (!match) return '';
-  const hour = Number(match[1]);
-  const minute = match[2] ? Number(match[2]) : 0;
-  return normalizeCaDayLabel(`${hour}h${minute ? String(minute).padStart(2, '0') : ''}`);
-}
-
-function parseSlot(raw: unknown) {
-  const value = String(raw || '').trim();
-  if (!value) return null;
-  const day = value.split(/\s+/)[0];
-  if (!DAYS_VN.includes(day)) return null;
-  const caDay = parseTimeLabel(value);
-  return { day, caDay, raw: value };
 }
 
 function slotMinute(caDay: string) {
@@ -135,17 +120,10 @@ interface TodaySlot {
   caDay: string;
   teacher: string;
   logged: boolean;
+  timeConflict: boolean;
 }
 
-function findMatchingLog(slot: TodaySlot, logs: TeachingLog[]) {
-  return logs.find(log => {
-    if (String(log.classId || '') !== slot.classId) return false;
-    const d = parseDateValue(log.rawDate || log.date);
-    if (!d || !sameDay(d, slot.date)) return false;
-    if (log.caDay && slot.caDay && normalizeCaDayLabel(log.caDay) !== normalizeCaDayLabel(slot.caDay)) return false;
-    return true;
-  });
-}
+
 
 const PANEL_STYLE: React.CSSProperties = {
   background: 'white',
@@ -319,8 +297,11 @@ export default function OverviewTab({
           caDay: parsed.caDay,
           teacher: getClassTeacher(c),
           logged: false,
+          timeConflict: false,
         };
-        slot.logged = !!findMatchingLog(slot, tlogs);
+        const match = resolveScheduledLog(slot, tlogs);
+        slot.logged = Boolean(match.log) && !match.timeConflict;
+        slot.timeConflict = match.timeConflict;
         slots.push(slot);
       });
     });
@@ -546,7 +527,7 @@ export default function OverviewTab({
                 const minutes = slotMinute(slot.caDay);
                 startsAt.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
                 const isFuture = startsAt > new Date();
-                const statusLabel = slot.logged ? 'Đã ghi' : isFuture ? 'Sắp tới' : 'Cần ghi';
+                const statusLabel = slot.timeConflict ? 'Kiểm tra giờ' : slot.logged ? 'Đã ghi' : isFuture ? 'Sắp tới' : 'Cần ghi';
                 const statusBg = slot.logged ? '#ecfdf5' : isFuture ? '#eef2ff' : '#fffbeb';
                 const statusColor = slot.logged ? '#047857' : isFuture ? '#4f46e5' : '#b45309';
                 return (
@@ -563,7 +544,7 @@ export default function OverviewTab({
                     <span style={{ border: `1px solid ${slot.logged ? '#bbf7d0' : isFuture ? '#c7d2fe' : '#fde68a'}`, background: statusBg, color: statusColor, borderRadius: 999, padding: '4px 8px', fontSize: 11, fontWeight: 900, flexShrink: 0 }}>
                       {statusLabel}
                     </span>
-                    {!slot.logged && !isFuture && (
+                    {!slot.logged && !slot.timeConflict && !isFuture && (
                       <button
                         onClick={e => { e.stopPropagation(); onAddDiary(slot.classId, slot.isoDate, slot.caDay); }}
                         style={{ border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', borderRadius: 8, padding: '5px 9px', fontSize: 11, fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}

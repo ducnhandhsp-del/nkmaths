@@ -644,9 +644,6 @@ export const normalizeCaDayLabel = (raw: any): string => {
   if (!match) return value;
   const hour = Number(match[1]);
   const minute = match[2] ? Number(match[2]) : 0;
-  const total = hour * 60 + minute;
-  if (total === 9 * 60) return '9h15';
-  if (total === 13 * 60 + 30) return '14h';
   return `${hour}h${minute ? String(minute).padStart(2, '0') : ''}`;
 };
 

@@ -86,6 +86,7 @@ export function txPayments(raw: any[], hs: Student[]): Payment[] {
       thangHP:     Number(p.ThangHP || p.thangHP || p.tuitionMonth) || 0,
       namHP:       Number(p.NamHP || p.namHP || p.tuitionYear)   || 0,
       maLop:       String(p.MaLop || p.maLop || p.classId || p['Mã Lớp'] || p['Mã lớp'] || p['Ma Lop'] || ''),
+      teacherId:   String(p.teacherId || p.MaGV || p.maGV || '').trim(),
       tuitionCycleId: String(p.tuitionCycleId || p.TuitionCycleId || ''),
       tuitionCycleOrdinal: Number(p.tuitionCycleOrdinal || p.TuitionCycleOrdinal || 0),
       tuitionPeriodId: String(p.tuitionPeriodId || p.TuitionPeriodId || ''),
