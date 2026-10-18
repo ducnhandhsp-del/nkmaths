@@ -101,7 +101,7 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         const activeClasses = await transaction.get(db.collection('classes').where('teacherId', '==', id).where('status', '==', 'active').limit(1));
         if (!activeClasses.empty) throw new HttpsError('failed-precondition', 'Cần bàn giao các lớp đang phụ trách trước khi ngừng giảng dạy.');
       }
-      const endDate = action === 'deactivateStudent' ? date(payload.endDate, true) : date(payload.endDate) || new Date().toISOString().slice(0, 10);
+      const endDate = date(payload.endDate) || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
       const exitEnrollments = action === 'deactivateStudent'
         ? await transaction.get(db.collection('enrollments').where('studentId', '==', id)) : null;
       const closing = (exitEnrollments?.docs || []).filter(item => item.get('status') === 'active'
