@@ -1,3 +1,5 @@
+import { TuitionHistory } from './tuitionHistory';
+
 type Row = Record<string, any>;
 type Entry = { revision: string; rows: Row[] };
 
@@ -6,18 +8,22 @@ type Entry = { revision: string; rows: Row[] };
 export class CoreRefresh {
   private previous = new Map<string, Entry>();
   private generation = 0;
+  private tuition = new TuitionHistory();
 
   clear() {
     this.generation++;
+    this.tuition.clear();
     this.previous.clear();
   }
 
   begin(reason: string) {
     const next = new Map<string, Entry>();
     const epoch = this.generation;
+    const history = this.tuition.begin(reason);
     const start = performance.now();
     const counts = { pages: 0, serverDocs: 0, cacheDocs: 0, reusedDocs: 0, skippedQueries: 0 };
     return {
+      history,
       counts,
       page(size: number, cached: boolean) {
         counts.pages++;
@@ -42,9 +48,10 @@ export class CoreRefresh {
       },
       finish: (ok: boolean) => {
         if (this.generation !== epoch) return;
+        history.finish(ok);
         this.previous = ok ? next : new Map();
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nk:core-read', {
-          detail: { reason, ok, ...counts, ms: performance.now() - start },
+          detail: { history: history.counts, reason, ok, ...counts, ms: performance.now() - start },
         }));
       },
     };

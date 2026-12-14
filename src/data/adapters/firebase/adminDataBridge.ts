@@ -227,11 +227,11 @@ export async function loadFirebaseAdminCore(
 
   const tuitionPeriodGroups: Row[][] = await Promise.all(studentDocs.map(async student => {
     const periods = await read(`tuitionAccounts/${student.id}/periods`, 100);
-    return Promise.all(periods.map(async (item: Row) => ({
-      ...item,
-      studentId: item.studentId || student.id,
-      adjustments: await read(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100),
-    })));
+    return Promise.all(periods.map(async (item: Row) => {
+      const fetchHistory = () => read(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100);
+      const adjustments = run ? await run.history.load(student.id, item, fetchHistory) : await fetchHistory();
+      return { ...item, studentId: item.studentId || student.id, adjustments };
+    }));
   }));
   const tuitionPeriods: Row[] = tuitionPeriodGroups.flat();
 
