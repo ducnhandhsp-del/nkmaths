@@ -144,7 +144,7 @@ export function useRoomRental({ scriptUrl, adminToken, enabled = true, firebaseB
   const dataSource: 'firebase' | 'gas' = authorityBridge ? 'firebase' : 'gas';
   const cacheKey = authorityCacheKey(RENTAL_CACHE_KEY, dataAuthority, firebaseProjectId);
   const initialMonth = currentRentalMonthKey();
-  const initialSnapshot = readRentalCache(cacheKey).months[initialMonth];
+  const [initialSnapshot] = useState(() => readRentalCache(cacheKey).months[initialMonth]);
   const [month, setMonthState] = useState(initialMonth);
   const [slots, setSlots] = useState<RentalSlot[]>(initialSnapshot?.slots || []);
   const [monthlyPeriods, setMonthlyPeriods] = useState<RentalMonthlyPeriod[]>(initialSnapshot?.monthlyPeriods || []);

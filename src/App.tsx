@@ -107,7 +107,7 @@ function AdminGate({ firebaseAccount, onFirebaseSignOut }: { firebaseAccount?: F
     setAdminTokenInput('');
   }, []);
 
-  if (ready) return <AdminApp adminToken={backendConfig.enabled ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} firebaseAccount={firebaseAccount} onFirebaseSignOut={onFirebaseSignOut} />;
+  if (ready) return <AdminApp key={firebaseAccount?.uid || 'local'} adminToken={backendConfig.enabled ? '' : adminToken.trim()} onChangeAdminAccess={handleChangeAdminAccess} firebaseAccount={firebaseAccount} onFirebaseSignOut={onFirebaseSignOut} />;
 
   return (
     <div
@@ -269,7 +269,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   }, [clearScoreInitialTarget]);
 
   /* ── Settings (localStorage) ── */
-  const _saved        = useRef(loadSettings());
+  const [_saved] = useState(() => ({ current: loadSettings() }));
   const [baseTuition,  setBaseTuition]  = useState<number>(_saved.current?.baseTuition  ?? FEE_DEFAULT);
   const [schoolYear,   setSchoolYear]   = useState<string>(_saved.current?.schoolYear   ?? '2026-2027');
   const [tuitionDueDay, setTuitionDueDay] = useState<number>(_saved.current?.tuitionDueDay ?? 15);
@@ -290,7 +290,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const isDesktop = useIsDesktop();
 
   /* ── Data layer ── */
-  const appData = useAppData({ scriptUrl, teacherList, adminToken });
+  const appData = useAppData({ scriptUrl, teacherList, adminToken, firebaseUid: firebaseAccount?.uid });
   const {
     students, uClasses, payments, expenses, tlogs,
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, liveReady,
@@ -374,6 +374,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     silentRef,
     lastLoadTimeRef,
     isSavingRef,
+    onSaveStart: appData.onSaveStart,
   });
   const savePaymentWithMonthlyPeriod = useCallback(async (form: any) => {
     let nextForm = form;
@@ -394,14 +395,14 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   }, [d, tuitionPeriods]);
   const rental = useRoomRental({
     dataAuthority: backendConfig.profile === 'firebase' ? 'firebase' : 'legacy',
-    firebaseProjectId: backendConfig.projectId,
+    firebaseProjectId: [backendConfig.projectId, backendConfig.environment, firebaseAccount?.uid].join(':'),
     scriptUrl,
     adminToken,
     enabled: screen === 'operations' && operationsSubtab === 'rental',
     firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
-  const scoreDomain = useScores({ scriptUrl, adminToken, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite, students });
+  const scoreDomain = useScores({ scriptUrl, adminToken, firebaseUid: firebaseAccount?.uid, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite, students });
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);

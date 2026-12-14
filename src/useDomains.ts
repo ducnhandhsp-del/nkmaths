@@ -46,7 +46,8 @@ interface DomainConfig {
   setTeachers:      Dispatch<SetStateAction<Teacher[]>>;
   setMaterials:     Dispatch<SetStateAction<Material[]>>;
   setLeaveRequests: Dispatch<SetStateAction<LeaveRequest[]>>;
-  loadData:         () => Promise<void>;
+  loadData:         (options?: { reason: 'mutation' }) => Promise<void>;
+  onSaveStart?: () => boolean;
   /* FIX S1: refs từ useAppData — không còn cần __setSilent */
   silentRef:        MutableRefObject<boolean>;
   lastLoadTimeRef:  MutableRefObject<number>;
@@ -81,7 +82,7 @@ export function useDomains(cfg: DomainConfig) {
     teachers, materials,
     setStudents, setPayments, setExpenses, setTlogs, setUClasses, setTeachers, setMaterials, setLeaveRequests,
     loadData,
-    silentRef, lastLoadTimeRef, isSavingRef, writesLocked = false, firebaseWrite, dataAuthority = 'legacy',
+    silentRef, lastLoadTimeRef, isSavingRef, onSaveStart, writesLocked = false, firebaseWrite, dataAuthority = 'legacy',
   } = cfg;
   const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Admin domain writes');
   const pendingStudentCreatesRef = useRef(new Map<string, { signature: string; requestId: string }>());
@@ -141,6 +142,7 @@ export function useDomains(cfg: DomainConfig) {
     setSavingScopes(new Set(savingScopesRef.current));
     setSaving(true);
     try {
+      if (onSaveStart?.()) reloadAfterSaveRef.current = true;
       isSavingRef.current = true; // chặn auto-reload trong khi save
       const result = await fn();
       if (successMsg) toast.success(successMsg);
@@ -149,14 +151,14 @@ export function useDomains(cfg: DomainConfig) {
       if (isRequestTimeout(err)) {
         silentRef.current = true;
         toast('Yêu cầu phản hồi chậm. Đang kiểm tra lại dữ liệu...', { icon: 'i' });
-        try { await loadData(); } catch {}
+        reloadAfterSaveRef.current = true;
         if (propagateError) throw err;
         return;
       }
       toast.error('❌ ' + (err.message || 'Lỗi khi lưu'));
       // FIX: silentRef=true → không hiện LoadingScreen khi lỗi save
       silentRef.current = true;
-      void loadData().catch(() => { /* Reload failure does not replace the write error. */ });
+      reloadAfterSaveRef.current = true;
       if (propagateError) throw err;
     } finally {
       savingScopesRef.current.delete(scope);
@@ -166,10 +168,10 @@ export function useDomains(cfg: DomainConfig) {
       setSaving(activeSaveCountRef.current > 0);
       if (activeSaveCountRef.current === 0 && reloadAfterSaveRef.current) {
         reloadAfterSaveRef.current = false;
-        void loadData();
+        void loadData({ reason: 'mutation' });
       }
     }
-  }, [isSavingRef, silentRef, loadData, writesLocked]);
+  }, [isSavingRef, silentRef, loadData, writesLocked, onSaveStart]);
 
   const isSaving = useCallback((scope: SaveScope) => savingScopes.has(scope), [savingScopes]);
 

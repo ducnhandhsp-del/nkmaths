@@ -8,7 +8,7 @@ import { createRequestId } from './data/contracts/common';
 import { readFirebaseClientConfig } from './firebase/config';
 import { loadFirebaseAdminScores } from './data/adapters/firebase/adminDataBridge';
 import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
-import { readScoreCache, SCORE_CACHE_KEY, type ScoreCachePayload, writeScoreCache } from './data/cache/scoresCache';
+import { readScoreCache, SCORE_CACHE_KEY, writeScoreCache } from './data/cache/scoresCache';
 
 export type AssessmentInput = Omit<Assessment, 'id' | 'createdAt' | 'updatedAt'> & {
   id?: string;
@@ -126,6 +126,7 @@ function requestId(action: string) {
 export function useScores({
   scriptUrl,
   adminToken,
+  firebaseUid = '',
   enabled = true,
   writesLocked = false,
   firebaseWrite,
@@ -133,6 +134,7 @@ export function useScores({
 }: {
   scriptUrl: string;
   adminToken: string;
+  firebaseUid?: string;
   enabled?: boolean;
   writesLocked?: boolean;
   firebaseWrite?: (body: Record<string, unknown>) => Promise<any>;
@@ -141,9 +143,8 @@ export function useScores({
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const dataAuthority: DataAuthority = backendConfig.profile === 'legacy' ? 'legacy' : 'firebase';
   const authorityWrite = requireAuthorityAdapter(dataAuthority, firebaseWrite, 'Scores writes');
-  const cacheKey = authorityCacheKey(SCORE_CACHE_KEY, dataAuthority, backendConfig.projectId);
-  const initialCacheRef = useRef<ScoreCachePayload | null>(readScoreCache(cacheKey, SCORE_CONTRACT));
-  const initial = initialCacheRef.current;
+  const cacheKey = authorityCacheKey(SCORE_CACHE_KEY, dataAuthority, [backendConfig.projectId, backendConfig.environment, firebaseUid].join(':'));
+  const [initial] = useState(() => readScoreCache(cacheKey, SCORE_CONTRACT));
   const hasInitialSnapshot = Boolean(initial);
   const snapshotReadyRef = useRef(hasInitialSnapshot);
   const loadingRef = useRef(false);

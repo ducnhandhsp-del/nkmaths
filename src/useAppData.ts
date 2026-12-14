@@ -21,6 +21,7 @@ import { buildChartData, getPaymentCollectorName, isConfirmedExpense, isConfirme
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
+import { CoreRefresh } from './data/adapters/firebase/coreRefresh';
 import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
 import { compareAdminSnapshots } from './data/shadow/adminShadow';
 
@@ -440,18 +441,20 @@ type LoadDataOptions = {
   timeout?: number;
 };
 
-export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: string; teacherList: string[]; adminToken: string }) {
+export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '' }: { firebaseUid?: string; scriptUrl: string; teacherList: string[]; adminToken: string }) {
   const backendConfig = useMemo(() => readFirebaseClientConfig(), []);
   const cacheKey = backendConfig.profile === 'firebase'
-    ? `ltn-cache-firebase-${backendConfig.projectId}`
+    ? `ltn-cache-firebase-${backendConfig.projectId}:${backendConfig.environment}:${firebaseUid}`
     : 'ltn-cache';
   const firebaseCachePolicy = useMemo(() => getFirebaseCachePolicy('admin'), []);
-  const initialCacheRef = useRef<CachePayload | null>(readCacheSnapshot(
+  const [initialCache] = useState(() => readCacheSnapshot(
     cacheKey,
     backendConfig.profile === 'firebase' ? CACHE_VERSION : undefined,
     backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
   ));
-  const initialCache = initialCacheRef.current;
+  const [session] = useState(() => new CoreRefresh());
+  const mounted = useRef(true);
+  const revision = useRef(0);
   const hasInitialData = hasCacheData(initialCache);
 
   const [students,      setStudents]      = useState<Student[]>(() => initialCache?.hs || []);
@@ -482,6 +485,10 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   }), [payments, expenses]);
 
   const loadingRef      = useRef(false);
+  const onSaveStart = useCallback(() => {
+    revision.current++;
+    return loadingRef.current;
+  }, []);
   const dataReadyRef    = useRef(hasInitialData);
   const queuedLoadRef   = useRef<LoadDataOptions | null>(null);
   const initialRetryRef = useRef(0);
@@ -520,15 +527,22 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
   /* FIX S2: teacherList đọc qua ref; loadData chỉ re-create khi URL/token admin đổi */
   const loadData = useCallback(async (options: LoadDataOptions = {}) => {
     const reason = options.reason ?? 'manual';
+    if (!mounted.current || isSavingRef.current) return;
     if (loadingRef.current) {
       // StrictMode may invoke the boot effect twice. Only user/domain requests
       // need one trailing revalidation after the active request completes.
-      if (reason !== 'boot' && reason !== 'retry') queuedLoadRef.current = options;
+      if (reason === 'manual' || reason === 'mutation' || reason === 'visibility') {
+        if (reason === 'mutation') revision.current++;
+        queuedLoadRef.current = options;
+      }
       return;
     }
 
     if (reason === 'manual') initialRetryRef.current = 0;
     loadingRef.current = true;
+    const startedAt = revision.current;
+    const run = backendConfig.profile === 'firebase' && firebaseUid ? session.begin(reason) : undefined;
+    let accepted = false;
     const legacySilent = options.silent ?? silentRef.current;
     const mode = options.mode ?? ((legacySilent || dataReadyRef.current) ? 'background' : 'foreground');
     const foreground = mode === 'foreground' && !dataReadyRef.current;
@@ -560,9 +574,10 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
         raw = firebase;
         source = shadow.matched ? 'shadow' : 'firebase';
       } else {
-        raw = await loadFirebaseAdminCore(backendConfig);
+        raw = await loadFirebaseAdminCore(backendConfig, run);
         source = 'firebase';
       }
+      if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
       const rawStudents  = raw.hs  || raw.students    || [];
       const rawPayments  = raw.py  || raw.payments     || [];
       const rawExpenses  = raw.ex  || raw.expenses     || [];
@@ -588,6 +603,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       const newTuitionAgreements = Array.isArray(raw.tuitionAgreements) ? raw.tuitionAgreements : [];
       const newTuitionPeriods = Array.isArray(raw.tuitionPeriods) ? raw.tuitionPeriods : [];
 
+      accepted = true;
       setStudents(hs);
       setPayments(py);
       setExpenses(ex);
@@ -643,6 +659,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       } catch {}
 
     } catch (err: any) {
+      if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
       setGsOk(false);
       const fallbackCache = readCacheSnapshot(
         cacheKey,
@@ -668,6 +685,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
         );
       }
     } finally {
+      run?.finish(accepted);
+      if (!mounted.current) return;
       if (dataReadyRef.current) setLoading(false);
       loadingRef.current = false;
       silentRef.current  = false;
@@ -680,18 +699,23 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
         }, 0);
       }
     }
-  }, [adminToken, applyCache, backendConfig, firebaseCachePolicy.maxAgeMs, scriptUrl]);
+  }, [adminToken, applyCache, backendConfig, firebaseCachePolicy.maxAgeMs, scriptUrl, session, firebaseUid, cacheKey]);
   loadDataRef.current = loadData;
 
   /* ── Initial load ── */
   useEffect(() => {
-    const mode: LoadMode = dataReadyRef.current ? 'background' : 'foreground';
-    void loadData({
-      mode,
-      reason: 'boot',
-      timeout: mode === 'foreground' ? RULES.network.initialFetchTimeout : RULES.network.fetchTimeout,
+    mounted.current = true;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadData({ reason: 'boot' });
     });
-  }, [loadData]);
+    return () => {
+      cancelled = true;
+      mounted.current = false;
+      revision.current++;
+      session.clear();
+    };
+  }, [loadData, session]);
 
   /* ── Initial retry: bounded backoff when no usable cache exists ── */
   useEffect(() => {
@@ -729,9 +753,12 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       void loadData({ mode: 'background', reason: 'visibility' });
       lastLoadTimeRef.current = Date.now();
     };
+    const handleOffline = () => session.clear();
     const handleVis = () => {
+      if (document.visibilityState !== 'visible') session.clear();
       if (document.visibilityState === 'visible' && navigator.onLine) reload();
     };
+    window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', handleVis);
     const iv = setInterval(() => {
@@ -742,11 +769,12 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
       }
     }, RULES.network.autoReloadInterval);
     return () => {
+      window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVis);
       clearInterval(iv);
     };
-  }, [backendConfig.profile, loadData]);
+  }, [backendConfig.profile, loadData, session]);
 
   return {
     students, uClasses, payments, expenses, financeAdjustments, tlogs,
@@ -759,6 +787,6 @@ export function useAppData({ scriptUrl, teacherList, adminToken }: { scriptUrl: 
     silentRef,
     lastLoadTimeRef,
     /* FIX D5: useDomains write vào đây trong withSave */
-    isSavingRef,
+    isSavingRef, onSaveStart,
   };
 }

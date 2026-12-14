@@ -45,21 +45,28 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const branch=String(klass?.CoSo||klass?.['Cơ sở']||s.branch||'');
  const inactive=s.status==='inactive'||Boolean(s.endDate&&s.endDate!=='---');
  const status=inactive?'Đã nghỉ':s.status==='onleave'?'Tạm nghỉ':'Đang học';
- const attendance=calcStudentAttendance(p.tlogs||[],s.id);
+ const attendance=React.useMemo(()=>section==='learning' ? calcStudentAttendance(p.tlogs||[],s.id) : null,[section,p.tlogs,s.id]);
  const today=localDateStr();
- const agreements=tuitionAgreements.filter(a=>a.studentId===s.id&&a.status==='active');
- const current=agreements.filter(a=>a.effectiveFrom<=today&&(!a.effectiveUntil||a.effectiveUntil>today));
- const pending=agreements.filter(a=>a.effectiveFrom>today).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
- const periods=tuitionPeriods.filter(t=>t.studentId===s.id);
- const report=buildTuitionAsOfReport({asOfDate:today,students:[s],agreements:tuitionAgreements,periods,payments,expenses});
- const summary=summarizeTuitionRows(s.id,report.rows,periods.length>0);
- const open=report.rows.filter(r=>!r.requiresReview&&!r.outsideEnrollment&&['unpaid','partial','overdue'].includes(r.status)&&r.balance>0).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));
- const receipts=payments.filter(r=>r.studentId===s.id).sort((a,b)=>parseDMY(b.date)-parseDMY(a.date));
- const confirmed=receipts.filter(isConfirmedPayment),other=receipts.filter(r=>!isConfirmedPayment(r));
  const field=(label:string,value?:React.ReactNode)=> <div className="ltn-info-cell student-profile-field"><dt>{label}</dt><dd>{value||'Chưa cập nhật'}</dd></div>;
- const receiptRows=(rows:Payment[])=>rows.map(r=><button type="button" className="student-profile-receipt" key={r.id||r.docNum} disabled={!p.onViewInvoice} onClick={()=>openChild(()=>p.onViewInvoice?.(r,'detail'))}>
-  <span>{formatDate(r.date)}<small>Ngày thu</small></span><span>{receiptHistoryTitle(r,periods.find(t=>t.id===r.tuitionPeriodId))}<small>{r.method||'Chưa có hình thức'}{!isConfirmedPayment(r)?` · ${r.status==='draft'?'Chưa xác nhận':r.status==='voided'?'Đã hủy':r.status}`:''}</small></span><strong>{fmtVND(r.amount)}</strong>
- </button>);
+ const renderFinance=()=>{
+   const agreements=tuitionAgreements.filter(a=>a.studentId===s.id&&a.status==='active');
+   const current=agreements.filter(a=>a.effectiveFrom<=today&&(!a.effectiveUntil||a.effectiveUntil>today));
+   const pending=agreements.filter(a=>a.effectiveFrom>today).sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
+   const periods=tuitionPeriods.filter(t=>t.studentId===s.id);
+   const report=buildTuitionAsOfReport({asOfDate:today,students:[s],agreements:tuitionAgreements,periods,payments,expenses});
+   const summary=summarizeTuitionRows(s.id,report.rows,periods.length>0);
+   const open=report.rows.filter(r=>!r.requiresReview&&!r.outsideEnrollment&&['unpaid','partial','overdue'].includes(r.status)&&r.balance>0).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));
+   const receipts=payments.filter(r=>r.studentId===s.id).sort((a,b)=>parseDMY(b.date)-parseDMY(a.date));
+   const confirmed=receipts.filter(isConfirmedPayment),other=receipts.filter(r=>!isConfirmedPayment(r));
+   const receiptRows=(rows:Payment[])=>rows.map(r=><button type="button" className="student-profile-receipt" key={r.id||r.docNum} disabled={!p.onViewInvoice} onClick={()=>openChild(()=>p.onViewInvoice?.(r,'detail'))}>
+    <span>{formatDate(r.date)}<small>Ngày thu</small></span><span>{receiptHistoryTitle(r,periods.find(t=>t.id===r.tuitionPeriodId))}<small>{r.method||'Chưa có hình thức'}{!isConfirmedPayment(r)?` · ${r.status==='draft'?'Chưa xác nhận':r.status==='voided'?'Đã hủy':r.status}`:''}</small></span><strong>{fmtVND(r.amount)}</strong>
+   </button>);
+     return (p.dataError?<section role="alert"><p>Không tải được học phí.</p><Button size="sm" onClick={p.onRetry}>Thử lại</Button></section>:<>
+      <section className="ltn-detail-section student-profile-block"><h4><BadgeDollarSign size={16} aria-hidden="true"/>Mức học phí</h4>{current.length===1?<p><strong>{fmtVND(current[0].amount)} / kỳ</strong> · {(current[0] as TuitionAgreementRecord & {rateScope?:string}).rateScope==='class'?'Theo lớp':(current[0] as TuitionAgreementRecord & {rateScope?:string}).rateScope==='student'?'Mức riêng':'Chưa xác định nguồn mức phí'} · từ {formatDate(current[0].effectiveFrom)}</p>:<p>Chưa xác định mức đang áp dụng</p>}{pending.map(a=><p key={a.id}>Chờ áp dụng: {fmtVND(a.amount)} từ {formatDate(a.effectiveFrom)}</p>)}{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>openChild(()=>p.onEdit?.(s))}>Sửa học phí</Button>}</section>
+      <section className="ltn-detail-section student-profile-block"><h4><BadgeDollarSign size={16} aria-hidden="true"/>Kỳ cần thu{periods.length?` · ${open.length} kỳ · ${fmtVND(summary.outstanding)}`:''}</h4>{!periods.length?<p>Chưa có dữ liệu kỳ để xác nhận công nợ.</p>:open.length===0?<p>Không có kỳ cần thu theo dữ liệu đã xác minh.</p>:open.map(r=><div className="student-profile-period" key={r.periodId}><span>{periodLabel(r)}<small>{r.status==='overdue'?'Quá hạn':'Cần thu'}</small></span><strong>{fmtVND(r.balance)}</strong>{p.onCollectFee&&<Button size="sm" intent="success" onClick={()=>p.onCollectFee!({maHS:s.id,maLop:s.classId,soTien:r.balance,remainingAmount:r.balance,tuitionPeriodId:r.periodId,agreementId:periods.find(t=>t.id===r.periodId)?.agreementId||'',periodStart:r.periodStart,periodEndExclusive:r.periodEndExclusive,thangHP:r.tuitionMonth,namHP:r.tuitionYear})}>Thu</Button>}</div>)}{report.rows.some(r=>r.requiresReview||r.outsideEnrollment)&&<p>Có kỳ cần kiểm tra thông tin; xem tại màn Đối soát.</p>}</section>
+      <section className="ltn-detail-section student-profile-block"><h4><ReceiptText size={16} aria-hidden="true"/>Lịch sử phiếu thu</h4><p>Toàn bộ phiếu đã ghi nhận: {confirmed.length} phiếu · <strong>{fmtVND(confirmed.reduce((sum,r)=>sum+r.amount,0))}</strong></p>{confirmed.length?receiptRows(confirmed):<p>Chưa có phiếu đã ghi nhận.</p>}{other.length>0&&<details><summary>Phiếu khác ({other.length})</summary>{receiptRows(other)}</details>}</section>
+     </>);
+ };
  const tabs:[Section,string][]=[['overview','Tổng quan'],['learning','Học tập'],['finance','Học phí']];
  return <DetailModal open={!p.hidden} title={capitalizeName(s.name)} subtitle={`${s.id} · ${s.classId?`Lớp ${s.classId}`:'Chưa xếp lớp'}`} status={<span className={`student-profile-status ${inactive?'inactive':s.status==='onleave'?'onleave':'active'}`}>{status}</span>} onClose={()=>leave(p.onClose)} busy={busy} panelClassName="student-profile-panel" footer={<></>}
   primaryAction={<>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Sửa hồ sơ</Button>}<DetailActionMenu label="Thao tác khác"
@@ -81,15 +88,11 @@ export function StudentProfileDetail(p:StudentDetailProps){
     <section className="ltn-detail-section student-profile-block"><h4><StickyNote size={16} aria-hidden="true"/>Nhận xét</h4>{editor==='note'?<div className="student-profile-editor"><textarea aria-label="Nhận xét" rows={4} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/><Button size="sm" loading={busy} onClick={()=>void run(()=>p.onSaveNote!(s,note),()=>setEditor(null))}>Lưu</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setNote(s.notes||'');setEditor(null);}}>Hủy</Button></div>:<><p style={{whiteSpace:'pre-wrap'}}>{expandedNote?s.notes:(s.notes||'').slice(0,240)||'Chưa có nhận xét'}{!expandedNote&&(s.notes||'').length>240?'…':''}</p>{(s.notes||'').length>240&&<Button size="sm" variant="ghost" onClick={()=>setExpandedNote(v=>!v)}>{expandedNote?'Thu gọn':'Xem thêm'}</Button>}{p.onSaveNote&&<Button size="sm" variant="ghost" onClick={()=>leave(()=>{setEditor('note');setNote(s.notes||'');})}>{s.notes?'Sửa nhận xét':'Thêm nhận xét'}</Button>}</>}</section>
     <Button size="sm" variant="outline" onClick={()=>changeSection('finance')}>Xem học phí</Button>
    </>}
-   {section==='learning'&&<>
+   {section==='learning'&&attendance&&<>
     <section className="ltn-detail-section student-profile-block"><h4><Activity size={16} aria-hidden="true"/>Chuyên cần <span className="student-profile-heading-meta">Toàn bộ buổi có dữ liệu</span></h4>{attendance.total?<><div className="student-profile-attendance-total"><strong>{attendance.pct}%</strong><span>{attendance.total} buổi</span></div><div className="student-profile-metrics"><DetailMetric label="Có mặt" value={attendance.present} tone="emerald"/><DetailMetric label="Vắng" value={attendance.absent} tone="rose"/><DetailMetric label="Có phép" value={attendance.excused} tone="amber"/></div></>:<p>Chưa có dữ liệu điểm danh</p>}</section>
     <section className="ltn-detail-section student-profile-block"><h4><BookOpen size={16} aria-hidden="true"/>Học tập</h4><dl className="student-profile-fields">{field('Học lực',s.academicLevel)}{field('Mục tiêu',s.goal)}</dl>{p.onViewScores&&<Button size="sm" variant="outline" onClick={()=>leave(()=>p.onViewScores?.(s))}>Xem kết quả khảo sát</Button>}</section>
    </>}
-   {section==='finance'&&(p.dataError?<section role="alert"><p>Không tải được học phí.</p><Button size="sm" onClick={p.onRetry}>Thử lại</Button></section>:<>
-    <section className="ltn-detail-section student-profile-block"><h4><BadgeDollarSign size={16} aria-hidden="true"/>Mức học phí</h4>{current.length===1?<p><strong>{fmtVND(current[0].amount)} / kỳ</strong> · {(current[0] as TuitionAgreementRecord & {rateScope?:string}).rateScope==='class'?'Theo lớp':(current[0] as TuitionAgreementRecord & {rateScope?:string}).rateScope==='student'?'Mức riêng':'Chưa xác định nguồn mức phí'} · từ {formatDate(current[0].effectiveFrom)}</p>:<p>Chưa xác định mức đang áp dụng</p>}{pending.map(a=><p key={a.id}>Chờ áp dụng: {fmtVND(a.amount)} từ {formatDate(a.effectiveFrom)}</p>)}{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>openChild(()=>p.onEdit?.(s))}>Sửa học phí</Button>}</section>
-    <section className="ltn-detail-section student-profile-block"><h4><BadgeDollarSign size={16} aria-hidden="true"/>Kỳ cần thu{periods.length?` · ${open.length} kỳ · ${fmtVND(summary.outstanding)}`:''}</h4>{!periods.length?<p>Chưa có dữ liệu kỳ để xác nhận công nợ.</p>:open.length===0?<p>Không có kỳ cần thu theo dữ liệu đã xác minh.</p>:open.map(r=><div className="student-profile-period" key={r.periodId}><span>{periodLabel(r)}<small>{r.status==='overdue'?'Quá hạn':'Cần thu'}</small></span><strong>{fmtVND(r.balance)}</strong>{p.onCollectFee&&<Button size="sm" intent="success" onClick={()=>p.onCollectFee!({maHS:s.id,maLop:s.classId,soTien:r.balance,remainingAmount:r.balance,tuitionPeriodId:r.periodId,agreementId:periods.find(t=>t.id===r.periodId)?.agreementId||'',periodStart:r.periodStart,periodEndExclusive:r.periodEndExclusive,thangHP:r.tuitionMonth,namHP:r.tuitionYear})}>Thu</Button>}</div>)}{report.rows.some(r=>r.requiresReview||r.outsideEnrollment)&&<p>Có kỳ cần kiểm tra thông tin; xem tại màn Đối soát.</p>}</section>
-    <section className="ltn-detail-section student-profile-block"><h4><ReceiptText size={16} aria-hidden="true"/>Lịch sử phiếu thu</h4><p>Toàn bộ phiếu đã ghi nhận: {confirmed.length} phiếu · <strong>{fmtVND(confirmed.reduce((sum,r)=>sum+r.amount,0))}</strong></p>{confirmed.length?receiptRows(confirmed):<p>Chưa có phiếu đã ghi nhận.</p>}{other.length>0&&<details><summary>Phiếu khác ({other.length})</summary>{receiptRows(other)}</details>}</section>
-   </>)}
+   {section==='finance'&&renderFinance()}
    </div>
   </div>
  </DetailModal>;
