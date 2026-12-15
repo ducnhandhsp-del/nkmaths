@@ -823,7 +823,7 @@ export default function FinanceTab({
   const expenseEmptySub = 'Thử đổi tháng hoặc người chi.';
 
   return (
-    <div className="finance-workspace" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="finance-workspace" data-view={finSub} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <style>{`
         .finance-tab-row{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0}
         .finance-tab-row>.ltn-tab-strip{flex-shrink:1!important}
@@ -840,6 +840,13 @@ export default function FinanceTab({
           .finance-desktop-only{display:none!important}
           .finance-mobile-only{display:block!important}
           .finance-search{grid-column:1 / -1;order:2}
+          .finance-workspace[data-view="debt"]{gap:6px!important}
+          .finance-workspace[data-view="debt"] .finance-search{grid-column:2}
+          .finance-workspace[data-view="debt"] .ltn-page-toolbar{gap:5px!important;padding:6px 10px!important}
+          .finance-workspace[data-view="debt"] .ltn-page-toolbar-controls{gap:5px!important}
+          .finance-workspace[data-view="debt"] .finance-toolbar-filters{gap:5px}
+          .finance-workspace[data-view="debt"] .ltn-actionable-kpi{min-height:50px!important;padding:5px 7px!important}
+          .finance-workspace[data-view="debt"] .ltn-actionable-kpi-icon{display:none!important}
           .finance-search > div{width:100%!important}
           .finance-search input{width:100%!important}
         }
