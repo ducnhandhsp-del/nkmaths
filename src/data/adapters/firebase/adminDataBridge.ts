@@ -1,4 +1,4 @@
-import { loadLessonWindow } from './attendanceWindow';
+import { loadLessonWindow, validAttendanceCounts } from './attendanceWindow';
 import type { RefreshRun } from './coreRefresh';
 import type { Firestore } from 'firebase/firestore';
 import { getAdminFirestore } from '../../../firebase/firestore';
@@ -18,7 +18,7 @@ export type FirebaseAdminCoreSnapshot = {
   tv: Row[];
   uCls: Row[];
   logs: Row[];
-  history?: { month: number; count: number; load: () => Promise<Row[]> };
+  history?: { month: number; count: number; load: (ids?: ReadonlySet<string>) => Promise<Row[]> };
   py: Row[];
   ex: Row[];
   fa: Row[];
@@ -319,6 +319,10 @@ export async function loadFirebaseAdminCore(
       lessonType: lesson.lessonType || 'regular',
       status: lesson.status,
       attendanceList,
+      ...(phase === 'header' && {
+        deferredAttendance: true,
+        attendanceSummary: validAttendanceCounts(lesson) ? lesson.attendanceCount : undefined,
+      }),
       version: Number(lesson.version || 0),
       createdAt: lesson.createdAt,
       updatedAt: lesson.updatedAt,
@@ -425,18 +429,18 @@ export async function loadFirebaseAdminCore(
     tv: teachers,
     uCls: classes,
     logs,
-    ...(history && { history: { ...history, async load() {
+    ...(history && { history: { ...history, async load(ids?: ReadonlySet<string>) {
       const start = performance.now();
       const before = { ...historyCounts };
       let ok = false;
       try {
-        const complete = await history.load();
+        const complete = await history.load(ids);
         ok = true;
         return complete;
       } finally {
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nk:attendance-read', {
           detail: {
-            ok, ms: performance.now() - start,
+            ok, scope: ids ? 'summary' : 'full', ms: performance.now() - start,
             pages: historyCounts.pages - before.pages,
             serverDocs: historyCounts.serverDocs - before.serverDocs,
           },

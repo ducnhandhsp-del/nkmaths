@@ -637,24 +637,27 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     },
   ], [d.setEditClass, d.setEditExpense, d.setEditPayment, d.setEditStudent, goFinance, goOperations, goTraining, handleAddDiary]);
 
-  // Only Overview can consume month-scoped logs. Guard deep links, quick
-  // actions and rollover before mounting a consumer of an older month.
+  // Unknown routes, operations, individual records and attendance edits
+  // require full rows. Lists and reports can use validated lesson totals.
   const { history } = appData;
-  const needsHistory = !!history && (screen !== 'overview'
+  const summaryScreen = screen === 'reports' || (screen === 'training' && trainingSubtab === 'students');
+  const fullHistory = !!history && (
+    (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance')
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
     || !!(vStudent || vFinance || vDiary || showPayment || showDiary || showStudent
-      || showClass || showExpense || showBulkXfer));
+      || showClass || showBulkXfer));
+  const needsHistory = fullHistory || (!!history && summaryScreen && !history.summaryReady);
   const [failedHistory, setFailedHistory] = useState<typeof history>(null);
   useEffect(() => {
     if (!history || !needsHistory || failedHistory === history) return;
     let active = true;
-    void history.load().catch(() => { if (active) setFailedHistory(history); });
+    void history.load(fullHistory).catch(() => { if (active) setFailedHistory(history); });
     return () => { active = false; };
-  }, [history, needsHistory, failedHistory]);
+  }, [history, needsHistory, fullHistory, failedHistory]);
 
   if (needsHistory) return (
     <LoadingScreen
-      message="Đang tải đầy đủ lịch sử điểm danh…"
+      message={fullHistory ? "Đang tải đầy đủ lịch sử điểm danh…" : "Đang kiểm tra dữ liệu chuyên cần và học phí…"}
       error={failedHistory === history ? 'Chưa tải đủ lịch sử điểm danh. Vui lòng kiểm tra kết nối và thử lại.' : undefined}
       onRetry={() => setFailedHistory(null)}
     />

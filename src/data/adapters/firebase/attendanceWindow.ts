@@ -2,6 +2,15 @@ import { parseDMY } from '../../../helpers';
 
 type Row = Record<string, any>;
 
+// Operations writes counters in the same transaction as attendance rows.
+// Reject incomplete counters instead of inferring zero from an unloaded list.
+export function validAttendanceCounts(lesson: Row) {
+  const c = lesson.attendanceCount;
+  return !!c && Number.isSafeInteger(lesson.version) && lesson.version > 0 && !!lesson.updatedAt
+    && [c.present, c.absent, c.excused, c.total].every(n => Number.isSafeInteger(n) && n >= 0)
+    && c.present + c.absent + c.excused === c.total;
+}
+
 export const overviewMonth = (now: Date) => new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
 // Only canonical, strictly older lessons may be omitted. Uncertain dates
@@ -28,12 +37,19 @@ export async function loadLessonWindow(
   if (!pending.size || month === undefined) return { logs };
   const complete = logs.slice();
   let active: Promise<Row[]> | undefined;
-  const load = () => active ??= Promise.allSettled(Array.from(pending, async ([index, lesson]) => {
-    complete[index] = await map(lesson, 'history');
-    pending.delete(index);
-  })).then(() => {
-    if (pending.size) throw new Error('Chưa tải đủ lịch sử điểm danh. Vui lòng thử lại.');
-    return complete;
-  }).finally(() => { active = undefined; });
+  let activeScope: ReadonlySet<string> | undefined;
+  const load = (ids?: ReadonlySet<string>): Promise<Row[]> => {
+    if (active) return activeScope === ids ? active : active.then(() => load(ids));
+    activeScope = ids;
+    const batch = Array.from(pending).filter(([, lesson]) => !ids || ids.has(lesson.id));
+    active = Promise.allSettled(batch.map(async ([index, lesson]) => {
+      complete[index] = await map(lesson, 'history');
+      pending.delete(index);
+    })).then(() => {
+      if (batch.some(([index]) => pending.has(index))) throw new Error('Chưa tải đủ lịch sử điểm danh. Vui lòng thử lại.');
+      return complete.slice();
+    }).finally(() => { active = undefined; });
+    return active;
+  };
   return { logs, history: { month, count: pending.size, load } };
 }

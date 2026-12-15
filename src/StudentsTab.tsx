@@ -107,21 +107,23 @@ export default function StudentsTab({
     return [{ value: '', label: 'Lớp' }, ...rows];
   }, [uClasses]);
 
-  const tuitionStateByStudent = useMemo(() => new Map(students.map(student => [student.id, getTuitionAccountState({
-    student,
-    classes: uClasses,
-    payments,
-    tlogs,
-    baseTuition,
-  })])), [baseTuition, payments, students, tlogs, uClasses]);
-  const legacyEligibleByStudent = useMemo(() => new Map(students.map(student => [student.id, hasLegacyTuitionEvidence(student.id, payments, tlogs)])), [payments, students, tlogs]);
-
   const monthlySummaryByStudent = useMemo(() => {
     if (!tuitionPeriods.length) return new Map<string, TuitionStudentSummary>();
     const report = buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses });
     const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
     return new Map(students.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, report.rows, true)]));
   }, [expenses, payments, students, tuitionPeriods]);
+
+  // Only badges without a monthly model and with a legacy receipt use
+  // cycle calculations. Avoid scanning the full lesson list for every row.
+  const legacyEligibleByStudent = useMemo(() => new Map(students.map(student => [student.id,
+    !monthlySummaryByStudent.has(student.id) && hasLegacyTuitionEvidence(student.id, payments, tlogs),
+  ])), [monthlySummaryByStudent, payments, students, tlogs]);
+  const tuitionStateByStudent = useMemo(() => new Map(students
+    .filter(student => legacyEligibleByStudent.get(student.id))
+    .map(student => [student.id, getTuitionAccountState({
+      student, classes: uClasses, payments, tlogs, baseTuition,
+    })])), [baseTuition, payments, students, tlogs, uClasses, legacyEligibleByStudent]);
 
   const displayed = useMemo(() => {
     return filtS.filter(s => {

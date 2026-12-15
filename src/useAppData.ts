@@ -21,6 +21,7 @@ import { buildChartData, getPaymentCollectorName, isConfirmedExpense, isConfirme
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
+import { summaryLessonIds } from './attendanceReadScope';
 import { overviewMonth } from './data/adapters/firebase/attendanceWindow';
 import { CoreRefresh } from './data/adapters/firebase/coreRefresh';
 import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
@@ -182,6 +183,7 @@ function txLogs(raw: any[], tl: string[]): any[] {
     const caVal = String(l['Ca dạy'] || l.caDay || '');
 
     /* attendanceList đã được GAS nhúng sẵn trong mỗi log record */
+    const counts = l.deferredAttendance ? l.attendanceSummary : undefined;
     const atts = (l.attendanceList || []).map((a: any) => {
       const status = normAttStatus(a.trangThai || a.TrangThai || a['Trạng thái'] || '');
       return {
@@ -214,10 +216,11 @@ function txLogs(raw: any[], tl: string[]): any[] {
       lessonType:      String(l.lessonType || l.LoaiBuoiHoc || l.loaiBuoiHoc || 'regular'),
       LoaiBuoiHoc:     String(l.lessonType || l.LoaiBuoiHoc || l.loaiBuoiHoc || 'regular'),
       // Cả 'Trạng thái' lẫn trangThai đều đã normalize → dùng trực tiếp không cần fallback thêm
-      present: atts.filter((a: any) => a['Trạng thái'] === 'Có mặt').length,
-      absent:  atts.filter((a: any) => a['Trạng thái'] === 'Vắng').length,
+      ...(l.deferredAttendance && { deferredAttendance: true, summaryVerified: !!counts }),
+      present: counts?.present ?? atts.filter((a: any) => a['Trạng thái'] === 'Có mặt').length,
+      absent:  counts?.absent ?? atts.filter((a: any) => a['Trạng thái'] === 'Vắng').length,
       late:    0,
-      excused: atts.filter((a: any) => a['Trạng thái'] === 'Có phép').length,
+      excused: counts?.excused ?? atts.filter((a: any) => a['Trạng thái'] === 'Có phép').length,
       attendanceList: atts,
       createdAt: String(l.createdAt || l.CreatedAt || ''),
       updatedAt: String(l.updatedAt || l.UpdatedAt || ''),
@@ -454,7 +457,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
   ));
   const [session] = useState(() => new CoreRefresh());
-  const [history, setHistory] = useState<{ month: number; load: () => Promise<void> } | null>(null);
+  const [history, setHistory] = useState<{ month: number; summaryReady: boolean; load: (full: boolean) => Promise<void> } | null>(null);
   const historyToken = useRef(0);
   const mounted = useRef(true);
   const revision = useRef(0);
@@ -668,15 +671,21 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
       const token = ++historyToken.current;
       const pending = run && reason === 'boot' ? raw.history : undefined;
       if (pending) {
-        setHistory({ month: pending.month, async load() {
-          const full = await pending.load();
+        const ids = summaryLessonIds(logs, hs, cls, newTuitionPeriods, py);
+        const load = async (full: boolean) => {
+          const rows = await pending.load(full ? undefined : ids);
           if (!mounted.current || token !== historyToken.current) return;
-          const complete = txLogs(full, tl);
-          historyToken.current++;
-          setTlogs(complete);
-          setHistory(null);
-          saveComplete(complete);
-        } });
+          const next = txLogs(rows, tl);
+          setTlogs(next);
+          if (next.some(log => log.deferredAttendance)) {
+            setHistory({ month: pending.month, summaryReady: true, load });
+          } else {
+            historyToken.current++;
+            setHistory(null);
+            saveComplete(next);
+          }
+        };
+        setHistory({ month: pending.month, summaryReady: !ids.size, load });
       } else {
         setHistory(null);
         saveComplete(logs);
@@ -806,7 +815,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, tuitionAgreements, tuitionPeriods,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
     history,
-    liveReady: !history && (backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase')),
+    liveReady: (backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase')),
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
     /* FIX S1+S3+D4: refs return trực tiếp */
