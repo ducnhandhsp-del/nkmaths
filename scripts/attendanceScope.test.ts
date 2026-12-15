@@ -38,3 +38,21 @@ test('full profile reuses completed reads even if requested while summary loads'
   assert.deepEqual(await full, rows);
   assert.deepEqual(calls, ['a','b','c']);
 });
+
+import { CoreRefresh } from '../src/data/adapters/firebase/coreRefresh';
+
+test('mutation reuses verified rows only while the lesson revision matches', async () => {
+  const session = new CoreRefresh();
+  const lesson = { id: 'L', version: 1, updatedAt: 'a', attendanceCount: { total: 1 } };
+  const boot = session.begin('boot');
+  boot.finish(true);
+  await boot.attendance(lesson, async () => [{ status: 'present' }]);
+  const save = session.begin('mutation');
+  save.finish(true);
+  assert.deepEqual(await save.attendance(lesson, async () => assert.fail()), [{ status: 'present' }]);
+  assert.deepEqual(await save.attendance({ ...lesson, version: 2 }, async () => [{ status: 'absent' }]), [{ status: 'absent' }]);
+  session.begin('manual').finish(false);
+  const retry = session.begin('mutation');
+  assert.deepEqual(await retry.attendance(lesson, async () => []), []);
+  assert.equal(retry.counts.skippedQueries, 0);
+});

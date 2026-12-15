@@ -583,7 +583,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
         source = shadow.matched ? 'shadow' : 'firebase';
       } else {
         raw = await loadFirebaseAdminCore(backendConfig, run,
-          run && reason === 'boot' ? overviewMonth(new Date()) : undefined);
+          run && (reason === 'boot' || reason === 'mutation') ? overviewMonth(new Date()) : undefined);
         source = 'firebase';
       }
       if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
@@ -669,7 +669,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
         } catch {}
       };
       const token = ++historyToken.current;
-      const pending = run && reason === 'boot' ? raw.history : undefined;
+      const pending = run && (reason === 'boot' || reason === 'mutation') ? raw.history : undefined;
       if (pending) {
         const ids = summaryLessonIds(logs, hs, cls, newTuitionPeriods, py);
         const load = async (full: boolean) => {

@@ -17,6 +17,8 @@ export class CoreRefresh {
   }
 
   begin(reason: string) {
+    // Deferred history runs after finish has published next. Compare against the prior snapshot.
+    const previous = this.previous;
     const next = new Map<string, Entry>();
     const epoch = this.generation;
     const history = this.tuition.begin(reason);
@@ -33,8 +35,8 @@ export class CoreRefresh {
         if (!lesson.id || !Number.isSafeInteger(lesson.version) || lesson.version < 1 || !lesson.updatedAt) return read();
         // The operations transaction updates the parent with every attendance edit.
         const revision = JSON.stringify([lesson.version, lesson.updatedAt, lesson.businessDate, lesson.attendanceState, lesson.attendanceCount]);
-        const last = this.previous.get(lesson.id);
-        if (reason === 'interval' && last?.revision === revision) {
+        const last = previous.get(lesson.id);
+        if (epoch === this.generation && (reason === 'interval' || reason === 'mutation') && last?.revision === revision) {
           next.set(lesson.id, last);
           counts.reusedDocs += last.rows.length;
           counts.skippedQueries++;

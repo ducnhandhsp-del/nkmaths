@@ -644,9 +644,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const fullHistory = !!history && (
     (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance')
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
-    || !!(vStudent || vFinance || vDiary || showPayment || showDiary || showStudent
+    || !!(vFinance || vDiary || showPayment || showDiary || showStudent
       || showClass || showBulkXfer));
-  const needsHistory = fullHistory || (!!history && summaryScreen && !history.summaryReady);
+  const needsHistory = fullHistory || (!!history && (summaryScreen || !!vStudent) && !history.summaryReady);
   const [failedHistory, setFailedHistory] = useState<typeof history>(null);
   useEffect(() => {
     if (!history || !needsHistory || failedHistory === history) return;
@@ -1009,7 +1009,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent && <StudentDetailModal hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
+      {vStudent && <StudentDetailModal attendanceHistory={history} hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
         onToggleStatus={domainWriteReady('training') ? d.handleToggleStudentStatus : undefined} onSaveNote={domainWriteReady('training') ? d.handleSaveNote : undefined} onSaveFacebook={domainWriteReady('training') ? d.handleSaveFacebook : undefined}
         onEdit={(s) => { d.setEditStudent(s); setShowStudent(true); }}
         onTransfer={domainWriteReady('enrollment') ? s=>{d.setBulkStudents([s]);setShowBulkXfer(true);} : undefined}

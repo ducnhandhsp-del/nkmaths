@@ -1,4 +1,4 @@
-import { loadLessonWindow, validAttendanceCounts } from './attendanceWindow';
+import { olderLesson, loadLessonWindow, validAttendanceCounts } from './attendanceWindow';
 import type { RefreshRun } from './coreRefresh';
 import type { Firestore } from 'firebase/firestore';
 import { getAdminFirestore } from '../../../firebase/firestore';
@@ -210,12 +210,32 @@ export async function loadFirebaseAdminCore(
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
   const read = (path: string, size?: number) => readCollectionPages(db, path, size, run);
-  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs] =
+  const studentsRead = read('students');
+  const periodsRead = studentsRead.then(rows => Promise.all(rows.map(async student => {
+    const periods = await read(`tuitionAccounts/${student.id}/periods`, 100);
+    return Promise.all(periods.map(async (item: Row) => {
+      const fetchHistory = () => read(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100);
+      const adjustments = run ? await run.history.load(student.id, item, fetchHistory) : await fetchHistory();
+      return { ...item, studentId: item.studentId || student.id, adjustments };
+    }));
+  })));
+  // Start independent child reads as soon as their own parents arrive.
+  const lessonsRead = read('lessonSessions');
+  const initialRead = lessonsRead.then(async lessons => {
+    const initial = new Map<Row, Row[]>();
+    await Promise.all(lessons.map(async lesson => {
+      if (lesson.status === 'voided' || (month !== undefined && olderLesson(lesson.businessDate, month))) return;
+      const fetchRows = () => read(`lessonSessions/${lesson.id}/attendance`);
+      initial.set(lesson, run ? await run.attendance(lesson, fetchRows) : await fetchRows());
+    }));
+    return initial;
+  });
+  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs, tuitionPeriodGroups, initialAttendance] =
     await Promise.all([
-      read('students'),
+      studentsRead,
       read('teachers'),
       read('classes'),
-      read('lessonSessions'),
+      lessonsRead,
       read('payments'),
       read('expenses'),
       read('financeAdjustments'),
@@ -226,16 +246,10 @@ export async function loadFirebaseAdminCore(
       readAppSettings(db, run),
       read('tuitionAgreements'),
       read('tuitionAccounts'),
+      periodsRead,
+      initialRead,
     ]);
 
-  const tuitionPeriodGroups: Row[][] = await Promise.all(studentDocs.map(async student => {
-    const periods = await read(`tuitionAccounts/${student.id}/periods`, 100);
-    return Promise.all(periods.map(async (item: Row) => {
-      const fetchHistory = () => read(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100);
-      const adjustments = run ? await run.history.load(student.id, item, fetchHistory) : await fetchHistory();
-      return { ...item, studentId: item.studentId || student.id, adjustments };
-    }));
-  }));
   const tuitionPeriods: Row[] = tuitionPeriodGroups.flat();
 
   const teacherNames = new Map(teacherDocs.map(item => [item.id, String(item.name || '')]));
@@ -284,11 +298,10 @@ export async function loadFirebaseAdminCore(
   const historyCounts = { pages: 0, serverDocs: 0 };
   const { logs, history } = await loadLessonWindow(lessonDocs, async (lesson, phase) => {
     const path = `lessonSessions/${lesson.id}/attendance`;
-    const fetchAttendance = () => read(path);
-    const attendance = phase === 'header' ? [] : phase === 'history'
-      ? await readCollectionPages(db, path, undefined, {
-          page(size) { historyCounts.pages++; historyCounts.serverDocs += size; },
-        })
+    const fetchAttendance = async () => await readCollectionPages(db, path, undefined, {
+      page(size) { historyCounts.pages++; historyCounts.serverDocs += size; },
+    });
+    const attendance = phase === 'header' ? [] : phase === 'initial' ? initialAttendance.get(lesson)!
       : run ? await run.attendance(lesson, fetchAttendance) : await fetchAttendance();
     const attendanceList = attendance.map(item => ({
       maHS: item.studentId || item.id,

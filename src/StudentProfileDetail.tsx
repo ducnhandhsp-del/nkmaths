@@ -13,6 +13,7 @@ import './studentProfileDetail.css';
 export type StudentDetailProps = {
  student:Student; onClose:()=>void; tlogs?:any[]; payments?:Payment[]; classes?:ClassRecord[];
  tuitionAgreements?:TuitionAgreementRecord[]; tuitionPeriods?:TuitionPeriodRecord[]; expenses?:Expense[];
+ attendanceHistory?: {load:(full:boolean)=>Promise<void>} | null;
  dataError?:string; dataPending?:boolean; hidden?:boolean; onRetry?:()=>void;
  onToggleStatus?:(student:Student,endDate?:string)=>Promise<void>;
  onSaveNote?:(student:Student,value:string)=>Promise<void>; onSaveFacebook?:(student:Student,value:string)=>Promise<void>;
@@ -45,7 +46,15 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const branch=String(klass?.CoSo||klass?.['Cơ sở']||s.branch||'');
  const inactive=s.status==='inactive'||Boolean(s.endDate&&s.endDate!=='---');
  const status=inactive?'Đã nghỉ':s.status==='onleave'?'Tạm nghỉ':'Đang học';
- const attendance=React.useMemo(()=>section==='learning' ? calcStudentAttendance(p.tlogs||[],s.id) : null,[section,p.tlogs,s.id]);
+ const history=p.attendanceHistory;
+ const [failedHistory,setFailedHistory]=useState<typeof history>(null);
+ useEffect(()=>{
+   if(section!=='learning'||!history||failedHistory===history)return;
+   let active=true;
+   void history.load(true).catch(()=>{if(active)setFailedHistory(history);});
+   return ()=>{active=false;};
+ },[history,section,failedHistory]);
+ const attendance=React.useMemo(()=>section==='learning' && !history ? calcStudentAttendance(p.tlogs||[],s.id) : null,[section,p.tlogs,s.id,history]);
  const today=localDateStr();
  const field=(label:string,value?:React.ReactNode)=> <div className="ltn-info-cell student-profile-field"><dt>{label}</dt><dd>{value||'Chưa cập nhật'}</dd></div>;
  const renderFinance=()=>{
@@ -88,6 +97,9 @@ export function StudentProfileDetail(p:StudentDetailProps){
     <section className="ltn-detail-section student-profile-block"><h4><StickyNote size={16} aria-hidden="true"/>Nhận xét</h4>{editor==='note'?<div className="student-profile-editor"><textarea aria-label="Nhận xét" rows={4} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/><Button size="sm" loading={busy} onClick={()=>void run(()=>p.onSaveNote!(s,note),()=>setEditor(null))}>Lưu</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setNote(s.notes||'');setEditor(null);}}>Hủy</Button></div>:<><p style={{whiteSpace:'pre-wrap'}}>{expandedNote?s.notes:(s.notes||'').slice(0,240)||'Chưa có nhận xét'}{!expandedNote&&(s.notes||'').length>240?'…':''}</p>{(s.notes||'').length>240&&<Button size="sm" variant="ghost" onClick={()=>setExpandedNote(v=>!v)}>{expandedNote?'Thu gọn':'Xem thêm'}</Button>}{p.onSaveNote&&<Button size="sm" variant="ghost" onClick={()=>leave(()=>{setEditor('note');setNote(s.notes||'');})}>{s.notes?'Sửa nhận xét':'Thêm nhận xét'}</Button>}</>}</section>
     <Button size="sm" variant="outline" onClick={()=>changeSection('finance')}>Xem học phí</Button>
    </>}
+   {section==='learning'&&history&&(history===failedHistory
+     ? <section role="alert">Chưa tải đủ lịch sử điểm danh. <Button size="sm" onClick={()=>setFailedHistory(null)}>Thử lại</Button></section>
+     : <p role="status">Đang tải lịch sử điểm danh…</p>)}
    {section==='learning'&&attendance&&<>
     <section className="ltn-detail-section student-profile-block"><h4><Activity size={16} aria-hidden="true"/>Chuyên cần <span className="student-profile-heading-meta">Toàn bộ buổi có dữ liệu</span></h4>{attendance.total?<><div className="student-profile-attendance-total"><strong>{attendance.pct}%</strong><span>{attendance.total} buổi</span></div><div className="student-profile-metrics"><DetailMetric label="Có mặt" value={attendance.present} tone="emerald"/><DetailMetric label="Vắng" value={attendance.absent} tone="rose"/><DetailMetric label="Có phép" value={attendance.excused} tone="amber"/></div></>:<p>Chưa có dữ liệu điểm danh</p>}</section>
     <section className="ltn-detail-section student-profile-block"><h4><BookOpen size={16} aria-hidden="true"/>Học tập</h4><dl className="student-profile-fields">{field('Học lực',s.academicLevel)}{field('Mục tiêu',s.goal)}</dl>{p.onViewScores&&<Button size="sm" variant="outline" onClick={()=>leave(()=>p.onViewScores?.(s))}>Xem kết quả khảo sát</Button>}</section>
