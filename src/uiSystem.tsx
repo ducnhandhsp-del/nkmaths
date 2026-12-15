@@ -479,7 +479,7 @@ export function ToolbarTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', flexShrink: 0, maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
+    <div className="ltn-tab-strip" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', flexShrink: 0, maxWidth: '100%', overflowX: 'auto', scrollbarWidth: 'none' }}>
       {tabs.map(tab => {
         const selected = active === tab.id;
         return (

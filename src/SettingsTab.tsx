@@ -39,6 +39,7 @@ interface Props {
   firebaseSettingsVersion?: number;
   firebaseSettingsWritable?: boolean;
   onSaveFirebaseSettings?: (payload: Record<string, unknown>, expectedVersion: number) => Promise<void>;
+  attendanceHistory?: { load: (full: boolean) => Promise<void> } | null;
   students?: Student[]; payments?: Payment[]; expenses?: Expense[]; tlogs?: TeachingLog[]; uClasses?: any[]; integrity?: CoreIntegritySummary;
   monthlySummaries?: Array<Record<string, any>>;
   onTechnicalIssueTarget?: (target: TechnicalIssueTarget) => void;
@@ -192,7 +193,7 @@ function QRModal({ open, onClose, bankId, accountNo, accountName }: {
   );
 }
 
-function TechnicalIssueCard({
+export function TechnicalIssueCard({
   issue,
   onOpen,
 }: {
@@ -295,7 +296,7 @@ export default function SettingsTab({
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl, sharedZaloTemplate,
-  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity, monthlySummaries = [], onTechnicalIssueTarget}: Props) {
+  firebaseSettingsVersion = 0, firebaseSettingsWritable = false, onSaveFirebaseSettings, students = [], payments = [], expenses = [], tlogs = [], uClasses = [], integrity, monthlySummaries = [], attendanceHistory, onTechnicalIssueTarget}: Props) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [showQR,   setShowQR]   = useState(false);
   const [cacheSize, setCacheSize] = useState('');
@@ -462,7 +463,19 @@ export default function SettingsTab({
           : syncState === 'fresh' ? 'Dữ liệu mới nhất'
             : 'Sẵn sàng';
 
-  const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs, integrity, monthlySummaries });
+  const healthRef = useRef<HTMLDivElement>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const checkAttendance = async () => {
+    if (!attendanceHistory || checking) return;
+    setChecking(true);
+    setCheckFailed(false);
+    try { await attendanceHistory.load(true); }
+    catch { setCheckFailed(true); }
+    finally { setChecking(false); }
+  };
+  // Deferred rows are unknown, never missing attendance.
+  const dataHealth = buildDataHealthReport({ students, classes: uClasses, payments, tlogs: attendanceHistory ? [] : tlogs, integrity, monthlySummaries });
   const healthIssues = dataHealth.issues.filter(issue => issue.count > 0);
   const technicalIssues = [
     ...settingIssues.map(issue => ({ key: `settings-${issue.label}`, label: issue.label, count: 1, tone: issue.tone, detail: issue.detail, remedy: 'Mở đúng nhóm cài đặt bên trên và bổ sung giá trị hợp lệ.' })),
@@ -484,6 +497,10 @@ export default function SettingsTab({
             <h2 style={{ margin: '4px 0 0', fontSize: isMobile ? 21 : 24, fontWeight: 950, color: '#0f172a' }}>Cài đặt</h2>
           </div>
           <div className="settings-command-actions" style={{ display: 'flex', justifyContent: isMobile ? 'stretch' : 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <Button size="sm" variant="outline" intent="neutral" onClick={() => {
+              healthRef.current?.focus({ preventScroll: true });
+              healthRef.current?.scrollIntoView({ block: 'start' });
+            }}>Dữ liệu cần kiểm tra{technicalIssues.length ? ' · ' + technicalIssues.length + ' nhóm' : ''}</Button>
             <InfoPill tone={gsOk === true ? 'green' : gsOk === false ? 'amber' : 'slate'}>{connText}</InfoPill>
             <InfoPill tone={syncState === 'cache' ? 'amber' : syncState === 'error' ? 'amber' : syncState === 'fresh' ? 'green' : 'blue'}>{syncText}</InfoPill>
             <Button intent="neutral" variant="outline" size="sm" icon={<RefreshCw size={13} />} loading={saving} onClick={handleLoadData}>Tải lại dữ liệu</Button>
@@ -545,11 +562,18 @@ export default function SettingsTab({
         </div>
       </SCard>
 
+      <div tabIndex={-1} ref={healthRef} style={{ scrollMarginTop: 80 }}>
       <SCard icon={DatabaseZap} title="Dữ liệu cần kiểm tra" accent={dataHealth.tone === 'danger' ? '#dc2626' : dataHealth.tone === 'warning' ? '#d97706' : '#059669'}>
         <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 12, lineHeight: 1.5 }}>Các vấn đề dữ liệu được gom tại đây để không làm gián đoạn màn nghiệp vụ. Mở từng nhóm để xem bản ghi liên quan và cách xử lý.</p>
-        {technicalIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Không có dữ liệu nào cần kiểm tra.</p> : <div style={{ display: 'grid', gap: 8 }}>{technicalIssues.map(issue => <TechnicalIssueCard key={issue.key} issue={issue} onOpen={onTechnicalIssueTarget} />)}</div>}
+        {attendanceHistory && <div style={{ marginBottom: 12, fontSize: 13 }}>
+          <p role="status">{checkFailed ? 'Chưa tải đủ lịch sử. Vui lòng thử lại.' : checking ? 'Đang tải lịch sử điểm danh…' : 'Chưa kiểm tra toàn bộ lịch sử điểm danh.'}</p>
+          <Button size="sm" variant="outline" loading={checking} onClick={checkAttendance}>{checkFailed ? 'Thử lại' : 'Kiểm tra điểm danh'}</Button>
+        </div>}
+        {!integrity?.financeReconciliation && <p style={{ fontSize: 13 }}>Chưa có biên bản đối soát học phí.</p>}
+        {technicalIssues.length === 0 ? <p style={{ margin: 0, color: '#047857', fontSize: 13, fontWeight: 800 }}>Chưa phát hiện vấn đề trong phần đã kiểm tra.</p> : <div style={{ display: 'grid', gap: 8 }}>{technicalIssues.map(issue => <TechnicalIssueCard key={issue.key} issue={issue} onOpen={onTechnicalIssueTarget} />)}</div>}
       </SCard>
 
+      </div>
       <details className="settings-advanced" style={{ border: '1px solid #e2e8f0', borderRadius: 10, background: 'white' }}>
         <summary style={{ padding: '12px 14px', fontSize: 13, fontWeight: 900, color: '#334155' }}>Hệ thống & dữ liệu</summary>
         <div style={{ borderTop: '1px solid #eef2f7', padding: 14, display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 10 }}>

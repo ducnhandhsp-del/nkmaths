@@ -1014,6 +1014,50 @@ export interface DataHealthReport {
   tone: DataHealthTone;
 }
 
+export function groupFinanceIssues(report?: CoreIntegritySummary['financeReconciliation']) {
+  const issueMeta: Record<string, { label: string; detail: string; remedy: string }> = {
+    PERIOD_OVERPAYMENT: { label: 'Kỳ học phí nộp vượt', detail: 'Tiền phân bổ sau hoàn lớn hơn khoản phải thu của kỳ.', remedy: 'Mở học phí học sinh, đối chiếu từng phiếu và kỳ. Owner chọn cách xử lý khoản vượt trước khi điều chỉnh.' },
+    PERIOD_AMOUNT_PAID_MISMATCH: { label: 'Tiền đã thu của kỳ chưa khớp phiếu', detail: 'Số đã thu lưu trên kỳ khác tổng phân bổ từ phiếu nguồn.', remedy: 'Đối chiếu phiếu nguồn và phân bổ của kỳ; lập phương án tính lại có kiểm soát phiên bản trước khi sửa.' },
+    PERIOD_BALANCE_MISMATCH: { label: 'Số dư kỳ học phí chưa khớp', detail: 'Số dư lưu trên kỳ khác khoản phải thu sau thu, hoàn và điều chỉnh.', remedy: 'Mở học phí học sinh, đối chiếu số phải thu, phân bổ, hoàn tiền và điều chỉnh rồi duyệt phương án sửa.' },
+    PAYMENT_MISSING_CYCLE: { label: 'Phiếu thu thiếu chu kỳ', detail: 'Phiếu thu đã xác nhận nhưng chưa gắn tuitionCycleId hợp lệ.', remedy: 'Bổ sung tuitionCycleId/tuitionCycleOrdinal từ chu kỳ thực tế của học sinh.' },
+    EFFECTIVE_CYCLE_MISSING: { label: 'Thiếu chu kỳ hiệu lực', detail: 'Phiếu thu hoặc điều chỉnh trỏ tới chu kỳ không tồn tại.', remedy: 'Kiểm tra studentId, tuitionCycleId và tạo/bổ sung đúng chu kỳ trước khi đối soát lại.' },
+    CYCLE_PAYMENT_MISMATCH: { label: 'Chu kỳ lệch phiếu thu', detail: 'paymentId trên chu kỳ không khớp phiếu thu đang tham chiếu.', remedy: 'Sửa liên kết paymentId của chu kỳ hoặc tuitionCycleId của phiếu thu.' },
+    ADJUSTED_AMOUNT_MISMATCH: { label: 'Lệch số tiền sau điều chỉnh', detail: 'Số tiền chu kỳ không khớp phiếu thu và các điều chỉnh đã xác nhận.', remedy: 'Kiểm tra amountDue, adjustedAmountDue và các dòng fee_adjustment.' },
+    NET_APPLIED_MISMATCH: { label: 'Lệch số tiền thực thu', detail: 'Số tiền thực phân bổ cho chu kỳ không khớp sau hoàn/điều chỉnh.', remedy: 'Kiểm tra netAppliedAmount, actualPaidAmount và các dòng refund.' },
+    ACCOUNT_OUTSTANDING_MISMATCH: { label: 'Lệch công nợ học sinh', detail: 'Tổng outstandingAmount của tài khoản không khớp các chu kỳ.', remedy: 'Mở hồ sơ học sinh, kiểm tra các chu kỳ và chạy lại đối soát tài chính.' },
+    ADJUSTMENT_NON_LIFO_REVERSAL: { label: 'Đảo điều chỉnh sai thứ tự', detail: 'Dòng reversal không đảo điều chỉnh mới nhất đang hiệu lực.', remedy: 'Kiểm tra adjustmentId/reversesAdjustmentId và tạo reversal đúng thứ tự LIFO.' },
+    REFUND_EXCEEDS_PAYMENT: { label: 'Hoàn tiền vượt phiếu thu', detail: 'Tổng hoàn tiền lớn hơn số tiền phiếu thu.', remedy: 'Kiểm tra amount của phiếu thu và các dòng refund liên quan.' },
+  };
+  const reconciliationRecords = (report?.issues || []).map(issue => {
+    const meta = issueMeta[issue.code] || { label: 'Dữ liệu học phí cần kiểm tra', detail: 'Kết quả đối soát cần được xác minh theo phiếu và kỳ thực tế.', remedy: 'Mở hồ sơ liên quan để đối chiếu dữ liệu nguồn và xác nhận phương án xử lý.' };
+    const paymentId = String(issue.paymentId || '').trim();
+    const studentId = String(issue.studentId || '').trim();
+    const cycleId = String(issue.effectiveCycleId || '').trim();
+    const periodId = String(issue.tuitionPeriodId || '').trim();
+    return {
+      issue,
+      meta,
+      record: {
+        label: periodId ? `Kỳ ${periodId} · HS ${studentId}` : paymentId ? `Phiếu ${paymentId}${studentId ? ` · HS ${studentId}` : ''}` : studentId ? `HS ${studentId}` : issue.code,
+        path: periodId ? `tuitionAccounts/${studentId}/periods/${periodId}` : paymentId ? `payments/${paymentId}${cycleId ? ` · tuitionAccounts/${studentId}/cycles/${cycleId}` : ''}` : studentId ? `tuitionAccounts/${studentId}${cycleId ? `/cycles/${cycleId}` : ''}` : 'financeReconciliations/(issue không có ID)',
+        target: paymentId
+          ? { type: 'payment', id: paymentId, view: 'detail' } as TechnicalIssueTarget
+          : studentId
+            ? { type: 'finance-student', id: studentId } as TechnicalIssueTarget
+            : { type: 'screen', screen: 'finance', sub: 'ledger' } as TechnicalIssueTarget,
+      },
+    };
+  });
+  const reconciliationIssues = Object.entries(reconciliationRecords.reduce<Record<string, { count: number; records: DataHealthRecord[]; meta: { label: string; detail: string; remedy: string } }>>((groups, item) => {
+    const group = groups[item.issue.code] || { count: 0, records: [], meta: item.meta };
+    group.count += 1;
+    group.records.push(item.record);
+    groups[item.issue.code] = group;
+    return groups;
+  }, {})).map(([code, group]) => ({ key: `finance-${code}`, label: group.meta.label, count: group.count, tone: group.meta.label.includes('vượt') || group.meta.label.includes('thiếu') || group.meta.label.includes('lệch') ? 'danger' as const : 'warning' as const, detail: `${group.meta.detail} ${group.count} mục cảnh báo trong kết quả đối soát${report?.reconciledAt || report?.createdAt ? ` ngày ${formatDate(String(report?.reconciledAt || report?.createdAt))}` : ' gần nhất (chưa rõ thời điểm)'}.`, remedy: group.meta.remedy, records: group.records }));
+  return reconciliationIssues;
+}
+
 export const buildDataHealthReport = ({
   students,
   classes,
@@ -1075,46 +1119,7 @@ export const buildDataHealthReport = ({
     path: `lessonSessions/${log.id || log.maBuoi || '(thiếu id)'}${suffix}`,
     target: log.id || log.maBuoi ? { type: 'lesson', id: String(log.id || log.maBuoi) } : { type: 'screen', screen: 'operations', sub: 'lessons' },
   });
-  const issueMeta: Record<string, { label: string; detail: string; remedy: string }> = {
-    PERIOD_OVERPAYMENT: { label: 'Kỳ học phí nộp vượt', detail: 'Tiền phân bổ sau hoàn lớn hơn khoản phải thu của kỳ.', remedy: 'Mở học phí học sinh, đối chiếu từng phiếu và kỳ. Owner chọn cách xử lý khoản vượt trước khi điều chỉnh.' },
-    PERIOD_AMOUNT_PAID_MISMATCH: { label: 'Tiền đã thu của kỳ chưa khớp phiếu', detail: 'Số đã thu lưu trên kỳ khác tổng phân bổ từ phiếu nguồn.', remedy: 'Đối chiếu phiếu nguồn và phân bổ của kỳ; lập phương án tính lại có kiểm soát phiên bản trước khi sửa.' },
-    PERIOD_BALANCE_MISMATCH: { label: 'Số dư kỳ học phí chưa khớp', detail: 'Số dư lưu trên kỳ khác khoản phải thu sau thu, hoàn và điều chỉnh.', remedy: 'Mở học phí học sinh, đối chiếu số phải thu, phân bổ, hoàn tiền và điều chỉnh rồi duyệt phương án sửa.' },
-    PAYMENT_MISSING_CYCLE: { label: 'Phiếu thu thiếu chu kỳ', detail: 'Phiếu thu đã xác nhận nhưng chưa gắn tuitionCycleId hợp lệ.', remedy: 'Bổ sung tuitionCycleId/tuitionCycleOrdinal từ chu kỳ thực tế của học sinh.' },
-    EFFECTIVE_CYCLE_MISSING: { label: 'Thiếu chu kỳ hiệu lực', detail: 'Phiếu thu hoặc điều chỉnh trỏ tới chu kỳ không tồn tại.', remedy: 'Kiểm tra studentId, tuitionCycleId và tạo/bổ sung đúng chu kỳ trước khi đối soát lại.' },
-    CYCLE_PAYMENT_MISMATCH: { label: 'Chu kỳ lệch phiếu thu', detail: 'paymentId trên chu kỳ không khớp phiếu thu đang tham chiếu.', remedy: 'Sửa liên kết paymentId của chu kỳ hoặc tuitionCycleId của phiếu thu.' },
-    ADJUSTED_AMOUNT_MISMATCH: { label: 'Lệch số tiền sau điều chỉnh', detail: 'Số tiền chu kỳ không khớp phiếu thu và các điều chỉnh đã xác nhận.', remedy: 'Kiểm tra amountDue, adjustedAmountDue và các dòng fee_adjustment.' },
-    NET_APPLIED_MISMATCH: { label: 'Lệch số tiền thực thu', detail: 'Số tiền thực phân bổ cho chu kỳ không khớp sau hoàn/điều chỉnh.', remedy: 'Kiểm tra netAppliedAmount, actualPaidAmount và các dòng refund.' },
-    ACCOUNT_OUTSTANDING_MISMATCH: { label: 'Lệch công nợ học sinh', detail: 'Tổng outstandingAmount của tài khoản không khớp các chu kỳ.', remedy: 'Mở hồ sơ học sinh, kiểm tra các chu kỳ và chạy lại đối soát tài chính.' },
-    ADJUSTMENT_NON_LIFO_REVERSAL: { label: 'Đảo điều chỉnh sai thứ tự', detail: 'Dòng reversal không đảo điều chỉnh mới nhất đang hiệu lực.', remedy: 'Kiểm tra adjustmentId/reversesAdjustmentId và tạo reversal đúng thứ tự LIFO.' },
-    REFUND_EXCEEDS_PAYMENT: { label: 'Hoàn tiền vượt phiếu thu', detail: 'Tổng hoàn tiền lớn hơn số tiền phiếu thu.', remedy: 'Kiểm tra amount của phiếu thu và các dòng refund liên quan.' },
-  };
-  const reconciliationRecords = (integrity?.financeReconciliation?.issues || []).map(issue => {
-    const meta = issueMeta[issue.code] || { label: 'Dữ liệu học phí cần kiểm tra', detail: 'Kết quả đối soát cần được xác minh theo phiếu và kỳ thực tế.', remedy: 'Mở hồ sơ liên quan để đối chiếu dữ liệu nguồn và xác nhận phương án xử lý.' };
-    const paymentId = String(issue.paymentId || '').trim();
-    const studentId = String(issue.studentId || '').trim();
-    const cycleId = String(issue.effectiveCycleId || '').trim();
-    const periodId = String(issue.tuitionPeriodId || '').trim();
-    return {
-      issue,
-      meta,
-      record: {
-        label: periodId ? `Kỳ ${periodId} · HS ${studentId}` : paymentId ? `Phiếu ${paymentId}${studentId ? ` · HS ${studentId}` : ''}` : studentId ? `HS ${studentId}` : issue.code,
-        path: periodId ? `tuitionAccounts/${studentId}/periods/${periodId}` : paymentId ? `payments/${paymentId}${cycleId ? ` · tuitionAccounts/${studentId}/cycles/${cycleId}` : ''}` : studentId ? `tuitionAccounts/${studentId}${cycleId ? `/cycles/${cycleId}` : ''}` : 'financeReconciliations/(issue không có ID)',
-        target: paymentId
-          ? { type: 'payment', id: paymentId, view: 'detail' } as TechnicalIssueTarget
-          : studentId
-            ? { type: 'finance-student', id: studentId } as TechnicalIssueTarget
-            : { type: 'screen', screen: 'finance', sub: 'ledger' } as TechnicalIssueTarget,
-      },
-    };
-  });
-  const reconciliationIssues = Object.entries(reconciliationRecords.reduce<Record<string, { count: number; records: DataHealthRecord[]; meta: { label: string; detail: string; remedy: string } }>>((groups, item) => {
-    const group = groups[item.issue.code] || { count: 0, records: [], meta: item.meta };
-    group.count += 1;
-    group.records.push(item.record);
-    groups[item.issue.code] = group;
-    return groups;
-  }, {})).map(([code, group]) => ({ key: `finance-${code}`, label: group.meta.label, count: group.count, tone: group.meta.label.includes('vượt') || group.meta.label.includes('thiếu') || group.meta.label.includes('lệch') ? 'danger' as const : 'warning' as const, detail: `${group.meta.detail} ${group.count} mục cảnh báo trong kết quả đối soát${integrity?.financeReconciliation?.reconciledAt || integrity?.financeReconciliation?.createdAt ? ` ngày ${formatDate(String(integrity?.financeReconciliation?.reconciledAt || integrity?.financeReconciliation?.createdAt))}` : ' gần nhất (chưa rõ thời điểm)'}.`, remedy: group.meta.remedy, records: group.records }));
+  const reconciliationIssues = groupFinanceIssues(integrity?.financeReconciliation);
   const snapshotIssues = monthlySummaries.filter(row => row.domain === 'tuition_debt' && row.quality === 'best_effort');
   const snapshotRecords = snapshotIssues.flatMap(row => {
     const monthKey = String(row.monthKey || '(không rõ tháng)');

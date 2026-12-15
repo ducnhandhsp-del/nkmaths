@@ -1,3 +1,4 @@
+import { FinanceCheck } from './FinanceCheck';
 ﻿/**
  * FinanceTab.tsx — v29.0
  * ✅ Áp layout compact kiểu Lớp & Học sinh: header + subtab + filter row
@@ -49,6 +50,9 @@ interface Props {
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   baseTuition: number; schoolYear: string; tuitionDueDay: number;
   canCreateDocuments: boolean;
+  onIssueTarget: (target: import('./types').TechnicalIssueTarget) => void;
+  reconciliationReady: boolean;
+  cachedAt?: string;
   canReconcile: boolean;
   reconciliation?: FinanceReconciliationSummary;
   reconciliationBusy?: boolean;
@@ -165,7 +169,7 @@ export default function FinanceTab({
   payments, expenses, students, uClasses, tlogs, tuitionPeriods = [], tuitionAgreements = [],
   curMo, curYr, qF, setQF, fMo, setFMo, fTch, setFTch, fFC, setFFC, fSt, setFSt,
   pgF, setPgF, baseTuition,
-  canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
+  onIssueTarget, reconciliationReady, cachedAt, canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
   onReconcile,
   onViewInvoice, onViewFinance, onShowFAB, onViewExpense,
 }: Props) {
@@ -819,8 +823,13 @@ export default function FinanceTab({
   const expenseEmptySub = 'Thử đổi tháng hoặc người chi.';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="finance-workspace" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <style>{`
+        .finance-tab-row{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0}
+        .finance-tab-row>.ltn-tab-strip{flex-shrink:1!important}
+        @media(max-width:767px){.finance-tab-row{width:100%;justify-content:space-between}.finance-tab-row>.ltn-tab-strip button{padding-inline:8px!important}}
+        @media(max-width:365px){.finance-tab-row>.ltn-tab-strip button{padding-inline:5px!important;font-size:12px!important}}
+        @media(min-width:768px){.finance-workspace .ltn-actionable-kpi{min-height:76px!important;padding:10px 12px!important}}
         .finance-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         .finance-toolbar-filters select{min-width:96px}
         .finance-mobile-only{display:none}
@@ -838,16 +847,19 @@ export default function FinanceTab({
       <PageToolbar
         title={<h2 className="ltn-page-toolbar-title" style={{ fontSize: 22, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.04em', margin: 0 }}>{finSub === 'debt' ? 'Công nợ' : finSub === 'ledger' ? 'Phiếu thu' : 'Phiếu chi'}</h2>}
         hideActionsOnMobile
-        actions={(canCreateDocuments || canReconcile) ? (
+        actions={canCreateDocuments ? (
           <div style={{ display: 'flex', gap: 8 }}>
-            {canReconcile && <Button intent="neutral" variant="outline" size="sm" loading={reconciliationBusy} onClick={onReconcile}>Đối soát</Button>}
             {canCreateDocuments && <Button intent={finSub === 'expense' ? 'danger' : 'success'} size="sm" icon={<Plus size={13} />} onClick={() => onShowFAB(finSub === 'expense' ? 'expense' : 'income')}>
               {finSub === 'expense' ? 'Thêm phiếu chi' : 'Thêm phiếu thu'}
             </Button>}
           </div>
         ) : undefined}
       >
-        {financeTabs}
+        <div className="finance-tab-row">
+          {financeTabs}
+          {finSub === 'debt' && canReconcile && <FinanceCheck report={reconciliation} ready={reconciliationReady}
+            cachedAt={cachedAt} busy={reconciliationBusy} run={onReconcile} onOpen={onIssueTarget} />}
+        </div>
         <div className="finance-toolbar-filters">{financeFilterRow}</div>
       </PageToolbar>
 
@@ -856,7 +868,7 @@ export default function FinanceTab({
           <ActionableKpi
             icon={TrendingUp}
             value={<MoneyText value={collectedAmount} compact tone="success" />}
-            label={`Đã thu T${selectedDebtMonth.m}/${selectedDebtMonth.y}`}
+            label={`Thu trong T${selectedDebtMonth.m}/${selectedDebtMonth.y}`}
             sub={`${selectedMonthPayments.length} phiếu theo ngày thu`}
             tone="success"
             onClick={() => { setLFilterMo(`${String(selectedDebtMonth.m).padStart(2, '0')}/${selectedDebtMonth.y}`); setLFilterCls(fFC); setLedgerQuery(qF); setFinanceSubtab?.('ledger'); }}
@@ -865,7 +877,7 @@ export default function FinanceTab({
           <ActionableKpi
             icon={Wallet}
             value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
-            label="Tổng cần thu"
+            label={debtPeriodValue ? "Cần thu theo kỳ" : "Cần thu tất cả kỳ"}
             sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
             tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
           />

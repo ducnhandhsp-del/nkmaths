@@ -318,11 +318,11 @@ export const BottomNav = memo(({ active, set, isDesktop }: {
       {BOTTOM_NAV_ITEMS.map(({ id, shortLabel = '', icon: Icon }) => {
         const isActive = active === id;
         return (
-          <button key={id} onClick={() => set(id)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, padding: '8px 4px 7px', minHeight: 64, background: 'none', border: 'none', cursor: 'pointer', color: isActive ? '#6366f1' : '#94a3b8', transition: 'color 0.15s' }}>
+          <button key={id} aria-current={isActive ? "page" : undefined} onClick={() => set(id)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, padding: '8px 4px 7px', minHeight: 64, background: 'none', border: 'none', cursor: 'pointer', color: isActive ? '#6366f1' : '#94a3b8', transition: 'color 0.15s' }}>
             <span style={{ width: 32, height: 24, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isActive ? '#eef2ff' : 'transparent', transition: 'background 0.15s' }}>
               <Icon size={16} color={isActive ? '#6366f1' : '#94a3b8'} />
             </span>
-            <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'uppercase', whiteSpace: 'nowrap', color: isActive ? '#6366f1' : '#94a3b8' }}>{shortLabel || id}</span>
+            <span style={{ fontSize: 'clamp(10px,2.8vw,11px)', fontWeight: 700, whiteSpace: 'nowrap', color: isActive ? '#4338ca' : '#475569' }}>{shortLabel || id}</span>
           </button>
         );
       })}

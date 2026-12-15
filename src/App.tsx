@@ -642,7 +642,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const { history } = appData;
   const summaryScreen = screen === 'reports' || (screen === 'training' && trainingSubtab === 'students');
   const fullHistory = !!history && (
-    (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance')
+    (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance' && screen !== 'settings')
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
     || !!(vFinance || vDiary || showPayment || showDiary || showStudent
       || showClass || showBulkXfer));
@@ -853,6 +853,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   baseTuition={baseTuition} schoolYear={schoolYear} tuitionDueDay={tuitionDueDay}
                    canCreateDocuments={financeCanCreate}
                    canReconcile={financeCanReconcile}
+                  onIssueTarget={openTechnicalIssueTarget}
+                  reconciliationReady={liveReady && syncState === 'fresh' && !writesLocked}
+                  cachedAt={syncState === 'cache' ? cacheMeta?.cachedAt : undefined}
                   reconciliation={integrity?.financeReconciliation}
                   reconciliationBusy={d.isSaving('reconciliation')}
                   onReconcile={d.handleReconcileFinance}
@@ -903,6 +906,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             {screen === 'settings' && (
               <ErrorBoundary fallbackLabel="Cài đặt">
                 <SettingsTab
+                  attendanceHistory={history}
                   baseTuition={baseTuition} setBaseTuition={setBaseTuition}
                   schoolYear={schoolYear}   setSchoolYear={setSchoolYear}
                   tuitionDueDay={tuitionDueDay} setTuitionDueDay={setTuitionDueDay}

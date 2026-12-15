@@ -600,7 +600,7 @@ export default function OperationsTab({
               <>
                 {!locked && (
                   <Button intent="success" variant="outline" size="sm" icon={<Plus size={13} />} onClick={() => onAddDiary(row.slot.classId, row.slot.isoDate, row.slot.caDay)}>
-                    Ghi buổi
+                    Ghi buổi học
                   </Button>
                 )}
                 <Button intent="warning" variant="outline" size="sm" icon={<CalendarX size={13} />} onClick={() => markScheduleOff(row)}>
@@ -907,9 +907,9 @@ export default function OperationsTab({
       {sub === 'schedule' && (
         <>
           <div className="ops-period-control">
-            <button type="button" className="ops-period-button" onClick={() => setScheduleMonth(value => addMonthsToKey(value, -1))}>‹</button>
+            <button type="button" aria-label="Tháng trước" className="ops-period-button" onClick={() => setScheduleMonth(value => addMonthsToKey(value, -1))}>‹</button>
             <span className="ops-period-label">{scheduleMonthLabel}</span>
-            <button type="button" className="ops-period-button" onClick={() => setScheduleMonth(value => addMonthsToKey(value, 1))}>›</button>
+            <button type="button" aria-label="Tháng sau" className="ops-period-button" onClick={() => setScheduleMonth(value => addMonthsToKey(value, 1))}>›</button>
           </div>
           <ResponsiveDataViews
             desktop={<>{scheduleMonth !== currentMonth && <Button size="sm" intent="neutral" variant="outline" onClick={() => setScheduleMonth(currentMonth)}>Tháng này</Button>}<Select value={scheduleClass} onChange={setScheduleClass} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} /></>}
@@ -942,7 +942,7 @@ export default function OperationsTab({
   const lessonsEmptySub = 'Thử đổi tháng hoặc lớp.';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className={sub === 'schedule' ? 'ops-schedule' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <style>{`
         .ops-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         .ops-period-control{display:flex;align-items:center;gap:4px;border:1px solid #e2e8f0;padding:3px 7px;border-radius:8px;background:white}
@@ -950,6 +950,18 @@ export default function OperationsTab({
         .ops-period-button:hover{background:#f1f5f9;color:#0f172a}
         .ops-period-label{font-size:12px;font-weight:900;color:#0f172a;min-width:76px;text-align:center;white-space:nowrap}
         @media(max-width:767px){
+          .ops-schedule{gap:5px!important}
+          .ops-schedule .ltn-page-toolbar{padding:6px 10px!important;gap:5px!important}
+          .ops-schedule .ltn-page-toolbar-controls{gap:5px!important}
+          .ops-period-control{padding-inline:2px;gap:0}
+          .ops-period-label{min-width:0;flex:1}
+          .ops-period-button{flex-shrink:0}
+          .ops-schedule .ltn-actionable-kpi{min-height:40px!important;padding:4px 6px!important}
+          .ops-schedule .ltn-actionable-kpi-icon{display:none!important}
+          .ops-schedule .ltn-actionable-kpi>span:nth-child(2){display:flex;align-items:center;gap:6px}
+          .ops-schedule .ltn-actionable-kpi-value{flex-shrink:0}
+          .ops-schedule .ltn-actionable-kpi-label{margin-top:0!important;font-size:11px!important}
+          .ops-schedule .ltn-actionable-kpi-grid{gap:4px!important}
           .ops-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
           .ops-period-control{justify-content:space-between}
           .ops-toolbar-filters > *{width:100%!important;min-width:0!important}
@@ -1025,7 +1037,7 @@ export default function OperationsTab({
                       ) : (
                         <>
                           {!locked && (
-                            <MobileRecordTextAction title="Ghi buổi" tone="success" onClick={() => onAddDiary(row.slot.classId, row.slot.isoDate, row.slot.caDay)}>
+                            <MobileRecordTextAction title="Ghi buổi học" tone="success" onClick={() => onAddDiary(row.slot.classId, row.slot.isoDate, row.slot.caDay)}>
                               Ghi
                             </MobileRecordTextAction>
                           )}

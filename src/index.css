@@ -1421,3 +1421,9 @@ body.font-fallback select {
   .ltn-finance-record-footer > .ltn-finance-icon-action { flex: 0 0 44px; width: 44px; height: 44px; }
   .ltn-finance-cycle-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+@media (max-width: 365px) {
+  .ltn-tab-strip { gap: 4px !important; }
+  .ltn-tab-strip button { padding-inline: 6px !important; font-size: 12px !important; }
+  .ltn-bnav button { padding-inline: 1px !important; }
+}

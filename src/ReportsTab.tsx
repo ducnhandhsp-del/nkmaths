@@ -394,7 +394,8 @@ export default function ReportsTab({
         .report-toolbar-actions button{min-width:54px;justify-content:center}
         @media(max-width:767px){
           .report-toolbar-row{width:100%;display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important}
-          .report-period-picker{justify-self:start;flex:none;min-width:max-content}
+          .report-period-picker button{min-width:40px;min-height:40px}
+          .report-period-picker{justify-self:start;flex-wrap:wrap;min-width:0;max-width:100%}
           .report-toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:100%;min-width:0;gap:8px;overflow:visible}
           .report-as-of-picker{grid-column:1 / -1;justify-content:space-between;white-space:normal!important;min-width:0}
           .report-as-of-picker input{min-width:0;max-width:150px;flex:0 1 150px}
@@ -417,11 +418,12 @@ export default function ReportsTab({
       >
         <div className="report-toolbar-row" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
           <div className="report-period-picker" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'white', border: '1px solid #e2e8f0', padding: '4px 8px', borderRadius: 10 }}>
-            <button type="button" onClick={prevMonth} style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
+            <span style={{fontSize:12,fontWeight:700}}>Tháng báo cáo</span>
+            <button type="button" aria-label="Tháng trước" onClick={prevMonth} style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
               <ChevronLeft size={13} color="#64748b" />
             </button>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', minWidth: 78, textAlign: 'center', whiteSpace: 'nowrap' }}>T{filterMo}/{filterYr}</span>
-            <button type="button" onClick={nextMonth} style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', minWidth: 62, textAlign: 'center', whiteSpace: 'nowrap' }}>T{filterMo}/{filterYr}</span>
+            <button type="button" aria-label="Tháng sau" onClick={nextMonth} style={{ width: 26, height: 26, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, flexShrink: 0 }}>
               <ChevronRight size={13} color="#64748b" />
             </button>
             {!isCurrentPeriod && (
@@ -432,12 +434,12 @@ export default function ReportsTab({
           </div>
           <div className="report-toolbar-actions">
             <label className="report-as-of-picker" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 800, color: '#475569', whiteSpace: 'nowrap' }}>
-              <span className="report-as-of-label">Ngày đối soát công nợ</span>
-              <input type="date" value={tuitionAsOfDate} max={todayBusinessIso()} onChange={event => { if (event.target.value && event.target.value <= todayBusinessIso()) setTuitionAsOfDate(event.target.value); }} aria-label="Ngày đối soát công nợ học phí" style={{ height: 32, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 7px', fontSize: 12, color: '#0f172a', background: '#fff' }} />
+              <span className="report-as-of-label">Công nợ tính đến ngày</span>
+              <input type="date" value={tuitionAsOfDate} max={todayBusinessIso()} onChange={event => { if (event.target.value && event.target.value <= todayBusinessIso()) setTuitionAsOfDate(event.target.value); }} aria-label="Công nợ tính đến ngày" style={{ height: 32, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 7px', fontSize: 12, color: '#0f172a', background: '#fff' }} />
             </label>
-            <Button intent="success" size="sm" icon={<Download size={13} />} onClick={handleExport}>CSV</Button>
+            <Button intent="success" size="sm" icon={<Download size={13} />} onClick={handleExport}>Xuất CSV</Button>
             <Button intent="neutral" size="sm" icon={<Printer size={13} />} onClick={() => window.print()}>
-              In T{filterMo}
+              In báo cáo
             </Button>
           </div>
         </div>

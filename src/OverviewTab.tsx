@@ -382,7 +382,7 @@ export default function OverviewTab({
         style={{ minWidth: 82, height: 34, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '0 12px', borderRadius: 10, border: '1px solid #4f46e5', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 900, cursor: 'pointer', boxShadow: '0 8px 20px rgba(79,70,229,.22)' }}
       >
         <Plus size={14} />
-        Thêm
+        Thêm nhanh
       </button>
       {quickOpen && (
         <div style={{ position: 'absolute', top: 40, right: 0, zIndex: 20, width: 178, padding: 6, borderRadius: 12, border: '1px solid #e2e8f0', background: '#fff', boxShadow: '0 18px 42px rgba(15,23,42,.16)', display: 'grid', gap: 4 }}>
