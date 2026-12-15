@@ -13,11 +13,13 @@ const SLOGANS = [
 ];
 
 export default function LoadingScreen({
+  message,
   error,
   onRetry,
   secondaryActionLabel,
   onSecondaryAction,
 }: {
+  message?: string;
   error?: string;
   onRetry?: () => void;
   secondaryActionLabel?: string;
@@ -158,7 +160,7 @@ export default function LoadingScreen({
           animation: 'fadeInUp 0.5s ease-out',
         }}
       >
-        {slogan}
+        {message || slogan}
       </h2>
 
       <p

@@ -1,3 +1,4 @@
+import { loadLessonWindow } from './attendanceWindow';
 import type { RefreshRun } from './coreRefresh';
 import type { Firestore } from 'firebase/firestore';
 import { getAdminFirestore } from '../../../firebase/firestore';
@@ -17,6 +18,7 @@ export type FirebaseAdminCoreSnapshot = {
   tv: Row[];
   uCls: Row[];
   logs: Row[];
+  history?: { month: number; count: number; load: () => Promise<Row[]> };
   py: Row[];
   ex: Row[];
   fa: Row[];
@@ -64,7 +66,7 @@ export async function readCollectionPages(
   db: Firestore,
   collectionPath: string,
   requestedPageSize = PAGE_SIZES[collectionPath.split('/').at(-1) || ''] || DEFAULT_PAGE_SIZE,
-  run?: RefreshRun,
+  run?: Pick<RefreshRun, 'page'>,
 ): Promise<Row[]> {
   const { collection, documentId, getDocs, getDocsFromServer, limit, orderBy, query, startAfter } = await import('firebase/firestore');
   const pageSize = Math.max(1, Math.min(DEFAULT_PAGE_SIZE, requestedPageSize));
@@ -203,6 +205,7 @@ export function mapFirebaseFinanceAdjustment(item: Row): Row {
 export async function loadFirebaseAdminCore(
   config: FirebaseClientConfig = readFirebaseClientConfig(),
   run?: RefreshRun,
+  month?: number,
 ): Promise<FirebaseAdminCoreSnapshot> {
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
@@ -278,9 +281,15 @@ export async function loadFirebaseAdminCore(
     });
   const studentNames = new Map(students.map(item => [String(item.id), String(item.name || '')]));
 
-  const logs = await Promise.all(lessonDocs.filter(lesson => lesson.status !== 'voided').map(async lesson => {
-    const fetchAttendance = () => read(`lessonSessions/${lesson.id}/attendance`);
-    const attendance = run ? await run.attendance(lesson, fetchAttendance) : await fetchAttendance();
+  const historyCounts = { pages: 0, serverDocs: 0 };
+  const { logs, history } = await loadLessonWindow(lessonDocs, async (lesson, phase) => {
+    const path = `lessonSessions/${lesson.id}/attendance`;
+    const fetchAttendance = () => read(path);
+    const attendance = phase === 'header' ? [] : phase === 'history'
+      ? await readCollectionPages(db, path, undefined, {
+          page(size) { historyCounts.pages++; historyCounts.serverDocs += size; },
+        })
+      : run ? await run.attendance(lesson, fetchAttendance) : await fetchAttendance();
     const attendanceList = attendance.map(item => ({
       maHS: item.studentId || item.id,
       tenHS: studentNames.get(String(item.studentId || item.id)) || '',
@@ -314,7 +323,7 @@ export async function loadFirebaseAdminCore(
       createdAt: lesson.createdAt,
       updatedAt: lesson.updatedAt,
     };
-  }));
+  }, month);
 
   const adjustments = adjustmentDocs.map(mapFirebaseFinanceAdjustment);
   const adjustmentsByPayment = new Map<string, Row[]>();
@@ -416,6 +425,24 @@ export async function loadFirebaseAdminCore(
     tv: teachers,
     uCls: classes,
     logs,
+    ...(history && { history: { ...history, async load() {
+      const start = performance.now();
+      const before = { ...historyCounts };
+      let ok = false;
+      try {
+        const complete = await history.load();
+        ok = true;
+        return complete;
+      } finally {
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nk:attendance-read', {
+          detail: {
+            ok, ms: performance.now() - start,
+            pages: historyCounts.pages - before.pages,
+            serverDocs: historyCounts.serverDocs - before.serverDocs,
+          },
+        }));
+      }
+    } } }),
     py: payments,
     ex: expenses,
     fa: adjustments,

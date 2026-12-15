@@ -21,6 +21,7 @@ import { buildChartData, getPaymentCollectorName, isConfirmedExpense, isConfirme
 import { RULES } from './rules';
 import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
+import { overviewMonth } from './data/adapters/firebase/attendanceWindow';
 import { CoreRefresh } from './data/adapters/firebase/coreRefresh';
 import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
 import { compareAdminSnapshots } from './data/shadow/adminShadow';
@@ -453,6 +454,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
   ));
   const [session] = useState(() => new CoreRefresh());
+  const [history, setHistory] = useState<{ month: number; load: () => Promise<void> } | null>(null);
+  const historyToken = useRef(0);
   const mounted = useRef(true);
   const revision = useRef(0);
   const hasInitialData = hasCacheData(initialCache);
@@ -505,6 +508,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
   useEffect(() => { teacherListRef.current = teacherList; }, [teacherList]);
 
   const applyCache = useCallback((cache: CachePayload, source: CacheMeta['source'] = 'cache') => {
+    historyToken.current++;
+    setHistory(null);
     setStudents(cache.hs || []);
     setPayments(cache.py || []);
     setExpenses(cache.ex || []);
@@ -574,7 +579,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
         raw = firebase;
         source = shadow.matched ? 'shadow' : 'firebase';
       } else {
-        raw = await loadFirebaseAdminCore(backendConfig, run);
+        raw = await loadFirebaseAdminCore(backendConfig, run,
+          run && reason === 'boot' ? overviewMonth(new Date()) : undefined);
         source = 'firebase';
       }
       if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
@@ -638,25 +644,43 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
       };
       setCacheMeta(meta);
 
-      /* FIX D2: cache gộp tất cả → 1 nguồn thống nhất */
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(buildCachePayload({
-          hs, py, ex, fa, cls, logs,
-          teachers: newTeachers,
-          materials: newMaterials,
-          leaveRequests: newLeaves,
-          monthlySummaries: newMonthlySummaries,
-          appSettings: newAppSettings,
-          tuitionAgreements: newTuitionAgreements,
-          tuitionPeriods: newTuitionPeriods,
-          integrity: newIntegrity,
-          meta,
-        })));
-        /* Backward compat: vẫn giữ key riêng */
-        if (newTeachers.length  > 0) localStorage.setItem('ltn-teachers',  JSON.stringify(newTeachers));
-        if (newMaterials.length > 0) localStorage.setItem('ltn-materials', JSON.stringify(newMaterials));
-        if (newLeaves.length    > 0) localStorage.setItem('ltn-leaves',    JSON.stringify(newLeaves));
-      } catch {}
+      // A partial overview must never replace a complete offline snapshot.
+      const saveComplete = (logs: any[]) => {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(buildCachePayload({
+            hs, py, ex, fa, cls, logs,
+            teachers: newTeachers,
+            materials: newMaterials,
+            leaveRequests: newLeaves,
+            monthlySummaries: newMonthlySummaries,
+            appSettings: newAppSettings,
+            tuitionAgreements: newTuitionAgreements,
+            tuitionPeriods: newTuitionPeriods,
+            integrity: newIntegrity,
+            meta,
+          })));
+          /* Backward compat: vẫn giữ key riêng */
+          if (newTeachers.length  > 0) localStorage.setItem('ltn-teachers',  JSON.stringify(newTeachers));
+          if (newMaterials.length > 0) localStorage.setItem('ltn-materials', JSON.stringify(newMaterials));
+          if (newLeaves.length    > 0) localStorage.setItem('ltn-leaves',    JSON.stringify(newLeaves));
+        } catch {}
+      };
+      const token = ++historyToken.current;
+      const pending = run && reason === 'boot' ? raw.history : undefined;
+      if (pending) {
+        setHistory({ month: pending.month, async load() {
+          const full = await pending.load();
+          if (!mounted.current || token !== historyToken.current) return;
+          const complete = txLogs(full, tl);
+          historyToken.current++;
+          setTlogs(complete);
+          setHistory(null);
+          saveComplete(complete);
+        } });
+      } else {
+        setHistory(null);
+        saveComplete(logs);
+      }
 
     } catch (err: any) {
       if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
@@ -713,6 +737,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
       cancelled = true;
       mounted.current = false;
       revision.current++;
+      historyToken.current++;
       session.clear();
     };
   }, [loadData, session]);
@@ -780,7 +805,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     students, uClasses, payments, expenses, financeAdjustments, tlogs,
     teachers, leaveRequests, materials, summary, integrity, monthlySummaries, appSettings, tuitionAgreements, tuitionPeriods,
     loading, gsOk, loadData, cacheMeta, syncState, initialLoadError,
-    liveReady: backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase'),
+    history,
+    liveReady: !history && (backendConfig.profile !== 'firebase' || (gsOk === true && syncState === 'fresh' && cacheMeta?.source === 'firebase')),
     setStudents, setUClasses, setPayments, setExpenses, setTlogs,
     setTeachers, setMaterials, setLeaveRequests,
     /* FIX S1+S3+D4: refs return trực tiếp */

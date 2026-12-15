@@ -637,6 +637,29 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     },
   ], [d.setEditClass, d.setEditExpense, d.setEditPayment, d.setEditStudent, goFinance, goOperations, goTraining, handleAddDiary]);
 
+  // Only Overview can consume month-scoped logs. Guard deep links, quick
+  // actions and rollover before mounting a consumer of an older month.
+  const { history } = appData;
+  const needsHistory = !!history && (screen !== 'overview'
+    || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
+    || !!(vStudent || vFinance || vDiary || showPayment || showDiary || showStudent
+      || showClass || showExpense || showBulkXfer));
+  const [failedHistory, setFailedHistory] = useState<typeof history>(null);
+  useEffect(() => {
+    if (!history || !needsHistory || failedHistory === history) return;
+    let active = true;
+    void history.load().catch(() => { if (active) setFailedHistory(history); });
+    return () => { active = false; };
+  }, [history, needsHistory, failedHistory]);
+
+  if (needsHistory) return (
+    <LoadingScreen
+      message="Đang tải đầy đủ lịch sử điểm danh…"
+      error={failedHistory === history ? 'Chưa tải đủ lịch sử điểm danh. Vui lòng kiểm tra kết nối và thử lại.' : undefined}
+      onRetry={() => setFailedHistory(null)}
+    />
+  );
+
   if (loading) {
     return (
       <LoadingScreen
