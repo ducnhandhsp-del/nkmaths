@@ -209,6 +209,7 @@ function InsightItem({
 }
 
 interface Props {
+  attention?: React.ReactNode;
   students: Student[];
   payments: Payment[];
   expenses?: Expense[];
@@ -229,6 +230,7 @@ interface Props {
 }
 
 export default function OverviewTab({
+  attention,
   students,
   payments,
   expenses = [],
@@ -370,9 +372,9 @@ export default function OverviewTab({
       unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
       missingTeacher > 0 && { id: 'teacher', tone: '#ef4444', title: `${missingTeacher} lớp thiếu giáo viên`, sub: 'Cần phân công giáo viên', onClick: () => goTraining('classes') },
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
-      frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },
+      !attention && frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },
     ].filter(Boolean) as { id: string; tone: string; title: string; sub: React.ReactNode; onClick: () => void }[];
-  }, [activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
+  }, [attention, activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
 
   const renderQuickAdd = (className: string) => (
     <div className={className} style={{ position: 'relative' }}>
@@ -496,6 +498,7 @@ export default function OverviewTab({
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 14 }}>
+        {attention}
         <Panel className="overview-panel" style={{ minHeight: 210 }}>
           <SectionTitle title="Việc cần xử lý" />
           {workItems.length === 0 ? (

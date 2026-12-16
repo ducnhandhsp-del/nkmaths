@@ -63,10 +63,11 @@ export async function invokeAdminCallable<TPayload, TResult>(
   config: FirebaseClientConfig,
   name: string,
   payload: TPayload,
+  timeout = ADMIN_CALLABLE_TIMEOUT_MS,
 ): Promise<TResult> {
   const functions = await getFirebaseFunctions('admin', config);
   const { httpsCallable } = await import('firebase/functions');
-  const callable = httpsCallable<TPayload, TResult>(functions, name, { timeout: ADMIN_CALLABLE_TIMEOUT_MS });
+  const callable = httpsCallable<TPayload, TResult>(functions, name, { timeout });
   return invokeAdminCallableWith<TResult>({
     ensureAccess: forceTokenRefresh => prepareAdminFirebaseCallable(config, forceTokenRefresh),
     invoke: async () => (await callable(payload)).data,

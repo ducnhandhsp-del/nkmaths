@@ -28,6 +28,10 @@ import { useAppData } from './useAppData';
 import { useDomains } from './useDomains';
 import { useRoomRental } from './useRoomRental';
 import { useScores } from './useScores';
+import { createJournalApi } from './studentJournal';
+import { createMonthlyReader } from './MonthlyDrafts';
+import { useAttention, AttentionList, AttentionSettings } from './Attention';
+import { normalizeClassCode } from './helpers';
 
 import { StudentModal, StudentDetailModal } from './ModalStudent';
 import { ClassModal, BulkTransferModal } from './ModalClass';
@@ -213,6 +217,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
   const firebaseAdminWrite = useMemo(() => backendConfig.enabled ? createAdminWriteBridge(backendConfig) : undefined, [backendConfig]);
   const firebaseScoresWrite = useMemo(() => backendConfig.enabled ? createScoresWriteBridge(backendConfig) : undefined, [backendConfig]);
+  const journalApi = useMemo(() => backendConfig.profile === 'firebase' && firebaseAccount?.uid
+    ? createJournalApi(backendConfig) : undefined, [backendConfig, firebaseAccount?.uid]);
+  const monthlyReader = useMemo(() => journalApi ? createMonthlyReader(backendConfig) : undefined, [journalApi, backendConfig]);
   const firebaseReportsWrite = useMemo(() => backendConfig.enabled ? createReportsWriteBridge(backendConfig) : undefined, [backendConfig]);
 
   useEffect(() => {
@@ -403,6 +410,22 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
   const scoreDomain = useScores({ scriptUrl, adminToken, firebaseUid: firebaseAccount?.uid, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite, students });
+  const [historyNeeded, setHistoryNeeded] = useState(false);
+  const attentionData = useMemo(() => ({
+    students, enrollments: scoreDomain.enrollments, logs: tlogs,
+    agreements: tuitionAgreements, periods: tuitionPeriods, payments, expenses,
+  }), [students, scoreDomain.enrollments, tlogs, tuitionAgreements, tuitionPeriods, payments, expenses]);
+  const attention = useAttention(backendConfig, screen === 'settings' || screen === 'overview' ? screen : '',
+    hasActionCapability(capabilities, 'finance.view'), attentionData, liveReady && scoreDomain.contractReady);
+  const tracking = attention.props;
+  useEffect(() => {
+    if (tracking?.snapshot.version && tracking.info.deferred) setHistoryNeeded(true);
+  }, [tracking?.snapshot.version, tracking?.info.deferred]);
+  const attentionError = attention.error || gsOk === false ||
+    (!scoreDomain.contractReady && !scoreDomain.loading && !scoreDomain.syncing);
+  const retryAttention = <div className="nk-att" role="alert">Chưa tải đủ dữ liệu theo dõi học tập.
+    <button type="button" onClick={() => { void attention.load(); void scoreDomain.reload(); void loadData(); }}>Thử lại</button>
+  </div>;
 
   /* ── Modal UI state ── */
   const [showStudent,  setShowStudent]  = useState(false);
@@ -418,6 +441,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [preselectedDiaryCaDay, setPreselectedDiaryCaDay] = useState('');
 
   const [vStudent,  setVStudent]  = useState<Student | null>(null);
+  const [financeSource, setFinanceSource] = useState('');
   const [studentProfileHidden, setStudentProfileHidden] = useState(false);
   const [vDiary,    setVDiary]    = useState<any>(null);
   const [vFinance,  setVFinance]  = useState<Student | null>(null);
@@ -643,8 +667,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const summaryScreen = screen === 'reports' || (screen === 'training' && trainingSubtab === 'students');
   const fullHistory = !!history && (
     (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance' && screen !== 'settings')
+    || historyNeeded
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
-    || !!(vFinance || vDiary || showPayment || showDiary || showStudent
+    || !!(vStudent || vFinance || vDiary || showPayment || showDiary || showStudent
       || showClass || showBulkXfer));
   const needsHistory = fullHistory || (!!history && (summaryScreen || !!vStudent) && !history.summaryReady);
   const [failedHistory, setFailedHistory] = useState<typeof history>(null);
@@ -723,6 +748,17 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             {screen === 'overview' && (
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab
+                  attention={attentionError && backendConfig.profile === 'firebase' ? retryAttention :
+                    tracking?.snapshot.version ? <AttentionList {...tracking} open={setVStudent}
+                      updated={cacheMeta?.cachedAt ? new Date(cacheMeta.cachedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''}
+                      showSource={(student, code, id) => {
+                        const log = code === 'CC01' ? tlogs.find(l => (l.id || l.maBuoi) === id && l.classId === student.classId) : null;
+                        if (log) setVDiary(log);
+                        else {
+                          setFinanceSource(code === 'HP01' ? student.id : '');
+                          setVStudent(student);
+                        }
+                      }} /> : null}
                   students={students} payments={payments} expenses={expenses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods}
                   tlogs={tlogs} uClasses={uClasses}
                   curMo={d.curMo} curYr={d.curYr} baseTuition={baseTuition}
@@ -881,6 +917,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
               <ErrorBoundary fallbackLabel="Báo cáo">
                 <ReportsTab
                   key={reportsSubtab}
+                  monthlyReader={monthlyReader}
                   reportsSubtab={reportsSubtab}
                   setReportsSubtab={setReportsSubtab}
                   students={students}
@@ -906,6 +943,9 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             {screen === 'settings' && (
               <ErrorBoundary fallbackLabel="Cài đặt">
                 <SettingsTab
+                  attention={attentionError && backendConfig.profile === 'firebase' ? retryAttention :
+                    tracking ? <AttentionSettings {...tracking} classIds={uClasses.map(c => normalizeClassCode(c))}
+                      save={attention.save} reload={attention.load} editable={firebaseSettingsWritable} /> : null}
                   attendanceHistory={history}
                   baseTuition={baseTuition} setBaseTuition={setBaseTuition}
                   schoolYear={schoolYear}   setSchoolYear={setSchoolYear}
@@ -1013,12 +1053,14 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent && <StudentDetailModal attendanceHistory={history} hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s=>s.id===vStudent.id)||vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={()=>void loadData()} onClose={() => {setVStudent(null);setStudentProfileHidden(false);}} tlogs={tlogs} payments={payments}
+      {vStudent && <StudentDetailModal initialSection={financeSource === vStudent.id ? 'finance' : 'overview'} hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s => s.id === vStudent.id) || vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={() => void loadData()} onClose={() => { setVStudent(null); setFinanceSource(''); setStudentProfileHidden(false); }} tlogs={tlogs} payments={payments}
         onToggleStatus={domainWriteReady('training') ? d.handleToggleStudentStatus : undefined} onSaveNote={domainWriteReady('training') ? d.handleSaveNote : undefined} onSaveFacebook={domainWriteReady('training') ? d.handleSaveFacebook : undefined}
         onEdit={(s) => { d.setEditStudent(s); setShowStudent(true); }}
-        onTransfer={domainWriteReady('enrollment') ? s=>{d.setBulkStudents([s]);setShowBulkXfer(true);} : undefined}
-        onCollectFee={financeCanCreate ? draft=>{d.setEditPayment(null);d.setEditExpense(null);setPaymentDraft(draft);setShowPayment(true);} : undefined}
-        onViewInvoice={(payment,view)=>d.setVInvoice(payment,view||'detail')}
+        onTransfer={domainWriteReady('enrollment') ? s => { d.setBulkStudents([s]); setShowBulkXfer(true); } : undefined}
+        onCollectFee={financeCanCreate ? draft => { d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
+        onViewInvoice={(payment, view) => d.setVInvoice(payment, view || 'detail')}
+        schoolYear={schoolYear} scoreDomain={scoreDomain} historyOffline={gsOk === false}
+        key={vStudent.id} journalApi={journalApi} journalWritable={domainWriteReady('training')} monthlyReader={monthlyReader}
         onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setStudentProfileHidden(true); setScreen('scores'); }} />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
       {d.vInvoice && <InvoiceModal

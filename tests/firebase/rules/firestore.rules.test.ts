@@ -125,6 +125,25 @@ try {
   await assertFails(getDoc(doc(mismatchedClaimsDb, 'students/HS001')));
   await assertFails(getDoc(doc(adminDb, 'portalSnapshots/HS001')));
   await assertFails(getDoc(doc(ownerDb, 'rentalPrivateProfiles/PROFILE-1')));
+  for (const client of [ownerDb, adminDb]) {
+    await assertFails(setDoc(doc(client, 'attentionSettings/current'), { version: 99 }));
+    await assertFails(getDoc(doc(client, 'attentionSettings/current/versions/1')));
+    await assertFails(getDoc(doc(client, 'attentionCases/key')));
+    await assertFails(getDoc(doc(client, 'monthlyReports/key')));
+    await assertFails(setDoc(doc(client, 'monthlyReports/key'), { approved: true }));
+    await assertFails(getDoc(doc(client, 'monthlyReports/key/versions/1')));
+    await assertFails(getDoc(doc(client, 'monthlyReportRuns/2026-12')));
+    await assertFails(setDoc(doc(client, 'monthlyReportRuns/2026-12'), { lock: null }));
+    await assertFails(getDoc(doc(client, 'monthlyReportRuns/2026-12/runs/run-1')));
+    await assertFails(setDoc(doc(client, 'monthlyReportRuns/2026-12/runs/run-1'), { status: 'completed' }));
+    await assertFails(getDoc(doc(client, 'monthlyReportRuns/2026-12/runs/run-1/items/item-1')));
+    await assertFails(setDoc(doc(client, 'attentionCases/key'), { episodes: [] }));
+    await assertFails(getDoc(doc(client, 'attentionWeeks/2026-12-07/rows/key')));
+    await assertFails(setDoc(doc(client, 'attentionWeeks/2026-12-07'), { version: 1 }));
+    await assertFails(getDoc(doc(client, 'studentHistory/DEMO/events/secret')));
+    await assertFails(setDoc(doc(client, 'studentHistory/DEMO/events/secret'), { content: 'private' }));
+    await assertFails(setDoc(doc(client, 'studentHistoryGrants/admin-1'), { readClasses: ['X'] }));
+  }
   await assertSucceeds(getDoc(doc(adminDb, 'users/admin-1')));
   await assertFails(getDoc(doc(adminDb, 'users/owner-1')));
   await assertSucceeds(getDocs(query(collection(ownerDb, 'users'), limit(20))));

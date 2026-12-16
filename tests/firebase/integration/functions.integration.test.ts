@@ -411,6 +411,289 @@ try {
     body: JSON.stringify({ data: { requestId: '00000000-0000-4000-8000-000000000106', monthKey: '2026-07' } }),
   });
   assert.notEqual(unauthenticatedRental.status, 200);
+
+  // Student history is callable-only, with independent class and private grants.
+  const studentId = 'HISTORY1';
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  const grant = async (readClasses: string[], writeClasses: string[], privateClasses: string[]) =>
+    testEnv.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'studentHistoryGrants', adminAuthData.localId), { readClasses, writeClasses, privateClasses });
+    });
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'students', studentId), { version: 3, goal: 'old', currentClassId: 'Y', note: 'legacy' });
+    await setDoc(doc(db, 'enrollments/hx'), { studentId, classId: 'X', startDate: '2020-01-01', endDate: '2020-12-31', status: 'closed' });
+    await setDoc(doc(db, 'enrollments/hy'), { studentId, classId: 'Y', startDate: '2021-01-01', status: 'active' });
+  });
+  const adminToken = renewedAdminData.idToken;
+  const attention = 'studentAttentionSettings';
+  const initialRules = await call(attention, {action:'read'});
+  assert.equal(initialRules.response.status, 200);
+  const baseConfig = initialRules.body.result as unknown as {version:number;config:{common:Record<string,Record<string,unknown>>}};
+  assert.equal(baseConfig.version, 0);
+  assert.equal(Object.keys(baseConfig.config.common).length, 11);
+  const setting = {action:'save',version:0,classId:'',rules:baseConfig.config.common};
+  assert.equal((await call(attention, setting, adminToken)).response.status, 403);
+  assert.equal((await call(attention, setting)).response.status, 200);
+  assert.equal((await call(attention, setting)).response.status, 409);
+  const override = {action:'save',version:1,classId:'LOP12A',rules:{CC01:{...setting.rules.CC01,value:3}}};
+  assert.equal((await call(attention,{...override,rules:{CC01:{...override.rules.CC01,value:-1}}})).response.status,400);
+  assert.equal((await call(attention,override)).response.status,200);
+  assert.equal(JSON.stringify((await call(attention,{action:'read'},adminToken)).body).includes('LOP12A'),false);
+  assert.equal(JSON.stringify((await call(attention,{action:'read'})).body).includes('LOP12A'),true);
+  assert.equal((await call(attention,{...override,version:2,rules:{}})).response.status,200);
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    assert.equal((await getDoc(doc(ctx.firestore(),'attentionSettings/current/versions/2'))).get('updatedBy'),authData.localId);
+    assert.equal((await getDoc(doc(ctx.firestore(),'attentionSettings/current'))).get('version'),3);
+  });
+  console.log('Attention config access, versioning, validation and override passed');
+  {
+    const fn='studentAttentionWorkflow'
+    const pair={studentId:'FLOW1',classId:'FLOW'}
+    const change=async(status:string)=>testEnv.withSecurityRulesDisabled(async ctx=>{
+      const store=ctx.firestore()
+      await setDoc(doc(store,'students/FLOW1'),{status:'active',name:'Fixture',currentClassId:'FLOW'})
+      await setDoc(doc(store,'enrollments/flow'),{...pair,status:'active',startDate:'2021-01-01'})
+      for(const n of [1,2]){
+        await setDoc(doc(store,'lessonSessions/flow'+n),{classId:'FLOW',businessDate:'2024-01-0'+n,status:'recorded',attendanceState:'complete'})
+        await setDoc(doc(store,'lessonSessions/flow'+n+'/attendance/FLOW1'),{...pair,attendanceType:'regular',status:n===1?'absent':status})
+      }
+    })
+    await change('absent')
+    const queryBoard={action:'read',candidates:[pair]}
+    const board=async(week='')=>{
+      const r=await call(fn,{...queryBoard,week})
+      assert.equal(r.response.status,200,JSON.stringify(r.body))
+      return r.body.result as unknown as {rows:{studentId:string;episodes:{id:string;closed:string;updates:unknown[]}[]}[];adjusted:string[]}
+    }
+    assert.equal((await call(fn,queryBoard,adminToken)).response.status,403)
+    assert.equal((await board()).rows[0].episodes[0].id,'CC01-1')
+    const command={...pair,ids:['CC01-1'],requestId:crypto.randomUUID(),note:'support',action:'student',due:'',assigned:''}
+    const save=(patch={},token=renewedAuthData.idToken)=>call(fn,{action:'save',command:{...command,...patch}},token)
+    assert.equal((await save({},adminToken)).response.status,403)
+    assert.equal((await save({action:'follow',assigned:authData.localId,due:'2020-01-01'})).response.status,400)
+    const both=await Promise.all([save(),save({requestId:crypto.randomUUID(),action:'parent'})])
+    assert.ok(both.every(r=>r.response.status===200),JSON.stringify(both.map(r=>r.body)))
+    assert.equal((await save()).response.status,200)
+    assert.equal((await save({note:'changed'})).response.status,409)
+    assert.equal((await board()).rows[0].episodes[0].updates.length,2)
+    const follow={requestId:crypto.randomUUID(),action:'follow',assigned:authData.localId,due:today}
+    assert.equal((await save(follow)).response.status,200)
+    await grant(['FLOW'],['FLOW'],[])
+    assert.equal((await save({requestId:crypto.randomUUID()},adminToken)).response.status,403)
+    await grant([],[],[])
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      const store=ctx.firestore()
+      await setDoc(doc(store,'tuitionAccounts/FLOW1/periods/sunday'),{...pair,status:'paid',amountDue:500000,
+        balance:0,periodStart:'2024-01-01',periodEndExclusive:'2024-02-01',dueDate:'2024-01-07'})
+      await setDoc(doc(store,'payments/monday'),{...pair,tuitionPeriodId:'sunday',status:'confirmed',paidDate:'2024-01-08',amount:500000})
+    })
+    const close={action:'close',week:'2024-01-01'}
+    assert.equal((await call(fn,close,adminToken)).response.status,403)
+    for(const created of [true,false]){
+      const r=await call(fn,close)
+      assert.equal(r.response.status,200,JSON.stringify(r.body))
+      assert.equal((r.body.result as unknown as {created:boolean}).created,created)
+    }
+    const archive=(await board(close.week)).rows.find(row=>row.studentId===pair.studentId)!
+    assert.ok(archive.episodes.some(e=>e.id==='HP01-1'),'Monday receipt must not close Sunday debt')
+    assert.ok(!(await board()).rows[0].episodes.some(e=>e.id==='HP01-1'))
+    await change('present')
+    assert.equal((await board()).rows[0].episodes[0].closed,today)
+    assert.ok((await board(close.week)).adjusted.includes('FLOW1'))
+    await change('absent')
+    assert.equal((await board()).rows[0].episodes[1].id,'CC01-2')
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      assert.equal((await getDocs(collection(ctx.firestore(),'studentHistory/FLOW1/events'))).size,3)
+      await setDoc(doc(ctx.firestore(),'tuitionAccounts/FLOW1/periods/other'),{...pair,status:'unpaid',amountDue:500000,
+        balance:500000,periodStart:'2024-03-01',periodEndExclusive:'2024-04-01',dueDate:'2024-03-10'})
+    })
+    assert.ok((await board()).rows[0].episodes.some(e=>e.id==='HP01-1'))
+    assert.equal((await save({requestId:crypto.randomUUID(),ids:['HP01-1','CC01-2']})).response.status,200)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      const notes=await getDocs(collection(ctx.firestore(),'studentHistory/FLOW1/events'))
+      assert.equal(notes.size,4)
+      assert.equal(notes.docs.filter(d=>d.get('financeOnly')&&d.get('attentionIds').length===2).length,1)
+    })
+    console.log('Attention workflow concurrent writes, replay, grants, closure, recurrence and frozen week passed')
+    const report='studentMonthlyDrafts'
+    const request={month:'2024-01',studentId:pair.studentId}
+    assert.equal((await call(report,request,adminToken)).response.status,403)
+    assert.equal((await call(report,{month:'2999-12'})).response.status,400)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      const store=ctx.firestore()
+      await setDoc(doc(store,'studentHistory/FLOW1/events/praise'),{classId:'FLOW',kind:'praise',date:'2024-01-02',evidence:'PROOF-RAW',content:'INTERNAL-NOTE'})
+      await setDoc(doc(store,'studentHistory/FLOW1/events/private'),{classId:'FLOW',kind:'private',date:'2024-01-02',content:'INTERNAL-NOTE'})
+      await setDoc(doc(store,'enrollments/otherclass'),{studentId:pair.studentId,classId:'HIDDEN',startDate:'2024-01-03',status:'active'})
+    })
+    await grant(['FLOW'],[],[])
+    const fromProfile=await call(report,request,adminToken)
+    assert.equal(fromProfile.response.status,200,JSON.stringify(fromProfile.body))
+    const summary=await call(report,{month:request.month},adminToken)
+    type DraftList={rows:Array<{studentId:string;metrics:Array<{key:string;current:string}>}>}
+    const rows=(fromProfile.body.result as unknown as DraftList).rows
+    assert.equal(rows.length,1)
+    assert.deepEqual((summary.body.result as unknown as DraftList).rows.filter(r=>r.studentId===pair.studentId),rows)
+    assert.equal(rows[0].metrics.find(m=>m.key==='attendance')?.current,'0/2')
+    assert.equal(rows[0].metrics.find(m=>m.key==='praise')?.current,'1 lần')
+    assert.ok(!/PROOF-RAW|INTERNAL-NOTE|HIDDEN|HP01|tuition|support/.test(JSON.stringify(rows)))
+    assert.equal(((await call(report,request)).body.result as unknown as DraftList).rows.length,2)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),'students/MISSINGREG'),{currentClassId:'FLOW',name:'No enrollment',status:'active',startDate:'2024-01-02'})
+    })
+    const missing=await call(report,{...request,studentId:'MISSINGREG'},adminToken)
+    assert.equal((missing.body.result as unknown as {rows:{status:string}[]}).rows[0].status,'Cần xác minh')
+    const publication='studentReportAction'
+    const getRow=async()=>{
+      const res=await call(report,request)
+      const row=(res.body.result as unknown as import('../../../functions/src/shared/monthlyDrafts').MonthlyResult).rows.find(r=>r.classId==='FLOW')!
+      return {row,ref:{...pair,month:request.month,revision:row.workflow!.revision,fingerprint:row.workflow!.fingerprint}}
+    }
+    const initial=await getRow()
+    const message={comment:'Lời nhắn cá nhân',topics:['Hàm số'],nextMonthPlan:'Ôn tập'}
+    const edit={action:'save',ref:initial.ref,requestId:crypto.randomUUID(),message}
+    assert.equal((await call(publication,edit,adminToken)).response.status,403)
+    const saved=await call(publication,edit)
+    assert.equal(saved.response.status,200,JSON.stringify(saved.body))
+    assert.equal((await call(publication,{...edit,requestId:crypto.randomUUID()})).response.status,409)
+    const approve=async()=>call(publication,{action:'approve',ref:(await getRow()).ref,requestId:crypto.randomUUID()})
+    assert.equal((await approve()).response.status,200)
+    const approved=await getRow()
+    assert.equal(approved.row.status,'Đã duyệt')
+    const output={action:'export',refs:[approved.ref]}
+    assert.equal((await call(publication,output,adminToken)).response.status,403)
+    assert.equal((await call(publication,{...output,action:'batch'},adminToken)).response.status,403)
+    const exported=await call(publication,output)
+    assert.equal(exported.response.status,200)
+    assert.ok(!/proof|INTERNAL-NOTE|workflow|warnings|tuition/.test(JSON.stringify(exported.body)))
+    assert.equal((await getRow()).row.status,'Đã duyệt')
+    await change('present')
+    assert.equal((await call(publication,output)).response.status,409)
+    const changed=await getRow()
+    assert.equal(changed.row.status,'Cần xem')
+    assert.equal(changed.row.workflow?.message.comment,message.comment)
+    assert.equal((await approve()).response.status,409)
+    assert.equal((await call(publication,{...edit,ref:changed.ref,requestId:crypto.randomUUID()})).response.status,200)
+    assert.equal((await approve()).response.status,200)
+    const send={action:'send',ref:(await getRow()).ref,channel:'Zalo',date:today,requestId:crypto.randomUUID()}
+    assert.equal((await call(publication,{...send,date:'2999-01-01'})).response.status,400)
+    for(const res of await Promise.all([call(publication,send),call(publication,send)]))assert.equal(res.response.status,200)
+    const sent=await getRow()
+    assert.equal(sent.row.status,'Đã gửi')
+    assert.equal((await call(publication,{...edit,ref:sent.ref,requestId:crypto.randomUUID(),message:{...message,comment:'Điều chỉnh'}})).response.status,200)
+    assert.equal((await approve()).response.status,200)
+    const history=await call(publication,{action:'history',...pair,month:request.month})
+    const versions=(history.body.result as unknown as import('../../../functions/src/shared/monthlyPublication').ReportResponse).sheets
+    assert.equal(versions.length,3)
+    assert.equal(versions[0].previous,2)
+    assert.equal(versions[0].comment,'Điều chỉnh')
+    assert.equal(versions[1].comment,message.comment)
+    assert.equal(versions.filter(v=>v.sent).length,1)
+    assert.equal((await call(publication,{action:'batch',refs:[(await getRow()).ref]})).response.status,200)
+    const timeline=await call('studentHistory',{action:'read',studentId:pair.studentId})
+    assert.equal((timeline.body.result as unknown as {reports:unknown[]}).reports.length,1)
+    console.log('Monthly publication, stale source, permissions, export, replay, corrections and timeline passed')
+    const runFn='studentMonthlyRun'
+    await grant(['FLOW'],[],[])
+    const adminStatus=await call(runFn,{action:'status',month:'2024-01'},adminToken)
+    assert.equal(adminStatus.response.status,200)
+    assert.equal((adminStatus.body.result as unknown as {canGenerate:boolean}).canGenerate,false)
+    assert.equal((await call(runFn,{action:'generate',month:'2024-01',trigger:'backfill',requestId:crypto.randomUUID()},adminToken)).response.status,403)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),`studentHistoryGrants/${adminAuthData.localId}`),{
+        readClasses:['FLOW'],writeClasses:[],privateClasses:[],generateReportClasses:['FLOW'],
+      })
+    })
+    assert.equal((await call(runFn,{action:'generate',month:'2024-01',classId:'HIDDEN',trigger:'backfill',requestId:crypto.randomUUID()},adminToken)).response.status,403)
+    assert.equal((await call(runFn,{action:'generate',month:'2999-12',trigger:'manual',requestId:crypto.randomUUID()})).response.status,400)
+    const runReqId=crypto.randomUUID()
+    const runBackfill=await call(runFn,{action:'generate',month:'2024-01',classId:'FLOW',trigger:'backfill',requestId:runReqId},adminToken)
+    assert.equal(runBackfill.response.status,200,JSON.stringify(runBackfill.body))
+    assert.equal((runBackfill.body.result as unknown as {status:string}).status,'completed')
+    const replayRun=await call(runFn,{action:'generate',month:'2024-01',classId:'FLOW',trigger:'backfill',requestId:runReqId},adminToken)
+    assert.equal(replayRun.response.status,200)
+    assert.equal((replayRun.body.result as unknown as {runId:string}).runId,(runBackfill.body.result as unknown as {runId:string}).runId)
+    const rerunBackfill=await call(runFn,{action:'generate',month:'2024-01',classId:'FLOW',trigger:'manual',requestId:crypto.randomUUID()},adminToken)
+    assert.equal(rerunBackfill.response.status,200)
+    assert.equal((rerunBackfill.body.result as unknown as {counts:{created:number;preserved:number}}).counts.created,0)
+    assert.equal((rerunBackfill.body.result as unknown as {counts:{preserved:number}}).counts.preserved,1)
+    assert.equal(((await call(publication,{action:'history',...pair,month:request.month})).body.result as unknown as {sheets:unknown[]}).sheets.length,3)
+    assert.ok(((await call(report,{month:request.month})).body.result as unknown as {runState?:unknown}).runState)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),'monthlyReportRuns/2024-01'),{lock:{runId:'active',leaseUntil:Date.now()+60000}},{merge:true})
+    })
+    assert.equal((await call(runFn,{action:'generate',month:'2024-01',trigger:'manual',requestId:crypto.randomUUID()})).response.status,409)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),'monthlyReportRuns/2024-01'),{lock:null},{merge:true})
+      await setDoc(doc(ctx.firestore(),`users/${adminAuthData.localId}`),{status:'disabled'},{merge:true})
+    })
+    assert.equal((await call(runFn,{action:'generate',month:'2024-01',classId:'FLOW',trigger:'manual',requestId:crypto.randomUUID()},adminToken)).response.status,403)
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),`users/${adminAuthData.localId}`),{status:'active'},{merge:true})
+      await setDoc(doc(ctx.firestore(),'settings/backendRouting'),{globalWriteLocked:true},{merge:true})
+    })
+    const lockedRun=await call(runFn,{action:'generate',month:'2024-01',trigger:'manual',requestId:crypto.randomUUID()})
+    assert.equal(lockedRun.response.status,400)
+    assert.equal((lockedRun.body as {error?:{status?:string}}).error?.status,'FAILED_PRECONDITION')
+    await testEnv.withSecurityRulesDisabled(async ctx=>{
+      await setDoc(doc(ctx.firestore(),'settings/backendRouting'),{globalWriteLocked:false},{merge:true})
+    })
+    console.log('Monthly automation callable, permissions, replay, lock & write-lock checks passed')
+    await grant([],[],[])
+    console.log('Monthly profiles, reports parity, class scope, praise and privacy passed')
+  }
+  const add = (payload: Record<string, unknown>, token = renewedAuthData.idToken, requestId = crypto.randomUUID()) =>
+    call('studentHistory', { action: 'add', studentId, command: { requestId, expectedVersion: 3, payload: {
+      date: today, classId: 'Y', kind: 'comment', content: 'note', ...payload,
+    } } }, token);
+  const read = async (token = renewedAuthData.idToken) => {
+    const r = await call('studentHistory', { studentId, action: 'read' }, token);
+    assert.equal(r.response.status, 200, JSON.stringify(r.body));
+    return (r.body.result as unknown as { entries: { content: string; previous: string }[] }).entries;
+  };
+  assert.equal((await add({}, adminToken)).response.status, 403);
+  assert.equal((await add({ kind: 'praise' })).response.status, 400);
+  assert.equal((await add({ kind: 'contact' })).response.status, 400);
+  assert.equal((await add({ classId: 'X' })).response.status, 403);
+  assert.equal((await add({ classId: 'X', date: '2020-11-02', content: 'past' })).response.status, 200);
+  assert.equal((await add({ kind: 'private', content: 'secret' })).response.status, 200);
+  await grant(['Y'], [], []);
+  assert.deepEqual(await read(adminToken), []);
+  assert.equal((await add({}, adminToken)).response.status, 403);
+  await grant(['Y'], ['Y'], []);
+  assert.equal((await add({ kind: 'private' }, adminToken)).response.status, 403);
+  const requestId = crypto.randomUUID();
+  const praise = { kind: 'praise', content: 'progress', evidence: 'Test 1' };
+  for (const result of await Promise.all([add(praise, adminToken, requestId), add(praise, adminToken, requestId)])) {
+    assert.equal(result.response.status, 200, JSON.stringify(result.body));
+  }
+  assert.equal((await add({}, adminToken, requestId)).response.status, 409);
+  assert.deepEqual((await read(adminToken)).map(e => e.content), ['progress']);
+  await grant(['Y'], ['Y'], ['Y']);
+  assert.equal((await read(adminToken)).length, 2);
+  assert.equal((await add({ kind: 'goal', content: 'new' })).response.status, 200);
+  assert.notEqual((await add({ kind: 'goal', content: 'conflict' })).response.status, 200);
+  assert.equal((await read()).find(e => e.content === 'new')?.previous, 'old');
+  await grant([], [], []);
+  assert.deepEqual(await read(adminToken), []);
+  assert.equal((await add(praise, adminToken, requestId)).response.status, 403);
+  const editGoal = (token: string) => call('trainingWrite', { action: 'saveStudent', command: {
+    requestId: crypto.randomUUID(), expectedVersion: 4, payload: { id: studentId, name: 'Fixture',
+      classId: 'Y', goal: 'updated', notes: 'legacy', startDate: '2020-01-01', status: 'active' },
+  } }, token);
+  assert.equal((await editGoal(adminToken)).response.status, 403);
+  const edited = await editGoal(renewedAuthData.idToken);
+  assert.equal(edited.response.status, 200, JSON.stringify(edited.body));
+  assert.equal((await read()).find(e => e.content === 'updated')?.previous, 'new');
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    const snap = await getDoc(doc(ctx.firestore(), 'students', studentId));
+    assert.equal(snap.get('goal'), 'updated');
+    assert.equal(snap.get('version'), 5);
+    assert.equal(snap.get('note'), 'legacy');
+    await setDoc(doc(ctx.firestore(), 'settings/backendRouting'), { globalWriteLocked: true }, { merge: true });
+  });
+  assert.notEqual((await add({})).response.status, 200);
+  console.log('Student history permissions, replay and goal versions passed');
 } finally {
   await testEnv.clearFirestore();
   await testEnv.cleanup();

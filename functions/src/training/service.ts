@@ -8,6 +8,7 @@ import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
 import { parseWriteCommand } from '../shared/mutations';
 import { deterministicEnrollmentId, normalizeTrainingCode, normalizeTrainingName } from './contracts';
+import { recordStudentGoal } from './studentHistory';
 
 export const TRAINING_WRITE_CONTRACT = 'training-write-v1' as const;
 type Row = Record<string, unknown>;
@@ -56,12 +57,17 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
           && item.get('classId') === currentClassId && item.get('endDate') === state.snap.get('endDate')));
       if (closing.length > 1) throw new HttpsError('failed-precondition', 'Cần đối soát đăng ký lớp trước khi sửa ngày nghỉ.');
       if (closing.some(item => date(item.get('startDate'), true) > endDate)) throw new HttpsError('failed-precondition', 'Ngày nghỉ trước ngày bắt đầu đăng ký lớp.');
-      const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.exists ? state.snap.get('createdAt') : now, createdBy: state.snap.exists ? state.snap.get('createdBy') : actor.uid, updatedAt: now, updatedBy: actor.uid };
+      const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.get('createdAt') || now, createdBy: state.snap.get('createdBy') || actor.uid, updatedAt: now, updatedBy: actor.uid };
       const tuitionChanges = !state.snap.exists && payload.tuitionMode && initialClass
         ? await planInitialTuition(db,transaction,id,doc,initialClass.data()||{},str(payload.tuitionMode),payload.tuitionMode==='student'?money(payload.tuitionAmount):classRateAt(initialClass.data()||{},startDate),new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()))
         : [];
       if(tuitionChanges.length)requireCapability(actor,'finance.adjust');
       for(const change of tuitionChanges)if((await transaction.get(db.doc(change.path))).exists)throw new HttpsError('already-exists','Kỳ học phí đã tồn tại.');
+      if (state.snap.exists) {
+        const previous = str(state.snap.get('goal'));
+        if (payload.goal === undefined) doc.goal = previous;
+        await recordStudentGoal(db, transaction, actor, id, currentClassId, previous, doc.goal, command.requestId, now);
+      }
       if (!state.snap.exists && currentClassId && initialClass) {
         const enrollmentId = deterministicEnrollmentId(id, currentClassId, startDate);
         transaction.create(db.doc(`enrollments/${enrollmentId}`), {

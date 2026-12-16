@@ -26,6 +26,7 @@ import {
   parsePeriod,
 } from './measures';
 import { Button } from './dsComponents';
+import { MonthlyDrafts, type MonthlyReader } from './MonthlyDrafts';
 import {
   ActionableKpi,
   ActionableKpiGrid,
@@ -40,6 +41,7 @@ import { buildTuitionAsOfReport } from './monthlyTuitionReporting';
 import { getTuitionPeriodMonth, periodLabel } from './monthlyTuition';
 
 interface Props {
+  monthlyReader?: MonthlyReader;
   reportsSubtab?: ReportsSub;
   setReportsSubtab?: (sub: ReportsSub) => void;
   students: Student[];
@@ -101,6 +103,7 @@ function todayBusinessIso() {
 }
 
 export default function ReportsTab({
+  monthlyReader,
   students,
   payments,
   expenses,
@@ -444,6 +447,9 @@ export default function ReportsTab({
           </div>
         </div>
       </PageToolbar>
+
+      {monthlyReader && <MonthlyDrafts read={monthlyReader} month={String(filterYr)+'-'+String(filterMo).padStart(2,'0')}
+        chooseMonth={next=>{const [year,month]=next.split('-').map(Number);setFilterYr(year);setFilterMo(month);}}/>}
 
       <ActionableKpiGrid>
         <ActionableKpi

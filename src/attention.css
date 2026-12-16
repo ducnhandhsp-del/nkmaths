@@ -1,0 +1,58 @@
+.nk-att{box-sizing:border-box;min-width:0;border:1px solid #e2e8f0;border-radius:12px;background:#fff;color:#334155;padding:16px;font-size:13px;line-height:1.5;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.nk-att *{min-width:0;box-sizing:border-box}
+.nk-att h3,.nk-att p{margin:0}
+.nk-att h3,.nk-att-settings>summary{color:#0f172a;font-weight:800;font-size:16px}
+.nk-att small{color:#64748b;font-weight:500;font-size:12px}
+.nk-att button{cursor:pointer}
+.nk-att [role=alert]{color:#b91c1c}
+.nk-att summary{cursor:pointer;color:#334155;font-weight:650;padding:5px 0;overflow-wrap:anywhere}
+.nk-att-line,.nk-att-controls,.nk-att-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nk-att-line{justify-content:space-between}
+.nk-att-line>button{color:#4338ca}
+.nk-att-row{display:grid;grid-template-columns:minmax(160px,1fr) 92px minmax(180px,2fr);align-items:start;gap:8px;border-top:1px solid #e2e8f0;padding:9px 0 0}
+.nk-att-row button{font:inherit;display:block;padding:4px 0;text-align:left;color:#4338ca;border:none;background:none;overflow-wrap:anywhere}
+.nk-att-row button:hover{text-decoration:underline}
+.nk-att-row .nk-att-name{font-weight:750;color:#1e293b}
+.nk-att-name small,.nk-att-rule small,.nk-att-impact small{display:block}
+.nk-att-row .nk-att-source{padding:6px 10px;border-left:2px solid #c7d2fe;margin:3px 0;background:#f8fafc;width:100%}
+.nk-att-row [data-level]{justify-self:start;margin-top:4px;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;background:#fefce8;color:#854d0e}
+.nk-att-row [data-level="3"]{background:#fff1f2;color:#be123c}
+.nk-att-row [data-level="2"]{background:#fff7ed;color:#9a3412}
+.nk-att-row [data-level="0"]{background:#ecfdf5;color:#047857}
+.nk-att-good>summary{color:#047857}
+.nk-att fieldset{padding:0;margin:0;border:0}
+.nk-att .nk-att-status{display:block;line-height:1.6;overflow-wrap:anywhere}
+.nk-att-status [data-due=true]{color:#b45309}
+.nk-att .nk-support{display:grid;gap:10px;background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:10px;scroll-margin-top:80px}
+.nk-support legend{font-size:14px;font-weight:700;color:#1e293b;padding:0 6px}
+.nk-support label{display:block}
+.nk-support :is(select,input[type=date],textarea){display:block;width:100%;margin-top:4px}
+.nk-support textarea{background:white;border:1px solid #cbd5e1;border-radius:7px;padding:8px;resize:vertical;font:inherit}
+.nk-support .nk-att-line label{flex:1 1 160px}
+.nk-att-row button:disabled{color:#64748b;cursor:default}
+.nk-att-settings>fieldset{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px}
+.nk-att-settings>summary small{margin-left:10px}
+.nk-att-rule{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,2fr);gap:8px;align-items:center;padding:10px 0;border-top:1px solid #e2e8f0}
+.nk-att-rule>div:first-child label{font-weight:700}
+.nk-att input:not([type=checkbox]),.nk-att select{background:white;color:#1e293b;min-height:36px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;padding:6px 9px;max-width:100%}
+.nk-att input[type=checkbox]{accent-color:#4f46e5;vertical-align:middle;height:16px;width:16px}
+.nk-att input[type=number]{width:78px}
+.nk-att-controls{justify-content:flex-end;align-items:end}
+.nk-att-controls label{font-size:12px}
+.nk-att-controls :is(select,input[type=number]){display:block;margin-top:3px}
+.nk-att-controls label:has(input[type=checkbox]){align-self:center}
+.nk-att-impact{padding:10px;background:#eef2ff;color:#3730a3;border-radius:8px;font-weight:700}
+.nk-att :focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+@media(max-width:720px){
+ .nk-att{padding:12px}
+ .nk-att-line>div{flex:1 1 160px}
+ .nk-att-line>div small{display:block}
+ .nk-att-row{grid-template-columns:minmax(0,1fr) auto}
+ .nk-att-row>div{grid-column:1/-1}
+ .nk-att-rule{grid-template-columns:minmax(0,1fr)}
+ .nk-att-controls{justify-content:flex-start}
+ .nk-att-controls label:has(input[type=checkbox]){flex-basis:100%}
+ .nk-att-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .nk-att-filters :first-child,.nk-att-filters :last-child{grid-column:1/-1}
+ .nk-att summary{padding:9px 0}
+}

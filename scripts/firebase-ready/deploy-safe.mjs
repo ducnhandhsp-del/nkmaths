@@ -24,6 +24,7 @@ const HOSTING_RELEASES = Object.freeze({
   },
 });
 
+const STUDENT_360_FUNCTIONS = 'functions:studentHistory,functions:studentAttentionSettings,functions:studentAttentionWorkflow,functions:studentAttentionWeekly,functions:studentMonthlyDrafts,functions:studentReportAction,functions:studentMonthlyRun,functions:studentMonthlyAutoDrafts';
 const ALLOWED_TARGETS = new Set([
   'functions',
   'functions:financeWrite',
@@ -32,6 +33,8 @@ const ALLOWED_TARGETS = new Set([
   'functions:tuitionPeriodSweep',
   'functions:financeWrite,functions:trainingWrite',
   'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep',
+  STUDENT_360_FUNCTIONS,
+  `${STUDENT_360_FUNCTIONS},hosting:staging-admin`,
   'firestore:indexes',
   'firestore:rules',
   'hosting:staging-admin',
@@ -48,6 +51,7 @@ const PRODUCTION_APPROVAL = Object.freeze({
   'functions:tuitionPeriodSweep': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite,functions:trainingWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  [STUDENT_360_FUNCTIONS]: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'hosting:production-admin': 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728',
 });
 const sha256 = value => createHash('sha256').update(value).digest('hex');

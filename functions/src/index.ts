@@ -7,6 +7,13 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 
 import { requireAdminActor } from './shared/auth';
+import { studentHistoryRequest } from './training/studentHistory';
+import { readMonthlyDrafts } from './training/monthlyDrafts';
+import { monthlyRunAction, runScheduledMonthlyDrafts } from './training/monthlyAutomation';
+import { reportAction } from './training/reportActions';
+import { attentionSettings } from './training/attentionSettings';
+import { attentionWorkflow, closeAttentionWeek } from './training/attentionWorkflow';
+import { monday, shift } from './shared/attentionFlow';
 import type { Actor } from './shared/contracts';
 import { payloadHash } from './shared/idempotency';
 import { buildSystemCapabilities } from './shared/capabilities';
@@ -111,6 +118,32 @@ export const systemGetCapabilities = onCall({
     if (error instanceof HttpsError) throw error;
     throw new HttpsError('internal', 'Không tải được cấu hình hệ thống.');
   }
+});
+
+export const studentReportAction = onCall({ region: REGION, enforceAppCheck: !emulator, timeoutSeconds: 300 }, async request =>
+  reportAction(db, await requireAdminActor(request, db), request.data));
+
+export const studentMonthlyDrafts = onCall({ region: REGION, enforceAppCheck: !emulator, timeoutSeconds: 300 }, async request =>
+  readMonthlyDrafts(db, await requireAdminActor(request, db), request.data || {}));
+
+export const studentMonthlyRun = onCall({
+  region: REGION,
+  enforceAppCheck: !emulator,
+  timeoutSeconds: 540,
+  memory: '512MiB',
+}, async request => monthlyRunAction(db, await requireAdminActor(request, db), request.data || {}));
+
+export const studentAttentionWorkflow = onCall({ region: REGION, enforceAppCheck: !emulator, timeoutSeconds: 300 }, async request =>
+  attentionWorkflow(db, await requireAdminActor(request, db), request.data || {}));
+
+export const studentAttentionSettings = onCall({ region: REGION, enforceAppCheck: !emulator }, async request => {
+  const actor = await requireAdminActor(request, db);
+  return attentionSettings(db, actor, request.data || {});
+});
+
+export const studentHistory = onCall({ region: REGION, enforceAppCheck: !emulator }, async request => {
+  const actor = await requireAdminActor(request, db);
+  return studentHistoryRequest(db, actor, request.data || {});
 });
 
 export const trainingWrite = onCall({
@@ -289,6 +322,25 @@ export const rentalReconcileMonth = onCall(rentalCallableOptions, async request 
   const result = await reconcileRentalMonth(db, request.data);
   logEvent('rental_reconcile_month', { requestId, actorRole: actor.role, outcome: 'success' });
   return successEnvelope(RENTAL_CONTRACT_VERSION, requestId, result);
+});
+
+export const studentAttentionWeekly = onSchedule({
+  region: REGION, schedule: '0 6 * * 1', timeZone: 'Asia/Ho_Chi_Minh', retryCount: 2, timeoutSeconds: 540, maxInstances: 1,
+}, async event => {
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(event.scheduleTime));
+  await closeAttentionWeek(db, shift(monday(day), -7));
+});
+
+export const studentMonthlyAutoDrafts = onSchedule({
+  region: REGION,
+  schedule: '0 6 1 * *',
+  timeZone: 'Asia/Ho_Chi_Minh',
+  retryCount: 2,
+  timeoutSeconds: 540,
+  memory: '512MiB',
+  maxInstances: 1,
+}, async event => {
+  await runScheduledMonthlyDrafts(db, event.scheduleTime);
 });
 
 export const tuitionPeriodSweep = onSchedule({

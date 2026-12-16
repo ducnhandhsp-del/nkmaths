@@ -22,6 +22,7 @@ import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, 
 import { buildDataHealthReport } from './measures';
 
 interface Props {
+  attention?: React.ReactNode;
   bankId: string;        setBankId: (v: string) => void;
   accountNo: string;     setAccountNo: (v: string) => void;
   accountName: string;   setAccountName: (v: string) => void;
@@ -293,6 +294,7 @@ function TemplateModal({ open, onClose, initial, onSave }: {
    SettingsTab
 ══════════════════════════════════════════════════════════════════ */
 export default function SettingsTab({
+  attention,
   bankId, setBankId, accountNo, setAccountNo, accountName, setAccountName,
   scriptUrl, adminToken, requiresAdminToken = true, dataSource = 'sheets', gsOk, saving, loadData, cacheMeta, syncState,
   baseTuition, setBaseTuition, schoolYear, setSchoolYear, tuitionDueDay, setTuitionDueDay, setZaloTpl, sharedZaloTemplate,
@@ -511,6 +513,7 @@ export default function SettingsTab({
         </div>
       </header>
 
+      {attention}
       <SCard icon={DollarSign} title="Học phí & thanh toán" accent="#059669">
         <div style={{ display: 'grid', gap: 16 }}>
           <FormGrid>

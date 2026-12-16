@@ -1,0 +1,99 @@
+// Synthetic inputs only. These are test records, not a Firestore schema or seed.
+import type { Assessment, ScoreEntry } from '../../src/types'
+import type { ScoreEnrollment } from '../../src/useScores'
+
+export const students = [
+  { id: 'FA', name: 'Học sinh mẫu', classId: 'X' },
+  { id: 'FB', name: 'Học sinh mẫu', classId: 'X' },
+  { id: 'FC', name: 'Học sinh chuyển lớp', classId: 'Y' },
+]
+export const enrollments: ScoreEnrollment[] = [
+  { studentId: 'FA', classId: 'X', startDate: '2026-11-01', endDate: '', status: 'active' },
+  { studentId: 'FB', classId: 'X', startDate: '2026-11-01', endDate: '', status: 'active' },
+  { studentId: 'FC', classId: 'X', startDate: '2026-11-01', endDate: '2026-12-14', status: 'closed' },
+  { studentId: 'FC', classId: 'Y', startDate: '2026-12-15', endDate: '', status: 'active' },
+]
+
+// Scope expectations for future authorization tests. No credentials or real accounts.
+export const viewers = [
+  { id: 'all', classes: ['X', 'Y'], finance: true, privateNotes: true },
+  { id: 'teacherX', classes: ['X'], finance: false, privateNotes: false },
+  { id: 'noFinance', classes: ['X', 'Y'], finance: false, privateNotes: false },
+]
+export const restrictedExamples = {
+  privateNote: 'PRIVATE_FIXTURE_ONLY', overdueStudent: 'FB', contact: 'CONTACT_FIXTURE_ONLY',
+}
+
+type Mark = 'present' | 'absent' | 'excused'
+type Attendance = { studentId: string, status: Mark, attendanceType: 'regular' | 'extra', note: string }
+const mark = (studentId: string, status: Mark = 'present', attendanceType: Attendance['attendanceType'] = 'regular'): Attendance =>
+  ({ studentId, status, attendanceType, note: '' })
+
+export const lessons = [
+  ...['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-03', '2026-12-05', '2026-12-07',
+    '2026-12-09', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-17', '2026-12-19',
+    '2026-12-21', '2026-12-23'].map(businessDate => ({
+    id: 'X-' + businessDate, classId: 'X', businessDate, content: 'Toán', status: 'recorded', attendanceState: 'complete',
+    attendance: [
+      mark('FA', businessDate === '2026-12-05' ? 'excused' : 'present'),
+      mark('FB', ['2026-11-29', '2026-11-30', '2026-12-01'].includes(businessDate) ? 'absent' : 'present'),
+      ...(businessDate <= '2026-12-14' ? [mark('FC')] : []),
+    ],
+  })),
+  { id: 'Y-15', classId: 'Y', businessDate: '2026-12-15', content: 'Toán', status: 'recorded',
+    attendanceState: 'complete', attendance: [mark('FC'), mark('FA', 'present', 'extra')] },
+  { id: 'off', classId: 'X', businessDate: '2026-12-02', content: 'Lớp nghỉ', status: 'recorded',
+    attendanceState: 'missing', attendance: [] },
+  { id: 'void', classId: 'X', businessDate: '2026-12-04', content: 'Toán', status: 'voided',
+    attendanceState: 'complete', attendance: [mark('FA', 'absent')] },
+]
+
+// Isolated variants replace one source row in independent cases. Never combine with the full data.
+export const variants = {
+  deferred: { id: 'X-2026-11-30', attendanceDeferred: true, attendanceList: undefined },
+  missing: { ...lessons[1], attendanceState: 'missing', attendance: [] },
+  incompleteRoster: { ...lessons[1], attendance: [mark('FA'), mark('FC')] },
+  corrected: { ...lessons[2], attendance: [mark('FA'), mark('FB'), mark('FC')] },
+}
+
+// Future structured evidence, kept separate from current lesson records.
+export const checks = [
+  ['2026-12-01', 'full', 'known'], ['2026-12-03', 'partial', 'weak'],
+  ['2026-12-05', 'excused', 'excused'], ['2026-12-07', 'none', 'unknown'],
+  ['2026-12-09', 'unchecked', 'unchecked'], ['2026-12-11', 'full', 'known'],
+  ['2026-12-14', 'notAssigned', 'unchecked'],
+].map(([date, homework, formula]) => ({
+  studentId: 'FA', lessonId: 'X-' + date, homework, formula, topic: 'Đạo hàm', late: date === '2026-12-03',
+}))
+
+function exam(id: string, date: string, score: number | null, scale = 10, weight = 1,
+  status: Assessment['status'] = 'finalized', result: ScoreEntry['status'] = 'scored', studentId = 'FA') {
+  const assessment: Assessment = { id, name: id, classId: 'X', date, type: 'periodic', topic: 'Toán',
+    maxScore: scale, weight, status, note: '', sourceType: 'manual' }
+  const entry: ScoreEntry = { id: id + '_' + studentId, assessmentId: id, studentId, score, status: result, comment: '' }
+  return { assessment, entry }
+}
+export const exams = [
+  exam('N1', '2026-11-10', 6), exam('N2', '2026-11-24', 7),
+  exam('D1', '2026-12-01', 8, 10, 2), exam('D2', '2026-12-03', 15, 20),
+  exam('draft', '2026-12-07', 10, 10, 1, 'draft'),
+  exam('absent', '2026-12-09', null, 10, 1, 'finalized', 'absent'),
+  exam('removed', '2026-12-11', 9, 10, 1, 'voided'),
+  exam('unclassified', '2026-12-14', 1),
+  exam('zero', '2026-12-15', 0, 10, 1, 'finalized', 'scored', 'FB'),
+]
+// Explicit hypothetical confirmation, not inferred from manual/periodic.
+export const verifiedNK = ['N1', 'N2', 'D1', 'D2', 'draft', 'absent', 'removed', 'zero']
+
+// Independent hand calculations, not generated by application functions.
+export const expected = {
+  FA: {
+    decemberX: { present: 11, excused: 1, absent: 0, sessions: 12, extraY: 1 },
+    currentOnly: { late: null, homework: null, formula: null },
+    withChecks: { late: 1, homework: [2, 4], formula: [2, 4] },
+    withVerifiedNK: { november: 6.5, december: 47 / 6, delta: 4 / 3, displayed: [6.5, 7.8, 1.3] },
+  },
+  FB: { streakAtDec1: 3, streakDecOnlyAtDec1: 1, streakAfterCorrection: 0, decemberScore: 0 },
+  FC: { decemberX: 7, decemberY: 1, reportClasses: ['X', 'Y'] },
+  decemberReports: ['FA:X', 'FB:X', 'FC:X', 'FC:Y'],
+}
