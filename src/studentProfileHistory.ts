@@ -14,7 +14,7 @@ type ProfileLog = Omit<TeachingLog, 'attendanceList'> & {
 }
 export type HistoryItem = {
   id: string; date: string; classId: string; title: string; detail: string
-  kind: 'registration' | 'lesson' | 'score' | 'report' | JournalKind; status?: string; result?: string; created?: number
+  kind: 'registration' | 'lesson' | 'score' | 'report' | 'payment' | JournalKind; status?: string; result?: string; created?: number
   report?:import('../functions/src/shared/monthlyPublication').ReportSummary
 }
 export const newest = (a: HistoryItem, b: HistoryItem) =>

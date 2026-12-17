@@ -2,17 +2,19 @@ import React, { useMemo, useState } from 'react'
 import { ChevronRight, History, SlidersHorizontal } from 'lucide-react'
 import { Button } from './dsComponents'
 import { DetailMetric } from './uiSystem'
-import { formatDate } from './helpers'
+import { fmtVND, formatDate } from './helpers'
+import { receiptHistoryTitle } from './receiptHistory'
+import { isConfirmedPayment } from './measures'
 import { businessDay360 } from './student360'
 import { newest, profileHistory, schoolRange, type HistoryItem, type ProfileSource } from './studentProfileHistory'
 import { StudentJournalForm, type JournalModel } from './StudentJournalForm'
 import { journalItem, labels } from './studentJournal'
 import {ReportArchive,type Run} from './ReportActions'
-import type { Student } from './types'
+import type { Payment, Student, TuitionPeriodRecord } from './types'
 
 type Props = {
   journal: JournalModel
-  student: Student; logs?: any[]; scoreDomain?: ProfileSource; schoolYear?: string
+  student: Student; logs?: any[]; payments?: Payment[]; tuitionPeriods?: TuitionPeriodRecord[]; scoreDomain?: ProfileSource; schoolYear?: string
   pending?: boolean; error?: string; retry?: () => void
 }
 type Focus = 'attendance' | 'scores' | 'homework'
@@ -87,7 +89,30 @@ export function StudentLearningHistory({ model: m, overview, open, run }: {
     id:r.month+'-'+r.classId,date:r.date,classId:r.classId,kind:'report',title:'Phiếu tháng '+r.month.split('-').reverse().join('/'),
     result:r.sent?'Đã gửi':'Đã duyệt',detail:'Phiên bản '+r.number,report:r,
   }))
-  const timeline = [...h.timeline, ...entries,...reports].sort(newest)
+  const periodById = new Map((m.tuitionPeriods || []).map(p => [p.id, p]))
+  const paymentItems: HistoryItem[] = (m.payments || [])
+    .filter(p => p.studentId === m.student.id && isConfirmedPayment(p) && Number(p.amount) > 0)
+    .flatMap(p => {
+      const date = businessDay360(p.date)
+      if (!date) return []
+      const period = periodById.get(String(p.tuitionPeriodId || ''))
+      const title = receiptHistoryTitle(p, period) || 'Nộp học phí'
+      const detail = [
+        p.method ? 'Hình thức: ' + p.method : '',
+        p.docNum ? 'Mã phiếu: ' + p.docNum : '',
+        p.note ? p.note : '',
+      ].filter(Boolean).join(' · ')
+      return [{
+        id: p.id || p.docNum || `${date}-${p.amount}`,
+        date,
+        classId: (p as Payment & { classId?: string; maLop?: string }).classId || (p as Payment & { maLop?: string }).maLop || period?.classId || m.student.classId || '',
+        kind: 'payment' as const,
+        title,
+        result: fmtVND(Number(p.amount) || 0),
+        detail: detail || 'Đã thu học phí',
+      }]
+    })
+  const timeline = [...h.timeline, ...entries, ...reports, ...paymentItems].sort(newest)
   const periods = [...new Set([monthly(m.today), ...timeline.map(i => monthly(i.date)), ...h.sessions.map(i => monthly(i.date)),
     ...h.issues.filter(i => i.date).map(i => monthly(i.date)), m.month])].sort().reverse()
   const period = overview ? m.month : h.years.includes(m.period) || periods.includes(m.period) ? m.period : 'all'
@@ -154,6 +179,7 @@ export function StudentLearningHistory({ model: m, overview, open, run }: {
         <div><select aria-label="Nhóm sự kiện" value={f.kind} onChange={e => filter('kind', e.target.value)}>
           <option value="">Tất cả nhóm</option><option value="registration">Đăng ký lớp</option>
           <option value="lesson">Nghỉ học</option><option value="score">Kiểm tra</option>
+          <option value="payment">Học phí</option>
           <option value="report">Báo cáo tháng</option>
           {Object.entries(labels).filter(([kind])=>kind!=='private'||m.journal.snapshot?.privateClasses.length)
             .map(([kind,label])=><option key={kind} value={kind}>{label}</option>)}</select>

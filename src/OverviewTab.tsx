@@ -359,22 +359,85 @@ export default function OverviewTab({
       .sort((a, b) => b.absent - a.absent || b.streak - a.streak);
   }, [activeStudents, tlogs, curMo, curYr]);
 
+  const debtSummaryAlerts = useMemo(() => {
+    const collectible = debtScope.rows.filter(isCollectibleDebt);
+    const todayMs = Date.parse(`${debtScope.asOfDate}T00:00:00Z`);
+    const studentById = new Map(students.map(s => [s.id, s]));
+    const formatShortDue = (endExclusive: string) => {
+      const ms = Date.parse(`${endExclusive}T00:00:00Z`);
+      if (!Number.isFinite(ms)) return '';
+      const d = new Date(ms - 86_400_000);
+      return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    };
+
+    const upcomingByStudent = new Map<string, { name: string; dueDate: string; daysLeft: number; amount: number }>();
+    const overdueByStudent = new Map<string, { name: string; amount: number }>();
+
+    for (const row of collectible) {
+      const name = studentById.get(row.studentId)?.name || row.studentId;
+      if (row.status === 'overdue') {
+        const prev = overdueByStudent.get(row.studentId);
+        overdueByStudent.set(row.studentId, { name, amount: (prev?.amount || 0) + row.balance });
+        continue;
+      }
+      const endMs = Date.parse(`${row.periodEndExclusive}T00:00:00Z`);
+      if (!Number.isFinite(todayMs) || !Number.isFinite(endMs)) continue;
+      const daysLeft = Math.floor((endMs - todayMs) / 86_400_000) - 1;
+      if (daysLeft >= 0 && daysLeft <= 5) {
+        const prev = upcomingByStudent.get(row.studentId);
+        const dueDate = formatShortDue(row.periodEndExclusive);
+        if (!prev || daysLeft < prev.daysLeft) {
+          upcomingByStudent.set(row.studentId, { name, dueDate, daysLeft, amount: (prev?.amount || 0) + row.balance });
+        } else {
+          upcomingByStudent.set(row.studentId, { ...prev, amount: prev.amount + row.balance });
+        }
+      }
+    }
+
+    const upcoming = [...upcomingByStudent.values()].sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name, 'vi'));
+    const overdue = [...overdueByStudent.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'vi'));
+    return {
+      upcoming,
+      upcomingAmount: upcoming.reduce((s, r) => s + r.amount, 0),
+      overdue,
+      overdueAmount: overdue.reduce((s, r) => s + r.amount, 0),
+    };
+  }, [debtScope, students]);
+
   const workItems = useMemo(() => {
     const classIds = new Set(activeClasses.map(getClassId).filter(Boolean));
     const unassigned = activeStudents.filter(s => !s.classId || s.classId === '---' || !classIds.has(s.classId)).length;
     const missingTeacher = activeClasses.filter(c => !getClassTeacher(c) || getClassTeacher(c) === '---').length;
     const missingSchedule = activeClasses.filter(c => getClassSlots(c).length === 0).length;
+    const previewNames = (list: { name: string; dueDate?: string }[], limit = 3) => {
+      const shown = list.slice(0, limit).map(item => item.dueDate ? `${item.name} (${item.dueDate})` : item.name).join(', ');
+      return list.length > limit ? `${shown} và ${list.length - limit} em khác` : shown;
+    };
 
     return [
       debtReviewCount > 0 && { id: 'debt-review', tone: '#f59e0b', title: `${debtReviewCount} hồ sơ học phí cần kiểm tra`, sub: 'Đối chiếu thỏa thuận và kỳ tháng trước khi xác nhận công nợ', onClick: () => goFinance('debt') },
       dueUnrecordedToday.length > 0 && { id: 'attendance', tone: '#6366f1', title: `${dueUnrecordedToday.length} buổi đã tới giờ chưa ghi`, sub: 'Mở lịch dạy để ghi ngay', onClick: () => goOperations('schedule') },
-      unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
+      debtSummaryAlerts.upcoming.length > 0 && {
+        id: 'debt-upcoming',
+        tone: '#f59e0b',
+        title: `${debtSummaryAlerts.upcoming.length} học sinh sắp đến hạn nộp (5 ngày tới)`,
+        sub: <>{previewNames(debtSummaryAlerts.upcoming)} · <MoneyText value={debtSummaryAlerts.upcomingAmount} tone="warning" /></>,
+        onClick: () => goFinance('debt'),
+      },
+      debtSummaryAlerts.overdue.length > 0 && {
+        id: 'debt-overdue',
+        tone: '#e11d48',
+        title: `${debtSummaryAlerts.overdue.length} học sinh quá hạn học phí`,
+        sub: <>{previewNames(debtSummaryAlerts.overdue)} · <MoneyText value={debtSummaryAlerts.overdueAmount} tone="danger" /></>,
+        onClick: () => goFinance('debt'),
+      },
+      debtSummaryAlerts.upcoming.length === 0 && debtSummaryAlerts.overdue.length === 0 && unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
       unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
       missingTeacher > 0 && { id: 'teacher', tone: '#ef4444', title: `${missingTeacher} lớp thiếu giáo viên`, sub: 'Cần phân công giáo viên', onClick: () => goTraining('classes') },
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
       !attention && frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },
     ].filter(Boolean) as { id: string; tone: string; title: string; sub: React.ReactNode; onClick: () => void }[];
-  }, [attention, activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
+  }, [attention, activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, debtSummaryAlerts, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
 
   const renderQuickAdd = (className: string) => (
     <div className={className} style={{ position: 'relative' }}>

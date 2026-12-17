@@ -48,6 +48,7 @@
 .s360-timeline summary:before{content:'';width:7px;height:7px;border-radius:100%;background:#64748b;flex:none}
 .s360-timeline [data-kind=score] summary:before{background:#4f46e5}
 .s360-timeline [data-kind=lesson] summary:before{background:#b45309}
+.s360-timeline [data-kind=payment] summary:before{background:#10b981}
 @media(min-width:720px){
  .s360-metrics{grid-template-columns:1fr 1fr 1.25fr}
  .s360-metrics button.s360-latest{grid-column:auto;background:#f8fafc}
