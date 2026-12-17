@@ -239,7 +239,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
 
           <section className="ltn-detail-section">
             <p style={{ fontSize:11,fontWeight:800,color:'#94a3b8',textTransform:'uppercase',letterSpacing:'0.08em',margin:'0 0 8px' }}>
-              Danh sách trạng thái thu ({unpaid.length + paid.length}/{clsStudents.length})
+              Danh sách trạng thái thu · Cần thu {unpaid.length} · Đã thu tháng {paid.length}
             </p>
             <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8 }}>
               <button type="button" aria-pressed={feeListMode==='unpaid'} onClick={() => setFeeListMode('unpaid')} style={{ minHeight:54,padding:'10px 12px',borderRadius:12,border:`${feeListMode==='unpaid'?'2px':'1px'} solid #fecaca`,background:'#fff5f5',textAlign:'left',cursor:'pointer',boxShadow:feeListMode==='unpaid'?'0 0 0 2px rgba(225,29,72,.08)':'none' }}>

@@ -66,6 +66,13 @@ body {
   font-family: inherit;
 }
 
+select.ltn-ds-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-image: none !important;
+}
+
 /* ── Tránh iOS zoom khi focus input ── */
 @media (max-width: 767px) {
   input, select, textarea { font-size: 16px !important; }

@@ -87,11 +87,11 @@ export function Select({label,value,onChange,options,placeholder,error,disabled,
     <div style={{display:'flex',flexDirection:'column',gap:4,...style}}>
       {label&&<label style={{fontSize:11,fontWeight:700,color:colors.neutral[500],textTransform:'uppercase',letterSpacing:'0.08em'}}>{label}</label>}
       <div style={{position:'relative'}}>
-        <select value={value} disabled={disabled} onChange={e=>onChange(e.target.value)} onFocus={()=>setFocus(true)} onBlur={()=>setFocus(false)} style={{width:'100%',height:s.height,paddingLeft:s.px,paddingRight:32,fontSize:s.fs,fontWeight:600,fontFamily:typography.fontFamily,color:value?colors.neutral[900]:colors.neutral[400],background:disabled?colors.neutral[50]:'white',border:`1.5px solid ${error?colors.danger[500]:focus?colors.primary[500]:colors.neutral[200]}`,borderRadius:radius.md,outline:'none',cursor:disabled?'not-allowed':'pointer',appearance:'none',WebkitAppearance:'none',boxShadow:focus?`0 0 0 3px ${colors.primary[50]}`:'none',transition:transition.fast}}>
+        <select className="ltn-ds-select" value={value} disabled={disabled} onChange={e=>onChange(e.target.value)} onFocus={()=>setFocus(true)} onBlur={()=>setFocus(false)} style={{width:'100%',height:s.height,paddingLeft:s.px,paddingRight:26,fontSize:s.fs,fontWeight:600,fontFamily:typography.fontFamily,color:value?colors.neutral[900]:colors.neutral[400],background:disabled?colors.neutral[50]:'white',border:`1.5px solid ${error?colors.danger[500]:focus?colors.primary[500]:colors.neutral[200]}`,borderRadius:radius.md,outline:'none',cursor:disabled?'not-allowed':'pointer',appearance:'none',WebkitAppearance:'none',MozAppearance:'none',backgroundImage:'none',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',boxShadow:focus?`0 0 0 3px ${colors.primary[50]}`:'none',transition:transition.fast}}>
           {placeholder&&<option value="" disabled>{placeholder}</option>}
           {options.map(o=><option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
         </select>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.neutral[400]} strokeWidth="2.5" style={{position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',pointerEvents:'none'}}><polyline points="6 9 12 15 18 9"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.neutral[400]} strokeWidth="2.5" style={{position:'absolute',right:8,top:'50%',transform:'translateY(-50%)',pointerEvents:'none'}}><polyline points="6 9 12 15 18 9"/></svg>
       </div>
       {error&&<p style={{fontSize:11,fontWeight:600,color:colors.danger[600],margin:0}}>{error}</p>}
     </div>

@@ -957,30 +957,11 @@ export default function OperationsTab({
             onChange={value => { setLessonMonth(value); setPgD(1); }}
             options={lessonMonthOptions}
             size="md"
-            style={{ width: 108, minWidth: 96 }}
+            style={{ width: 118, minWidth: 108 }}
           />
           <ResponsiveDataViews
             desktop={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />}
             mobile={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" />}
-          />
-          <SearchBar
-            value={qD}
-            onChange={value => { setQD?.(value); setPgD(1); }}
-            placeholder="Tìm nội dung, BTVN..."
-            size="sm"
-            width={170}
-          />
-          <Select
-            value={lessonFocus}
-            onChange={value => { setLessonFocus(value as typeof lessonFocus); setPgD(1); }}
-            options={[
-              { value: 'all', label: 'Tất cả buổi' },
-              { value: 'noAttendance', label: 'Chưa điểm danh' },
-              { value: 'off', label: 'Lớp nghỉ' },
-              { value: 'extra', label: 'Tăng cường' },
-            ]}
-            size="sm"
-            style={{ width: 142, minWidth: 126 }}
           />
         </>
       )}
@@ -1043,7 +1024,7 @@ export default function OperationsTab({
         <ActionableKpiGrid>
           <ActionableKpi icon={BookOpen} value={scheduleRows.length} label="Buổi trong tháng" sub={scheduleMonthLabel} tone="primary" onClick={focusScheduleList} actionLabel="Xem lịch" />
           <ActionableKpi icon={CheckCircle} value={weeklyLoggedCount} label="Đã ghi buổi" sub={`${weeklyLoggedCount}/${scheduleRows.length || 0} buổi`} tone="success" onClick={focusLoggedLessons} actionLabel="Mở buổi học" />
-          <ActionableKpi icon={Edit3} value={weeklyNoAttendanceCount} label="Chưa điểm danh" sub="Buổi đã ghi nhưng chưa có điểm danh" tone={weeklyNoAttendanceCount ? 'warning' : 'neutral'} onClick={focusNoAttendanceLessons} actionLabel="Lọc buổi" />
+          <ActionableKpi icon={Edit3} value={weeklyNoAttendanceCount} label="Chưa điểm danh" sub="Đã ghi, chưa điểm danh" tone={weeklyNoAttendanceCount ? 'warning' : 'neutral'} onClick={focusNoAttendanceLessons} actionLabel="Lọc buổi" />
           <ActionableKpi icon={AlertTriangle} value={warningAttendanceRows.length} label="Cảnh báo chuyên cần" sub={warningAttendanceRows.length ? 'Cần theo dõi' : 'Đang ổn'} tone={warningAttendanceRows.length ? 'danger' : 'success'} onClick={focusAttendanceWarnings} actionLabel="Xem cảnh báo" />
         </ActionableKpiGrid>
       )}
@@ -1183,22 +1164,52 @@ export default function OperationsTab({
 
       {sub === 'lessons' && (
         <div ref={lessonListRef}>
-          {(lessonFocus !== 'all' || !!qD.trim()) && (
-            <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #fde68a', background: '#fffbeb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, fontWeight: 900, color: '#92400e' }}>
-                {lessonFocus === 'noAttendance'
-                  ? 'Đang lọc buổi đã ghi nhưng chưa điểm danh'
-                  : lessonFocus === 'off'
-                    ? 'Đang lọc các buổi lớp nghỉ'
-                    : lessonFocus === 'extra'
-                      ? 'Đang lọc các buổi tăng cường'
-                      : 'Đang lọc buổi học'}
-                {qD.trim() ? ` · từ khóa "${qD.trim()}"` : ''}
-                {` (${filteredLessons.length} buổi)`}
-              </span>
-              <Button intent="warning" variant="outline" size="sm" onClick={() => { setLessonFocus('all'); setQD?.(''); setPgD(1); }}>Xóa lọc</Button>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {([
+                { id: 'all', label: 'Tất cả buổi' },
+                { id: 'noAttendance', label: 'Chưa điểm danh' },
+                { id: 'off', label: 'Lớp nghỉ' },
+                { id: 'extra', label: 'Tăng cường' },
+              ] as const).map(chip => {
+                const active = lessonFocus === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => { setLessonFocus(chip.id); setPgD(1); }}
+                    style={{
+                      height: 30,
+                      padding: '0 11px',
+                      borderRadius: 999,
+                      border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                      background: active ? '#eef2ff' : '#fff',
+                      color: active ? '#4338ca' : '#475569',
+                      fontSize: 12,
+                      fontWeight: 850,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
             </div>
-          )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <SearchBar
+                value={qD}
+                onChange={value => { setQD?.(value); setPgD(1); }}
+                placeholder="Tìm nội dung, BTVN..."
+                size="sm"
+                width={240}
+              />
+              {(lessonFocus !== 'all' || !!qD.trim()) && (
+                <Button intent="warning" variant="outline" size="sm" onClick={() => { setLessonFocus('all'); setQD?.(''); setPgD(1); }}>
+                  Xóa lọc ({filteredLessons.length})
+                </Button>
+              )}
+            </div>
+          </div>
           <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={lessonColumns}
