@@ -1809,6 +1809,7 @@ export function MobileRecordRow({
   tone = 'neutral',
   muted = false,
   titleLines = 1,
+  noteWrap = false,
 }: {
   marker?: React.ReactNode;
   title: React.ReactNode;
@@ -1820,6 +1821,7 @@ export function MobileRecordRow({
   tone?: UiTone;
   muted?: boolean;
   titleLines?: 1 | 2;
+  noteWrap?: boolean;
 }) {
   const t = TONE[tone];
   return (
@@ -1871,7 +1873,7 @@ export function MobileRecordRow({
           </div>
         )}
         {note && (
-          <div style={{ minWidth: 0, marginTop: 6, color: colors.neutral[700], fontSize: 12, fontWeight: 850, lineHeight: '17px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ minWidth: 0, marginTop: 6, color: colors.neutral[700], fontSize: 12, fontWeight: 850, lineHeight: '17px', overflow: noteWrap ? 'visible' : 'hidden', textOverflow: noteWrap ? 'clip' : 'ellipsis', whiteSpace: noteWrap ? 'normal' : 'nowrap' }}>
             {note}
           </div>
         )}

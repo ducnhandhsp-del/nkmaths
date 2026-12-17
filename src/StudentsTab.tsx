@@ -353,9 +353,10 @@ export default function StudentsTab({
         .student-action-icon--empty:hover{box-shadow:none;transform:none}
         .student-mobile-actions .student-action-icon{width:34px;height:34px;flex-basis:34px}
         @media(max-width:767px){
-          .student-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+          .student-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
           .student-toolbar-filters > *{width:100%!important;min-width:0!important}
           .student-toolbar-filters select,.student-toolbar-search,.student-toolbar-select-cls,.student-toolbar-select-status{width:100%!important;min-width:0!important}
+          .student-toolbar-search{grid-column:1/-1}
           .student-toolbar-reset{grid-column:1/-1}
         }
       `}</style>

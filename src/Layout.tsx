@@ -282,6 +282,7 @@ export const Sidebar = memo(({ isDesktop, ...navProps }: SidebarNavProps & { isD
 
 export const MobileHeader = memo(({ active, set, centerName, isDesktop, ...navProps }: SidebarNavProps & { isDesktop: boolean }) => {
   const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [active]);
   if (isDesktop) return null;
 
   return (

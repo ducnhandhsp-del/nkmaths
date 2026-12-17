@@ -433,11 +433,11 @@ export default function ReportsTab({
         .report-section-sub{font-size:12px;font-weight:800;color:#64748b}
         .report-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px}
         .report-kpi-card{border:1px solid #eef2f7;border-radius:12px;padding:12px 13px;background:#fbfdff;min-width:0;display:flex;flex-direction:column;gap:4px}
-        .report-kpi-label{margin:0;font-size:11px;font-weight:900;color:#64748b;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .report-kpi-label{margin:0;font-size:11px;font-weight:900;color:#64748b;text-transform:uppercase;letter-spacing:.05em;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
         .report-kpi-val{font-size:19px;font-weight:950;color:#0f172a;line-height:1.2;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis}
         .report-kpi-sub{font-size:11px;font-weight:750;color:#64748b;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .report-subsection-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;background:#f8fafc;border-top:1px solid #eef2f7;font-size:12px;font-weight:800;color:#475569}
-        .report-toggle-btn{border:0;background:transparent;color:#4f46e5;font-size:12px;font-weight:850;cursor:pointer;padding:2px 4px}
+        .report-toggle-btn{border:0;background:transparent;color:#4f46e5;font-size:12px;font-weight:850;cursor:pointer;padding:2px 4px;white-space:nowrap;flex-shrink:0}
         .report-revenue-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px 14px}
         .report-revenue-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid #eef2f7;border-radius:11px;background:#fbfdff;min-width:0;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
         .report-revenue-row:hover{border-color:#cbd5e1;background:#f8fafc}

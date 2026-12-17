@@ -38,7 +38,7 @@
 
 html {
   font-size: 16px;
-  overflow-x: hidden;
+  overflow-x: clip;
   height: 100%;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -51,7 +51,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   background: var(--bg-page);
-  overflow-x: hidden;
+  overflow-x: clip;
   margin: 0;
   min-height: 100dvh;
   color: var(--c-text);
@@ -72,6 +72,9 @@ select.ltn-ds-select {
   -moz-appearance: none !important;
   background-image: none !important;
 }
+select.ltn-ds-select::-ms-expand {
+  display: none;
+}
 
 /* ── Tránh iOS zoom khi focus input ── */
 @media (max-width: 767px) {
@@ -84,7 +87,7 @@ select.ltn-ds-select {
 @media (max-width: 767px) {
   .mobile-main-content {
     padding-top:    calc(var(--header-h) + env(safe-area-inset-top, 0px) + 14px) !important;
-    padding-bottom: calc(var(--bnav-h) + var(--safe-bottom) + 92px) !important;
+    padding-bottom: calc(var(--bnav-h) + var(--safe-bottom) + 104px) !important;
     padding-left:  14px !important;
     padding-right: 14px !important;
   }
@@ -671,7 +674,7 @@ body.font-fallback select {
     padding: 12px 14px 10px;
   }
   .ltn-detail-modal-title-row h3 { font-size: 17px; }
-  .ltn-detail-modal-actions { width: 100%; justify-content: flex-end; gap: 6px; }
+  .ltn-detail-modal-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
   .ltn-detail-modal-summary { padding: 10px 14px 0; }
   .ltn-student-detail-summary { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .ltn-class-detail-summary,

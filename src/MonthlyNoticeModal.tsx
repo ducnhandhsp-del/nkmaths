@@ -183,7 +183,7 @@ export function MonthlyNoticeModal({
         padding: 12, background: 'rgba(15,23,42,0.65)', backdropFilter: 'blur(5px)',
       }}
     >
-      <div className="ltn-quick-modal" style={{ maxWidth: 880, width: '100%' }}>
+      <div className="ltn-quick-modal" style={{ maxWidth: 'min(880px, 100%)', width: '100%', overflow: 'hidden', boxSizing: 'border-box' }}>
         <header className="ltn-quick-head">
           <div className="ltn-quick-title-row">
             <div className="ltn-quick-title">
@@ -201,9 +201,9 @@ export function MonthlyNoticeModal({
           </div>
         </header>
 
-        <div className="ltn-quick-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14, alignItems: 'start' }}>
+        <div className="ltn-quick-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 14, alignItems: 'start' }}>
           {/* Left: Quick editor */}
-          <div style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'grid', gap: 10, minWidth: 0 }}>
             <div className="ltn-quick-card" style={{ display: 'grid', gap: 10 }}>
               <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700, color: '#334155' }}>
                 Tháng thông báo
@@ -260,6 +260,10 @@ export function MonthlyNoticeModal({
           <div
             ref={sheetRef}
             style={{
+              minWidth: 0,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
+              overflowWrap: 'anywhere',
               background: '#fff',
               border: '1px solid #e2e8f0',
               borderTop: '4px solid #4f46e5',
@@ -327,14 +331,13 @@ export function MonthlyNoticeModal({
                 </div>
               )}
               {qrUrl && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4, paddingTop: 8, borderTop: '1px dashed #fcd34d' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 4, paddingTop: 8, borderTop: '1px dashed #fcd34d' }}>
                   <img
                     src={qrUrl}
                     alt="Mã QR chuyển khoản học phí"
-                    crossOrigin="anonymous"
                     style={{ width: 116, height: 116, borderRadius: 8, background: '#fff', border: '1px solid #e2e8f0', objectFit: 'contain', flexShrink: 0 }}
                   />
-                  <div style={{ fontSize: 12, color: '#334155', display: 'grid', gap: 2 }}>
+                  <div style={{ fontSize: 12, color: '#334155', display: 'grid', gap: 2, minWidth: 0, flex: '1 1 160px' }}>
                     <strong>Quét mã VietQR chuyển khoản</strong>
                     <span>Ngân hàng: <b>{bankId.trim()}</b></span>
                     <span>STK: <b>{accountNo.trim()}</b></span>
@@ -347,7 +350,7 @@ export function MonthlyNoticeModal({
           </div>
         </div>
 
-        <div className="ltn-quick-foot">
+        <div className="ltn-quick-foot" style={{ flexWrap: 'wrap', gap: 8 }}>
           <Button variant="outline" intent="neutral" size="md" onClick={onClose} disabled={savingPng}>Đóng</Button>
           <Button variant="outline" intent="primary" size="md" icon={copied ? <Check size={15} /> : <Copy size={15} />} onClick={() => void handleCopyZalo()}>
             {copied ? 'Đã sao chép Zalo' : 'Sao chép tin nhắn Zalo'}

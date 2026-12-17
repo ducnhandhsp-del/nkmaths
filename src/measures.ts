@@ -1183,9 +1183,9 @@ export const buildDataHealthReport = ({
       label: 'Buổi thiếu điểm danh',
       count: lessonWithoutAttendance,
       tone: lessonWithoutAttendance > 0 ? 'warning' : 'success',
-      detail: 'Nhật ký buổi học chưa có attendanceList.',
+      detail: 'Buổi học chưa ghi danh sách điểm danh.',
       remedy: 'Mở buổi học và bổ sung danh sách điểm danh.',
-      records: tlogs.filter(log => !isLessonOffLog(log) && (!Array.isArray(log.attendanceList) || log.attendanceList.length === 0)).map(log => lessonRecord(log, ' · thiếu attendance')),
+      records: tlogs.filter(log => !isLessonOffLog(log) && (!Array.isArray(log.attendanceList) || log.attendanceList.length === 0)).map(log => lessonRecord(log, ' · thiếu điểm danh')),
     },
     {
       key: 'duplicate-lessons',

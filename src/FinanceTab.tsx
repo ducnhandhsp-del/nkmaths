@@ -94,18 +94,6 @@ interface DebtTableRow {
 const IPP = 25;
 const LEDGER_IPP = 20; // phân trang sổ cái
 const EXPENSE_IPP = 20; // phân trang chi tiêu
-const FILTER_SELECT: React.CSSProperties = {
-  height: 34,
-  padding: '0 10px',
-  border: '1.5px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#334155',
-  background: 'white',
-  cursor: 'pointer',
-  outline: 'none',
-};
 const debtStatusMeta = (status: DebtStatus): { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' } => {
   if (status === 'paid') return { label: 'Đã thu', tone: 'success' };
   if (status === 'overdue') return { label: 'Quá hạn', tone: 'danger' };
@@ -141,10 +129,9 @@ function MonthSelect({ value, onChange, allowAll = true, title, style, allLabel 
     return list;
   }, [allowAll, allLabel]);
   return (
-    <select value={value} onChange={e => onChange(e.target.value)}
-      title={title} aria-label={title} style={{ ...FILTER_SELECT, ...style }}>
-      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <div title={title} aria-label={title} style={{ minWidth: 112, ...style }}>
+      <Select value={value} onChange={onChange} options={options} size="md" style={{ width: '100%' }} />
+    </div>
   );
 }
 
@@ -974,6 +961,7 @@ export default function FinanceTab({
                   key={`${s.id}-debt-card`}
                   marker={<MobileRecordMarker tone={meta.tone}>{classId}</MobileRecordMarker>}
                   title={capitalizeName(s.name)}
+                  titleLines={2}
                   right={row.hasReview && row.debtAmount <= 0 && debtStatusFilter !== 'collected' ? <span>—</span> : <MoneyText value={amount} compact tone={periodStatus === 'paid' ? 'success' : periodStatus === 'overdue' ? 'danger' : undefined} />}
                   meta={`${debtPeriodValue ? `Kỳ T${selectedDebtMonth.m}/${selectedDebtMonth.y}` : 'Tất cả kỳ'} · ${sessionLabel}`}
                   note={<StatusBadge domain="tuition" status={periodStatus} label={meta.label} tone={meta.tone} />}

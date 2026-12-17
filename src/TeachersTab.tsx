@@ -704,10 +704,11 @@ export default function TeachersTab({
                 title={t.name}
                 right={<StatusBadge domain="teacher" status={status} label={teacherStatusLabel(status)} />}
                 meta={`${classIds.length} lớp · ${r.activeStudents.length} HS · ${attendanceText}`}
+                noteWrap
                 note={(
-                  <span>
-                    {tuitionText}
-                    {r.monthRevenue > 0 && <> · Đã thu T{curMo}: <MoneyText value={r.monthRevenue} compact tone="success" /></>}
+                  <span style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 6px', whiteSpace: 'normal' }}>
+                    <span>{tuitionText}</span>
+                    {r.monthRevenue > 0 && <span>· Đã thu T{curMo}: <MoneyText value={r.monthRevenue} compact tone="success" /></span>}
                   </span>
                 )}
                 tone={status === 'active' ? 'warning' : 'neutral'}

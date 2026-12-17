@@ -594,7 +594,7 @@ export default function RoomRentalTab(props: Props) {
                   {phone ? (
                     <>
                       <a href={`tel:${phone}`} style={{ color: '#4f46e5', fontWeight: 800, textDecoration: 'none' }}>{phone}</a>
-                      <Button size="xs" variant="outline" icon={<ZaloMark size={14}/>} onClick={() => openZalo(phone)}>Zalo</Button>
+                      <Button size="xs" variant="outline" icon={<ZaloMark size={14}/>} aria-label="Nhắn Zalo" onClick={() => openZalo(phone)}>Nhắn</Button>
                     </>
                   ) : (
                     <span style={{ color: '#94a3b8' }}>Chưa có SĐT</span>
@@ -692,7 +692,7 @@ export default function RoomRentalTab(props: Props) {
           {!props.readOnly && selected.period.balance > 0 && <Button size="sm" intent="success" variant="outline" icon={<Banknote size={14}/>} onClick={() => openCollect(selected.period)}>Thu tiền</Button>}
           {!props.readOnly && selected.status !== 'ended' && <Button size="sm" icon={<Pencil size={14}/>} onClick={() => openEdit(selected)}>Sửa</Button>}
           {!props.readOnly && props.onEndSlot && selected.status !== 'ended' && <Button size="sm" intent="danger" variant="outline" onClick={() => openEnd(selected)}>Hủy suất thuê</Button>}
-          <Button size="sm" variant="outline" icon={<ZaloMark size={18}/>} onClick={() => openZalo(selected.renterPhone)}>Zalo</Button>
+          <Button size="sm" variant="outline" icon={<ZaloMark size={18}/>} aria-label="Nhắn Zalo" onClick={() => openZalo(selected.renterPhone)}>Nhắn</Button>
         </div>}
         width={720}
         summary={<div className="rental-detail-summary">

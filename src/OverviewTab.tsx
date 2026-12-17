@@ -631,7 +631,7 @@ export default function OverviewTab({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ margin: 0, fontSize: 13, fontWeight: 900, color: '#0f172a' }}>{slot.className || slot.classId} · {slot.caDay || '---'}</p>
                       <p style={{ margin: '2px 0 0', fontSize: 11, color: '#64748b' }}>
-                        {slot.teacher || 'Chưa có giáo viên'} · {statusLabel}
+                        {slot.teacher || 'Chưa có giáo viên'}
                       </p>
                     </div>
                     <span style={{ border: `1px solid ${slot.logged ? '#bbf7d0' : isFuture ? '#c7d2fe' : '#fde68a'}`, background: statusBg, color: statusColor, borderRadius: 999, padding: '4px 8px', fontSize: 11, fontWeight: 900, flexShrink: 0 }}>

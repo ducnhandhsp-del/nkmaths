@@ -986,17 +986,19 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             )}
           </main>
 
-          <footer
-            style={{ textAlign:'center', paddingBottom:20, paddingTop:12, fontSize:11, fontWeight:700, color:'#cbd5e1', textTransform:'uppercase', letterSpacing:'0.3em' }}
-            className="print:hidden"
-          >
-            LỚP TOÁN NK
-          </footer>
+          {isDesktop && (
+            <footer
+              style={{ textAlign:'center', paddingBottom:20, paddingTop:12, fontSize:11, fontWeight:700, color:'#cbd5e1', textTransform:'uppercase', letterSpacing:'0.3em' }}
+              className="print:hidden"
+            >
+              LỚP TOÁN NK
+            </footer>
+          )}
         </div>
       </div>
 
       <BottomNav active={screen} set={goScreen} isDesktop={isDesktop} />
-      {!isDesktop && <MobileActionFab actions={mobileQuickActions} label="Thao tác nhanh" />}
+      {!isDesktop && screen !== 'settings' && screen !== 'reports' && <MobileActionFab actions={mobileQuickActions} label="Thao tác nhanh" />}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
 
       <StudentModal
