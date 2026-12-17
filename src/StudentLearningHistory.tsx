@@ -153,22 +153,26 @@ export function StudentLearningHistory({ model: m, overview, open, run }: {
         </select>
       </div>
       <div className="s360-metrics">
-        <button type="button" aria-pressed={!overview && m.focus === 'attendance'} onClick={() => select('attendance')}>
+        <button type="button" data-tone={sessions.length ? (present / sessions.length >= 0.8 ? 'good' : 'warn') : 'neutral'} aria-pressed={!overview && m.focus === 'attendance'} onClick={() => select('attendance')}>
           <span>Chuyên cần</span>
           {sessions.length ? <strong>{present}/{sessions.length} <small>buổi · {(present * 100 / sessions.length).toLocaleString('vi-VN',{maximumFractionDigits:1})}%</small></strong> :
             <b>{missing.length ? 'Cần xác minh' : 'Chưa ghi nhận'}</b>}
         </button>
-        <button type="button" aria-pressed={!overview && m.focus === 'homework'} onClick={() => select('homework')}>
+        <button type="button" data-tone="neutral" aria-pressed={!overview && m.focus === 'homework'} onClick={() => select('homework')}>
           <span>BTVN</span><b>Chưa có nguồn dữ liệu</b>
         </button>
-        <button type="button" className="s360-latest" aria-pressed={!overview && m.focus === 'scores'} onClick={() => select('scores')}>
+        <button type="button" className="s360-latest" data-tone={latest ? 'info' : 'neutral'} aria-pressed={!overview && m.focus === 'scores'} onClick={() => select('scores')}>
           <span>Điểm gần nhất{latest && <small>Sổ điểm · {formatDate(latest.date)}</small>}</span>
           {latest ? <strong>{scores[1]?.date === latest.date ? scores.filter(s => s.date === latest.date).length + ' bài' : latest.result}</strong> : <b>Chưa ghi nhận</b>}
           <ChevronRight size={16} aria-hidden />
         </button>
       </div>
-      <p className="s360-muted">Theo buổi đã ghi điểm danh{missing.length ? ' · Cần xác minh thêm' : ''}</p>
-      {overview && <p><strong>Mục tiêu</strong> · {m.student.goal || 'Chưa cập nhật'}</p>}
+      <div className="s360-toolbar">
+        <p className="s360-muted">Theo buổi đã ghi điểm danh{missing.length ? ' · Cần xác minh thêm' : ''}</p>
+        {!overview && m.journal.canWrite && !m.journal.draft && <Button size="sm" intent="primary" variant="outline" onClick={m.journal.start}>+ Ghi nhận học tập</Button>}
+      </div>
+      {!overview && <StudentJournalForm journal={m.journal} saved={()=>{m.setFilters(emptyFilters);m.setLimit(5)}}/>}
+      {overview && <div className="s360-goal-inline"><strong>Mục tiêu</strong><span>{m.student.goal || 'Chưa cập nhật'}</span></div>}
     </section>
     {overview ? <section className="ltn-detail-section student-profile-block">
       <div className="s360-toolbar"><h4><History size={16} aria-hidden />Dòng thời gian</h4>

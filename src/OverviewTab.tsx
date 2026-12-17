@@ -404,6 +404,32 @@ export default function OverviewTab({
     };
   }, [debtScope, students]);
 
+  const missingInfoAlert = useMemo(() => {
+    let missingPhone = 0;
+    let missingSchool = 0;
+    let missingDob = 0;
+    let missingGoal = 0;
+    let totalStudents = 0;
+    for (const s of activeStudents) {
+      const noPhone = !String(s.parentPhone || '').trim();
+      const noSchool = !String(s.school || '').trim() || s.school === '---';
+      const noDob = !String(s.dob || '').trim() || s.dob === '---';
+      const noGoal = !String(s.goal || '').trim();
+      if (noPhone) missingPhone++;
+      if (noSchool) missingSchool++;
+      if (noDob) missingDob++;
+      if (noGoal) missingGoal++;
+      if (noPhone || noSchool || noDob || noGoal) totalStudents++;
+    }
+    const parts = [
+      missingPhone > 0 && `Thiếu SĐT PH (${missingPhone})`,
+      missingSchool > 0 && `Thiếu trường (${missingSchool})`,
+      missingDob > 0 && `Thiếu ngày sinh (${missingDob})`,
+      missingGoal > 0 && `Thiếu mục tiêu (${missingGoal})`,
+    ].filter(Boolean) as string[];
+    return { totalStudents, detail: parts.join(' · ') };
+  }, [activeStudents]);
+
   const workItems = useMemo(() => {
     const classIds = new Set(activeClasses.map(getClassId).filter(Boolean));
     const unassigned = activeStudents.filter(s => !s.classId || s.classId === '---' || !classIds.has(s.classId)).length;
@@ -433,11 +459,12 @@ export default function OverviewTab({
       },
       debtSummaryAlerts.upcoming.length === 0 && debtSummaryAlerts.overdue.length === 0 && unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
       unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
+      missingInfoAlert.totalStudents > 0 && { id: 'missing-info', tone: '#f59e0b', title: `${missingInfoAlert.totalStudents} học sinh thiếu thông tin hồ sơ`, sub: missingInfoAlert.detail, onClick: () => goTraining('students') },
       missingTeacher > 0 && { id: 'teacher', tone: '#ef4444', title: `${missingTeacher} lớp thiếu giáo viên`, sub: 'Cần phân công giáo viên', onClick: () => goTraining('classes') },
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
       !attention && frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },
     ].filter(Boolean) as { id: string; tone: string; title: string; sub: React.ReactNode; onClick: () => void }[];
-  }, [attention, activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, debtSummaryAlerts, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, unpaidStudents.length]);
+  }, [attention, activeClasses, activeStudents, curMo, debtAmount, debtReviewCount, debtSummaryAlerts, dueUnrecordedToday.length, frequentAbsentees.length, goTraining, goOperations, goFinance, missingInfoAlert, unpaidStudents.length]);
 
   const renderQuickAdd = (className: string) => (
     <div className={className} style={{ position: 'relative' }}>

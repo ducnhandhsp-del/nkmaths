@@ -39,7 +39,8 @@ const search=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLow
 const metric=(r:Draft,k:string)=>r.metrics.find(m=>m.key===k)
 const value=(r:Draft,k:string)=>metric(r,k)?.current||'—'
 const diff=(r:Draft)=>metric(r,'score')?.change||'—'
-const badge=(r:Draft)=><span className="nk-month-badge" data-ready={r.status==='Nháp'}>{r.status}</span>
+const badgeTone=(s:string)=>s==='Đã gửi'?'sent':s==='Đã duyệt'?'approved':s==='Nháp'?'draft':s==='Cần xem'?'review':s==='Cần xác minh'?'danger':'muted'
+const badge=(r:Draft)=><span className="nk-month-badge" data-tone={badgeTone(r.status)}>{r.status}</span>
 function Measure({m}:{m:Metric}){
   return <tr><th scope="row">{m.proof.length?<details><summary>{m.label}</summary>
     {m.proof.map((s,i)=><small key={i}>{s}</small>)}</details>:m.label}</th>
@@ -72,7 +73,7 @@ export function MonthlyDrafts({read,studentId,month,chooseMonth,onChanged}:Props
   const maxBackfill=prevMonthOf(today)
   const [local,setLocal]=useState(today)
   const period=month||local
-  const [open,setOpen]=useState(false)
+  const [open,setOpen]=useState(!studentId)
   const [result,setResult]=useState<MonthlyResult>()
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -201,77 +202,73 @@ export function MonthlyDrafts({read,studentId,month,chooseMonth,onChanged}:Props
     {key:'status',label:'Trạng thái',render:(_,r)=>badge(r)},
   ]
 
-  return <details className="nk-month" ref={root} onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>{!studentId && <small>Đào tạo · </small>}Báo cáo tháng <small>· {title(period)}</small></summary>
+  return <details className="nk-month" ref={root} open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary className="nk-month-summary">
+      <span>{!studentId && <small className="nk-month-eyebrow">Đào tạo · </small>}Báo cáo học tập tháng <b>{title(period)}</b></span>
+      {!studentId && <StatusBadge status={runStatusInfo.label} label={runStatusInfo.label} tone={runStatusInfo.tone}/>}
+    </summary>
     {open && <div className="nk-month-body">
-      <div className="nk-month-tools">
-        <input type="month" aria-label="Kỳ báo cáo học tập" min="1901-01" max={today} value={period}
-          onChange={e=>{const next=e.target.value;if(next>='1901-01'&&next<=today)(chooseMonth||setLocal)(next)}}/>
-        <Button variant="outline" size="sm" disabled={busy||period>today} onClick={()=>reload(n=>n+1)}>{error?'Thử lại':'Tải lại dữ liệu'}</Button>
-        {result?.month===period && <small>Đọc lúc {new Date(result.generated).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} · {result.version?'Cấu hình '+result.version:'Ngưỡng mặc định'}</small>}
-      </div>
-      {!studentId && period<=today && <section className="nk-month-run" aria-label="Trạng thái tổng hợp báo cáo tháng">
-        <div className="nk-month-run-head">
-          <div>
-            <strong>BÁO CÁO HỌC TẬP THÁNG {title(period)}</strong>
-            <small>
-              {latestRun
-                ? `Tổng hợp gần nhất: ${formatVnTime(latestRun.completedAt||latestRun.updatedAt)} · ${triggerLabel(latestRun.trigger)}`
-                : 'Chưa có lần tổng hợp lưu trữ cho kỳ này'}
-            </small>
-            {(latestRun?.status==='failed'||latestRun?.status==='partial'||runError) && lastSuccessRun &&
-              <small>Lần thành công gần nhất: {formatVnTime(lastSuccessRun.completedAt||lastSuccessRun.updatedAt)}</small>}
-          </div>
-          <StatusBadge status={runStatusInfo.label} label={runStatusInfo.label} tone={runStatusInfo.tone}/>
+      <div className="nk-month-head-bar">
+        <div className="nk-month-tools">
+          <input type="month" aria-label="Kỳ báo cáo học tập" min="1901-01" max={today} value={period}
+            onChange={e=>{const next=e.target.value;if(next>='1901-01'&&next<=today)(chooseMonth||setLocal)(next)}}/>
+          {canAutomate && <>
+            <Button size="sm" intent="primary" disabled={busy||!!runBusy||!!runState?.running} loading={runBusy==='generate'}
+              onClick={()=>void runAutomation('generate',period,'manual')}>
+              {latestRun?'Cập nhật dữ liệu':'Tạo nháp tháng này'}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busy||!!runBusy||!!runState?.running}
+              onClick={()=>setBackfillOpen(v=>!v)}>Chạy bù tháng cũ</Button>
+            {failedErrors.length>0 && <Button size="sm" intent="danger" variant="outline" disabled={busy||!!runBusy||!!runState?.running} loading={runBusy==='retry'}
+              onClick={()=>void runAutomation('retry',period)}>
+              Thử lại mục lỗi ({failedErrors.length})
+            </Button>}
+          </>}
+          <Button variant="ghost" size="sm" disabled={busy||period>today} onClick={()=>reload(n=>n+1)}>{error?'Thử lại':'Tải lại'}</Button>
         </div>
+        {latestRun && <small className="nk-month-meta">
+          Tổng hợp gần nhất: {formatVnTime(latestRun.completedAt||latestRun.updatedAt)} ({triggerLabel(latestRun.trigger)})
+        </small>}
+      </div>
+      {!studentId && period<=today && (backfillOpen || runState?.running || runBusy || runNotice || runError || latestRun) && <section className="nk-month-run" aria-label="Trạng thái tổng hợp báo cáo tháng">
+        {(latestRun?.status==='failed'||latestRun?.status==='partial'||runError) && lastSuccessRun &&
+          <small>Lần thành công gần nhất: {formatVnTime(lastSuccessRun.completedAt||lastSuccessRun.updatedAt)}</small>}
         {(runState?.running||runBusy) && <p role="status" className="nk-month-note">
           {latestRun && latestRun.counts.total>0
             ? `Đang tổng hợp ${latestRun.counts.processed}/${latestRun.counts.total} phiếu…`
             : 'Đang tổng hợp dữ liệu báo cáo tháng…'}
         </p>}
-        {result?.month===period && !busy && <div className="nk-month-stats">
-          <span><b>{statCounts.students}</b> học sinh</span>
-          <span><b>{statCounts.reports}</b> phiếu</span>
-          <span><b>{statCounts.draft}</b> nháp</span>
-          <span><b>{statCounts.review}</b> cần xem</span>
-          <span><b>{statCounts.approved}</b> đã duyệt</span>
-          <span><b>{statCounts.sent}</b> đã gửi</span>
-          <span><b>{statCounts.insufficient}</b> chưa đủ dữ liệu</span>
-          {statCounts.verify>0 && <span><b>{statCounts.verify}</b> cần xác minh</span>}
-          <span><b>{statCounts.failed}</b> lỗi</span>
-        </div>}
-        {canAutomate && <div className="nk-month-tools">
-          <Button size="sm" disabled={busy||!!runBusy||!!runState?.running} loading={runBusy==='generate'}
-            onClick={()=>void runAutomation('generate',period,'manual')}>
-            {latestRun?'Cập nhật dữ liệu':'Tạo nháp'}
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy||!!runBusy||!!runState?.running}
-            onClick={()=>setBackfillOpen(v=>!v)}>Chạy bù</Button>
-          {failedErrors.length>0 && <Button size="sm" variant="outline" disabled={busy||!!runBusy||!!runState?.running} loading={runBusy==='retry'}
-            onClick={()=>void runAutomation('retry',period)}>
-            Thử lại mục lỗi ({failedErrors.length})
-          </Button>}
-        </div>}
         {backfillOpen && canAutomate && <div className="nk-month-tools nk-month-backfill">
           <label>Tháng cần chạy bù
             <input type="month" aria-label="Tháng cần chạy bù" min="1901-01" max={maxBackfill} value={backfillMonth}
               onChange={e=>{const next=e.target.value;if(next>='1901-01'&&next<=maxBackfill)setBackfillMonth(next)}}/>
           </label>
-          <Button size="sm" disabled={!backfillMonth||backfillMonth>maxBackfill||!!runBusy} loading={runBusy==='generate'}
+          <Button size="sm" intent="primary" disabled={!backfillMonth||backfillMonth>maxBackfill||!!runBusy} loading={runBusy==='generate'}
             onClick={()=>void runAutomation('generate',backfillMonth,'backfill')}>Chạy bù tháng này</Button>
         </div>}
-        {runNotice && <p role="status">{runNotice}</p>}
+        {runNotice && <p role="status" className="nk-month-ok">{runNotice}</p>}
         {runError && <p role="alert">{runError}</p>}
         {latestRun && <details className="nk-month-run-detail">
-          <summary>Xem chi tiết tác vụ</summary>
+          <summary>Chi tiết lần tổng hợp ({latestRun.counts.processed}/{latestRun.counts.total} phiếu)</summary>
           <p>Nguồn: {triggerLabel(latestRun.trigger)} · Thực hiện: {latestRun.actorName} · Bắt đầu {formatVnTime(latestRun.startedAt)}{latestRun.completedAt?` · Xong ${formatVnTime(latestRun.completedAt)}`:''}</p>
-          <p>Xử lý {latestRun.counts.processed}/{latestRun.counts.total} · Tạo mới {latestRun.counts.created} · Cập nhật {latestRun.counts.updated} · Giữ nguyên {latestRun.counts.preserved} · Thiếu dữ liệu {latestRun.counts.insufficient} · Cần xác minh {latestRun.counts.needsVerification} · Lỗi {latestRun.counts.failed}</p>
+          <p>Tạo mới {latestRun.counts.created} · Cập nhật {latestRun.counts.updated} · Giữ nguyên {latestRun.counts.preserved} · Thiếu dữ liệu {latestRun.counts.insufficient} · Cần xác minh {latestRun.counts.needsVerification} · Lỗi {latestRun.counts.failed}</p>
           {latestRun.resumedFromRunId && <small>Đã tiếp tục sau tác vụ gián đoạn {latestRun.resumedFromRunId}.</small>}
           {failedErrors.length>0 && <ul className="nk-month-errors">
             {failedErrors.map(e=><li key={e.key}><b>{e.name}</b> ({e.studentId} · {e.classId}): {e.message}</li>)}
           </ul>}
         </details>}
       </section>}
+      {!studentId && result?.month===period && !busy && !activeRow && <div className="nk-month-kpis" role="group" aria-label="Lọc nhanh theo trạng thái phiếu">
+        {([
+          {key:'Nháp',label:'Nháp',count:statCounts.draft,tone:'draft'},
+          {key:'Cần xem',label:'Cần xem',count:statCounts.review,tone:'review'},
+          {key:'Đã duyệt',label:'Đã duyệt',count:statCounts.approved,tone:'approved'},
+          {key:'Đã gửi',label:'Đã gửi',count:statCounts.sent,tone:'sent'},
+        ] as const).map(card=><button key={card.key} type="button" className="nk-month-kpi" data-tone={card.tone} data-active={status===card.key}
+          onClick={()=>setStatus(prev=>prev===card.key?'':card.key)}>
+          <span>{card.label}</span><strong>{card.count}</strong>
+        </button>)}
+      </div>}
       {period>today?<p>Chưa thể lập phiếu cho tháng tương lai.</p>:busy?<p role="status">Đang đối chiếu đăng ký và dữ liệu học tập…</p>:
         error?<p role="alert">{error}</p>:null}
       {result?.month===period && !busy && !error && <>

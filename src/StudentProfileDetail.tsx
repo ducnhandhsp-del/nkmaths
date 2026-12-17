@@ -59,6 +59,13 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const history=useStudentHistory({student:s,logs:p.tlogs,payments,tuitionPeriods,scoreDomain:p.scoreDomain,schoolYear:p.schoolYear,pending:p.dataPending,error:p.dataError||(p.historyOffline?'offline':''),retry:p.onRetry,journal});
  useEffect(()=>{history.reset();},[s.id]);
  const today=localDateStr();
+ const missingFields=[
+  !String(s.parentPhone||'').trim()&&'SĐT phụ huynh',
+  (!String(s.school||'').trim()||s.school==='---')&&'Trường',
+  (!String(s.dob||'').trim()||s.dob==='---')&&'Ngày sinh',
+  !String(s.goal||'').trim()&&'Mục tiêu',
+ ].filter(Boolean) as string[];
+ const levelTone=(v?:string)=>{const n=String(v||'').toLowerCase();if(n.includes('xuất')||n.includes('giỏi'))return 'good';if(n.includes('khá'))return 'info';if(n.includes('trung'))return 'warn';if(n.includes('yếu'))return 'danger';return 'neutral';};
  const field=(label:string,value?:React.ReactNode)=> <div className="ltn-info-cell student-profile-field"><dt>{label}</dt><dd>{value||'Chưa cập nhật'}</dd></div>;
  const renderFinance=()=>{
    const agreements=tuitionAgreements.filter(a=>a.studentId===s.id&&a.status==='active');
@@ -92,6 +99,7 @@ export function StudentProfileDetail(p:StudentDetailProps){
    {section==='finance'&&p.dataPending&&<p role="status">Đang xác minh dữ liệu mới nhất…</p>}
    {endPicker&&<section className="ltn-detail-section student-profile-block"><label>Ngày học cuối cùng <input type="date" value={endDate} onChange={e=>setEndDate(e.target.value)} disabled={busy}/></label><p>Học sinh vẫn thuộc lớp trong ngày này; công nợ không tính sau ngày này.</p><Button size="sm" intent="danger" loading={busy} onClick={()=>void run(()=>p.onToggleStatus!(s,endDate),()=>setEndPicker(false))}>Xác nhận nghỉ</Button> <Button size="sm" variant="ghost" onClick={()=>setEndPicker(false)}>Hủy</Button></section>}
    <div role="tabpanel" id={`student-panel-${section}`} aria-labelledby={`student-tab-${section}`}>
+   {section==='overview'&&!inactive&&missingFields.length>0&&<div className="s360-missing-banner" role="status"><span><strong>Thiếu thông tin hồ sơ:</strong> {missingFields.join(', ')}</span>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Bổ sung ngay</Button>}</div>}
    {section==='learning' && p.monthlyReader && <MonthlyDrafts read={p.monthlyReader} studentId={s.id} onChanged={journal.load}/>}
    {section!=='finance'&&<StudentLearningHistory model={history} run={p.monthlyReader?.run} overview={section==='overview'} open={target=>{
      history.show(target);positions.current.learning=0;changeSection('learning');
@@ -105,7 +113,19 @@ export function StudentProfileDetail(p:StudentDetailProps){
     <Button size="sm" variant="outline" onClick={()=>changeSection('finance')}>Xem học phí</Button>
    </>}
    {section==='learning'&&<>
-    <section className="ltn-detail-section student-profile-block"><h4><BookOpen size={16} aria-hidden="true"/>Học tập</h4><dl className="student-profile-fields">{field('Học lực',s.academicLevel)}{field('Mục tiêu',s.goal)}</dl>{p.onViewScores&&<Button size="sm" variant="outline" onClick={()=>leave(()=>p.onViewScores?.(s))}>Xem kết quả khảo sát</Button>}</section>
+    <section className="ltn-detail-section student-profile-block">
+     <div className="s360-toolbar">
+      <h4><BookOpen size={16} aria-hidden="true"/>Học lực & Mục tiêu</h4>
+      <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+       {p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Cập nhật</Button>}
+       {p.onViewScores&&<Button size="sm" variant="outline" onClick={()=>leave(()=>p.onViewScores?.(s))}>Xem bảng điểm</Button>}
+      </div>
+     </div>
+     <div className="s360-profile-learn-grid">
+      <div className="s360-learn-item"><span>Học lực</span><strong className="s360-level-pill" data-tone={levelTone(s.academicLevel)}>{s.academicLevel||'Chưa cập nhật'}</strong></div>
+      <div className="s360-goal-box"><span>Mục tiêu</span><p>{s.goal||'Chưa cập nhật mục tiêu học tập'}</p></div>
+     </div>
+    </section>
    </>}
    {section==='finance'&&renderFinance()}
    </div>

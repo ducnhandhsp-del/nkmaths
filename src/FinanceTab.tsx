@@ -182,8 +182,8 @@ export default function FinanceTab({
     const amount = debtAmount;
     return `Chào phụ huynh em ${s.name || ''}, LỚP TOÁN NK thông báo kỳ học phí hiện tại của em đang cần thu, số tiền ${fmtVND(amount)}. Phụ huynh vui lòng kiểm tra và thanh toán giúp lớp. Em cảm ơn ạ.`;
   };
-  const debtStatusFilter: 'review' | 'collected' | 'due' | 'overdue' =
-    fSt === 'review' || fSt === 'collected' || fSt === 'overdue' ? fSt : 'due';
+  const debtStatusFilter: 'all' | 'review' | 'collected' | 'due' | 'overdue' =
+    fSt === 'review' || fSt === 'collected' || fSt === 'due' || fSt === 'overdue' ? fSt : 'all';
   const debtListRef = useRef<HTMLDivElement>(null);
   const ledgerListRef = useRef<HTMLDivElement>(null);
   const expenseListRef = useRef<HTMLDivElement>(null);
@@ -343,6 +343,7 @@ export default function FinanceTab({
       if (debtStatusFilter === 'collected') {
         if (!row.periodPayment) return false;
       }
+      if (debtStatusFilter === 'all' && row.debtAmount <= 0 && !row.hasReview) return false;
       const q = qF.trim().toLowerCase();
       if (!q) return true;
       const s = row.student;
@@ -759,7 +760,7 @@ export default function FinanceTab({
       ]}
       active={finSub}
       onChange={id => {
-        if (id === 'debt' && (!fSt || fSt === 'all')) setFSt('due');
+        if (id === 'debt' && !fSt) setFSt('all');
         setFinanceSubtab?.(id);
       }}
     />
@@ -769,8 +770,7 @@ export default function FinanceTab({
     <>
       {finSub === 'debt' && (
         <>
-          <MonthSelect value={debtPeriodValue} allLabel="Tất cả kỳ" title="Phạm vi kỳ học phí" onChange={v => { setFMo(v); setFSt('due'); setPgF(1); }} />
-          <Select value={debtStatusFilter} onChange={v => { setFSt(v); setPgF(1); }} options={[{value:'due',label:'Cần thu'},{value:'overdue',label:'Quá hạn'},{value:'review',label:'Cần kiểm tra'},{value:'collected',label:'Đã đóng'}]} size="md" />
+          <MonthSelect value={debtPeriodValue} allLabel="Tất cả kỳ" title="Phạm vi kỳ học phí" onChange={v => { setFMo(v); setFSt('all'); setPgF(1); }} />
           <div className="finance-desktop-only">
             <Select value={fFC} onChange={v => { setFFC(v); setPgF(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />
           </div>
@@ -886,6 +886,8 @@ export default function FinanceTab({
             label={debtPeriodValue ? "Cần thu theo kỳ" : "Cần thu tất cả kỳ"}
             sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
             tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
+            onClick={() => { setFSt('all'); setPgF(1); scrollTo(debtListRef); }}
+            actionLabel="Xem tất cả cần thu"
           />
           <ActionableKpi
             icon={Wallet}
