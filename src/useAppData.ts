@@ -456,7 +456,10 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     backendConfig.profile === 'firebase' ? CACHE_VERSION : undefined,
     backendConfig.profile === 'firebase' ? firebaseCachePolicy.maxAgeMs : Number.POSITIVE_INFINITY,
   ));
-  const [session] = useState(() => new CoreRefresh());
+  const attendanceCacheKey = backendConfig.profile === 'firebase' && firebaseUid
+    ? `ltn-att-cache-firebase-${backendConfig.projectId}:${backendConfig.environment}:${firebaseUid}:v1`
+    : '';
+  const [session] = useState(() => new CoreRefresh(attendanceCacheKey ? { cacheKey: attendanceCacheKey } : undefined));
   const [history, setHistory] = useState<{ month: number; summaryReady: boolean; load: (full: boolean) => Promise<void> } | null>(null);
   const historyToken = useRef(0);
   const mounted = useRef(true);
@@ -675,6 +678,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
         const load = async (full: boolean) => {
           const rows = await pending.load(full ? undefined : ids);
           if (!mounted.current || token !== historyToken.current) return;
+          run?.persist();
           const next = txLogs(rows, tl);
           setTlogs(next);
           if (next.some(log => log.deferredAttendance)) {

@@ -24,7 +24,10 @@ export async function signInAdminWithGoogle(config: FirebaseClientConfig = readF
   return signInWithPopup(auth, provider);
 }
 
+import { clearPersistedAttendanceCaches } from '../data/adapters/firebase/coreRefresh';
+
 export async function signOutAdmin(config: FirebaseClientConfig = readFirebaseClientConfig()) {
+  clearPersistedAttendanceCaches();
   const auth = await getAdminFirebaseAuth(config);
   const { signOut } = await import('firebase/auth');
   return signOut(auth);

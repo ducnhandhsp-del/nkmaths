@@ -27,10 +27,11 @@ export async function loadLessonWindow(
   lessons: Row[],
   map: (lesson: Row, phase: 'initial' | 'header' | 'history') => Promise<Row>,
   month?: number,
+  isCached?: (lesson: Row) => boolean,
 ) {
   const pending = new Map<number, Row>();
   const logs = await Promise.all(lessons.filter(l => l.status !== 'voided').map((lesson, index) => {
-    const defer = month !== undefined && olderLesson(lesson.businessDate, month);
+    const defer = month !== undefined && olderLesson(lesson.businessDate, month) && !isCached?.(lesson);
     if (defer) pending.set(index, lesson);
     return map(lesson, defer ? 'header' : 'initial');
   }));

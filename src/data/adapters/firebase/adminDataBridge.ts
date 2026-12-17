@@ -224,7 +224,7 @@ export async function loadFirebaseAdminCore(
   const initialRead = lessonsRead.then(async lessons => {
     const initial = new Map<Row, Row[]>();
     await Promise.all(lessons.map(async lesson => {
-      if (lesson.status === 'voided' || (month !== undefined && olderLesson(lesson.businessDate, month))) return;
+      if (lesson.status === 'voided' || (month !== undefined && olderLesson(lesson.businessDate, month) && !run?.hasCached(lesson))) return;
       const fetchRows = () => read(`lessonSessions/${lesson.id}/attendance`);
       initial.set(lesson, run ? await run.attendance(lesson, fetchRows) : await fetchRows());
     }));
@@ -340,7 +340,7 @@ export async function loadFirebaseAdminCore(
       createdAt: lesson.createdAt,
       updatedAt: lesson.updatedAt,
     };
-  }, month);
+  }, month, lesson => Boolean(run?.hasCached(lesson)));
 
   const adjustments = adjustmentDocs.map(mapFirebaseFinanceAdjustment);
   const adjustmentsByPayment = new Map<string, Row[]>();
