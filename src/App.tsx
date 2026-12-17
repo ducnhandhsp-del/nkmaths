@@ -673,16 +673,16 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     },
   ], [d.setEditClass, d.setEditExpense, d.setEditPayment, d.setEditStudent, goFinance, goOperations, goTraining, handleAddDiary]);
 
-  // Unknown routes, operations, individual records and attendance edits
-  // require full rows. Lists and reports can use validated lesson totals.
+  // Deferred older attendance history loads silently in the background
+  // only for routes/modals that inspect historical attendance rows.
   const { history } = appData;
   const summaryScreen = screen === 'reports' || (screen === 'training' && trainingSubtab === 'students');
   const fullHistory = !!history && (
-    (!summaryScreen && screen !== 'overview' && screen !== 'scores' && screen !== 'finance' && screen !== 'settings')
+    (screen === 'operations' && operationsSubtab !== 'rental')
     || historyNeeded
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
-    || !!(vStudent || vFinance || vDiary || showPayment || showDiary || showStudent
-      || showClass || showBulkXfer));
+    || !!(vStudent || vDiary || showDiary)
+  );
   const needsHistory = fullHistory || (!!history && (summaryScreen || !!vStudent) && !history.summaryReady);
   const [failedHistory, setFailedHistory] = useState<typeof history>(null);
   useEffect(() => {
@@ -691,14 +691,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     void history.load(fullHistory).catch(() => { if (active) setFailedHistory(history); });
     return () => { active = false; };
   }, [history, needsHistory, fullHistory, failedHistory]);
-
-  if (needsHistory) return (
-    <LoadingScreen
-      message={fullHistory ? "Đang tải đầy đủ lịch sử điểm danh…" : "Đang kiểm tra dữ liệu chuyên cần và học phí…"}
-      error={failedHistory === history ? 'Chưa tải đủ lịch sử điểm danh. Vui lòng kiểm tra kết nối và thử lại.' : undefined}
-      onRetry={() => setFailedHistory(null)}
-    />
-  );
 
   if (loading) {
     return (
