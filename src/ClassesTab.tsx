@@ -2,19 +2,20 @@
  * ClassesTab.tsx — màn quản lý dữ liệu lớp học gốc.
  */
 import React, { useState, useMemo } from 'react';
-import { Archive, Clock, Plus, Users, MapPin, User } from 'lucide-react';
-import { compareClassCode, fixVietnameseText, isStudentActive, localDateStr, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
+import { Archive, BookOpenCheck, ClipboardCheck, Plus } from 'lucide-react';
+import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
 import { getClassTuition, getPaymentReceiptPeriod, isConfirmedPayment, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
-import { Button } from './dsComponents';
+import { buildFinanceDebtScope, hasActionableFinanceReview, isCollectibleDebt } from './financeDebtScope';
+import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
-import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionPeriodRecord } from './types';
-import { buildTuitionAsOfReport, summarizeTuitionRows, type TuitionStudentSummary } from './monthlyTuitionReporting';
+import type { Student, ClassRecord, Payment, DeleteTarget, TeachingLog, Expense, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 
 interface Props {
   uClasses: ClassRecord[]; students: Student[];
   payments?: Payment[];
   expenses?: Expense[];
   tuitionPeriods?: TuitionPeriodRecord[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   tlogs?: TeachingLog[];
   baseTuition: number;
   curMo: number; curYr: number;
@@ -23,6 +24,7 @@ interface Props {
   onEditClass: (c: ClassRecord) => void; onDeleteClass?: (t: DeleteTarget) => void; onAddClass: () => void; uniqueBranches: string[];
   onAddDiary?: (classId?: string) => void;
   onViewScores?: (classId: string) => void;
+  onViewStudent?: (s: Student) => void;
   embedded?: boolean;
   toolbarPrefix?: React.ReactNode;
 }
@@ -116,7 +118,7 @@ function compactScheduleLabel(schedule: string) {
   return raw.length > 36 ? `${raw.slice(0, 33)}...` : raw;
 }
 
-function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], expenses = [], tuitionPeriods = [], tlogs = [], baseTuition, onClose, onEdit, onDelete, onViewScores }: {
+function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [], expenses = [], tuitionPeriods = [], tuitionAgreements = [], tlogs = [], baseTuition, debtScope, onClose, onEdit, onDelete, onViewScores, onViewStudent }: {
   cls: ClassRecord & { studentCount?: number; paidCount?: number; pct?: number };
   curMo: number; curYr: number;
   students: Student[];
@@ -124,37 +126,47 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   payments?: Payment[];
   expenses?: Expense[];
   tuitionPeriods?: TuitionPeriodRecord[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   tlogs?: TeachingLog[];
   baseTuition: number;
+  debtScope?: ReturnType<typeof buildFinanceDebtScope> | null;
   onClose: () => void; onEdit: () => void; onDelete?: () => void;
   onViewScores?: () => void;
+  onViewStudent?: (s: Student) => void;
 }) {
   // Chỉ tính HS đang học — bỏ qua HS đã nghỉ
   const clsStudents = students.filter(s =>
     s.classId === normalizeClassCode(cls) &&
     isStudentActive(s)
   );
-  const tuitionStates = clsStudents.map(student => getTuitionAccountState({
-    student,
-    classes,
-    payments,
-    tlogs,
-    baseTuition,
-  }));
-  const monthlyReport = tuitionPeriods.length ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses }) : null;
   const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
-  const monthlySummaryByStudent = new Map(clsStudents.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, monthlyReport?.rows || [], true)]));
+  const resolvedDebtScope = debtScope !== undefined
+    ? debtScope
+    : (tuitionPeriods.length
+      ? buildFinanceDebtScope({ month: '', students, agreements: tuitionAgreements, periods: tuitionPeriods, payments, expenses })
+      : null);
+  const legacyStates = new Map(
+    clsStudents
+      .filter(student => !monthlyIds.has(student.id) && hasLegacyTuitionEvidence(student.id, payments, tlogs))
+      .map(student => [student.id, getTuitionAccountState({ student, classes, payments, tlogs, baseTuition })]),
+  );
   const paidIds = getUniquePaidStudentIdsByReceiptPeriod(payments, { m: curMo, y: curYr });
   const paid = clsStudents.filter(student => paidIds.has(student.id));
   const unpaid = clsStudents.filter(student => {
-    const monthly = monthlySummaryByStudent.get(student.id);
-    const legacy = tuitionStates.find(state => state.student.id === student.id);
-    return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
+    if (monthlyIds.has(student.id)) {
+      const scoped = (resolvedDebtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+      return scoped.some(isCollectibleDebt);
+    }
+    const legacy = legacyStates.get(student.id);
+    return !!legacy && (legacy.status === 'due' || legacy.status === 'overdue');
   });
   const reviewCount = clsStudents.filter(student => {
-    const monthly = monthlySummaryByStudent.get(student.id);
-    const legacy = tuitionStates.find(state => state.student.id === student.id);
-    return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
+    if (monthlyIds.has(student.id)) {
+      const scoped = (resolvedDebtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+      return hasActionableFinanceReview(scoped);
+    }
+    const legacy = legacyStates.get(student.id);
+    return !!legacy && (legacy.status === 'needs_review' || Boolean(legacy.reviewReasons.length));
   }).length;
   const pct = clsStudents.length > 0 ? Math.round(paid.length / clsStudents.length * 100) : 0;
   const feeTone = tuitionTone(clsStudents.length, pct);
@@ -247,7 +259,12 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
               ) : visibleFeeStudents.map(student => {
                 const isUnpaid = feeListMode === 'unpaid';
                 return (
-                  <div key={student.id} style={{ display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'center',padding:'9px 10px',background:isUnpaid?'#fff5f5':'#f0fdf4',borderRadius:10,border:`1px solid ${isUnpaid?'#fecaca':'#a7f3d0'}` }}>
+                  <div
+                    key={student.id}
+                    onClick={onViewStudent ? () => { onClose(); onViewStudent(student); } : undefined}
+                    title={onViewStudent ? 'Mở hồ sơ học sinh' : undefined}
+                    style={{ display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'center',padding:'9px 10px',background:isUnpaid?'#fff5f5':'#f0fdf4',borderRadius:10,border:`1px solid ${isUnpaid?'#fecaca':'#a7f3d0'}`,cursor:onViewStudent?'pointer':'default' }}
+                  >
                     <div style={{ minWidth:0 }}>
                       <p style={{ fontSize:13,fontWeight:850,color:'#0f172a',margin:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{student.name}</p>
                       <p style={{ fontSize:11,color:'#64748b',fontWeight:750,margin:'2px 0 0' }}>{student.id}{student.parentPhone ? ` · ${student.parentPhone}` : ''}</p>
@@ -270,7 +287,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   );
 }
 
-export default function ClassesTab({ uClasses,students,payments=[],expenses=[],tuitionPeriods=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,onViewScores,embedded=false,toolbarPrefix }: Props) {
+export default function ClassesTab({ uClasses,students,payments=[],expenses=[],tuitionPeriods=[],tuitionAgreements=[],tlogs=[],baseTuition,curMo,curYr,qCls,setQCls,fClsTeacher,setFClsTeacher,onEditClass,onDeleteClass,onAddClass,onAddDiary,onViewScores,onViewStudent,embedded=false,toolbarPrefix }: Props) {
   const [detailCls, setDetailCls] = useState<any>(null);
 
   // FIX C4: memoize getSchedule helper (stable reference)
@@ -288,53 +305,88 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     return 'active';
   }, [getSchedule]);
 
-  // FIX C4: memoize clsStats — chỉ tính HS đang học (bỏ HS nghỉ)
   const paidStudentIds = useMemo(
     () => getUniquePaidStudentIdsByReceiptPeriod(payments, { m: curMo, y: curYr }),
     [payments, curMo, curYr]
   );
-  const monthlyReport = useMemo(() => tuitionPeriods.length ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses }) : null, [expenses, payments, students, tuitionPeriods]);
+  const debtScope = useMemo(
+    () => (tuitionPeriods.length
+      ? buildFinanceDebtScope({ month: '', students, agreements: tuitionAgreements, periods: tuitionPeriods, payments, expenses })
+      : null),
+    [expenses, payments, students, tuitionAgreements, tuitionPeriods],
+  );
   const monthlyIds = useMemo(() => new Set(tuitionPeriods.map(period => period.studentId)), [tuitionPeriods]);
-  const monthlySummaryByStudent = useMemo(() => new Map(students.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, monthlyReport?.rows || [], true)])), [monthlyIds, monthlyReport, students]);
+  const legacyStateById = useMemo(() => new Map(
+    students
+      .filter(s => isStudentActive(s) && !monthlyIds.has(s.id) && hasLegacyTuitionEvidence(s.id, payments, tlogs))
+      .map(student => [student.id, getTuitionAccountState({ student, classes: uClasses, payments, tlogs, baseTuition })]),
+  ), [baseTuition, monthlyIds, payments, students, tlogs, uClasses]);
+
+  const teacherOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { value: string; label: string }[] = [];
+    uClasses.forEach(c => {
+      const name = resolveTeacher(getClassTeacher(c));
+      if (name && name !== '---' && !seen.has(name)) {
+        seen.add(name);
+        list.push({ value: name, label: name });
+      }
+    });
+    list.sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    return [{ value: '', label: 'Giáo viên' }, ...list];
+  }, [uClasses]);
+
   const clsStats = React.useMemo(() => uClasses.map(c => {
+    const classId = normalizeClassCode(c);
     const cls = students.filter(s =>
-      s.classId === normalizeClassCode(c) &&
+      s.classId === classId &&
       isStudentActive(s)
     );
-    const tuitionStates = cls.map(student => getTuitionAccountState({
-      student,
-      classes: uClasses,
-      payments,
-      tlogs,
-      baseTuition,
-    }));
-    const billable = tuitionStates.filter(state => state.billable);
     const paidCount = cls.filter(student => paidStudentIds.has(student.id)).length;
     const collectionCount = cls.filter(student => {
-      const monthly = monthlySummaryByStudent.get(student.id);
-      const legacy = tuitionStates.find(state => state.student.id === student.id);
-      return monthly?.hasMonthlyModel ? monthly.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
+      if (monthlyIds.has(student.id)) {
+        const scoped = (debtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+        return scoped.some(isCollectibleDebt);
+      }
+      const legacy = legacyStateById.get(student.id);
+      return !!legacy && (legacy.status === 'due' || legacy.status === 'overdue');
     }).length;
     const reviewCount = cls.filter(student => {
-      const monthly = monthlySummaryByStudent.get(student.id);
-      const legacy = tuitionStates.find(state => state.student.id === student.id);
-      return monthly?.hasMonthlyModel ? monthly.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
+      if (monthlyIds.has(student.id)) {
+        const scoped = (debtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+        return hasActionableFinanceReview(scoped);
+      }
+      const legacy = legacyStateById.get(student.id);
+      return !!legacy && (legacy.status === 'needs_review' || Boolean(legacy.reviewReasons.length));
     }).length;
-    const pct = billable.length > 0 ? Math.round(paidCount / billable.length * 100) : 0;
-    const classId = normalizeClassCode(c);
+    const billableCount = cls.filter(student => {
+      if (monthlyIds.has(student.id)) return true;
+      return !!legacyStateById.get(student.id)?.billable;
+    }).length;
+    const pct = billableCount > 0 ? Math.round(paidCount / billableCount * 100) : 0;
     const paidAmount = payments
       .filter(p => {
         const period = getPaymentReceiptPeriod(p);
         return isConfirmedPayment(p) && Number(p.amount) > 0 && paymentClassId(p, students) === classId && period?.m === curMo && period?.y === curYr;
       })
       .reduce((sum, p) => sum + (p.amount || 0), 0);
-    return { ...c, studentCount: cls.length, billableCount: billable.length, paidCount, collectionCount, reviewCount, pct, paidAmount };
+    return { ...c, studentCount: cls.length, billableCount, paidCount, collectionCount, reviewCount, pct, paidAmount };
   }).sort((a, b) => compareClassCode(normalizeClassCode(a), normalizeClassCode(b))),
-  [uClasses, students, payments, expenses, tuitionPeriods, tlogs, baseTuition, paidStudentIds, monthlySummaryByStudent, curMo, curYr]);
+  [uClasses, students, payments, paidStudentIds, monthlyIds, debtScope, legacyStateById, curMo, curYr]);
 
-  const filtCls = clsStats;
-  const emptyText = 'Chưa có lớp học';
-  const emptySub = 'Tạo lớp đầu tiên để gán học sinh, giáo viên và lịch học.';
+  const filtCls = useMemo(() => {
+    const q = normalizeText(qCls);
+    return clsStats.filter(c => {
+      if (fClsTeacher && resolveTeacher(getClassTeacher(c)) !== fClsTeacher) return false;
+      if (!q) return true;
+      const haystack = normalizeText(`${normalizeClassCode(c)} ${resolveTeacher(getClassTeacher(c))} ${getClassBranch(c)} ${getSchedule(c)}`);
+      return haystack.includes(q);
+    });
+  }, [clsStats, fClsTeacher, getSchedule, qCls]);
+
+  const hasActiveFilter = !!qCls.trim() || !!fClsTeacher;
+  const emptyText = hasActiveFilter ? 'Không tìm thấy lớp phù hợp' : 'Chưa có lớp học';
+  const emptySub = hasActiveFilter ? 'Thử đổi từ khóa tìm kiếm hoặc giáo viên.' : 'Tạo lớp đầu tiên để gán học sinh, giáo viên và lịch học.';
 
   const classColumns = useMemo(() => [
     {
@@ -422,7 +474,43 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
         <MoneyText value={c.paidAmount || 0} compact tone={(c.paidAmount || 0) > 0 ? 'success' : 'neutral'} />
       ),
     },
-  ], [curMo, getClassStatus, getSchedule, onAddDiary]);
+    ...(onAddDiary || onViewScores ? [{
+      key: 'actions',
+      label: 'Thao tác',
+      align: 'center' as const,
+      width: 96,
+      render: (_: unknown, c: ClassRecord) => {
+        const classId = normalizeClassCode(c);
+        const hasSchedule = !!compactScheduleLabel(getSchedule(c));
+        return (
+          <div onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+            {onAddDiary && hasSchedule && (
+              <button
+                type="button"
+                title={`Ghi buổi học ${classId}`}
+                aria-label={`Ghi buổi ${classId}`}
+                onClick={() => onAddDiary(classId)}
+                style={{ width: 30, height: 30, borderRadius: 999, border: '1px solid #bbf7d0', background: '#ecfdf5', color: '#047857', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <ClipboardCheck size={14} />
+              </button>
+            )}
+            {onViewScores && (
+              <button
+                type="button"
+                title={`Sổ điểm lớp ${classId}`}
+                aria-label={`Sổ điểm ${classId}`}
+                onClick={() => onViewScores(classId)}
+                style={{ width: 30, height: 30, borderRadius: 999, border: '1px solid #ddd6fe', background: '#f5f3ff', color: '#6d28d9', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <BookOpenCheck size={14} />
+              </button>
+            )}
+          </div>
+        );
+      },
+    }] : []),
+  ], [curMo, curYr, getClassStatus, getSchedule, onAddDiary, onViewScores]);
 
   const emptyState = (
     <div style={{ display:'flex',flexDirection:'column',alignItems:'center',gap:12,padding:'28px 12px' }}>
@@ -436,6 +524,17 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
 
   return (
     <div style={{ display:'flex',flexDirection:'column',gap: embedded ? 8 : 12 }}>
+      <style>{`
+        .class-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+        .class-toolbar-teacher{width:146px;min-width:120px;flex-shrink:0}
+        .class-toolbar-reset{height:32px;padding:0 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;flex-shrink:0}
+        .class-toolbar-reset:hover{border-color:#cbd5e1;background:#f8fafc}
+        @media(max-width:767px){
+          .class-toolbar-filters{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+          .class-toolbar-filters > *{width:100%!important;min-width:0!important}
+          .class-toolbar-reset{grid-column:1/-1}
+        }
+      `}</style>
       <PageToolbar
         title={titleNode}
         embedded={embedded}
@@ -445,6 +544,17 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
         )}
       >
         {toolbarPrefix}
+        <div className="class-toolbar-filters">
+          <SearchBar value={qCls} onChange={setQCls} placeholder="Tìm lớp..." size="sm" width={136} />
+          <div className="class-toolbar-teacher">
+            <Select value={fClsTeacher} onChange={setFClsTeacher} options={teacherOptions} size="sm" style={{ width: '100%' }} />
+          </div>
+          {hasActiveFilter && (
+            <button type="button" className="class-toolbar-reset" onClick={() => { setQCls(''); setFClsTeacher(''); }}>
+              Xóa lọc
+            </button>
+          )}
+        </div>
       </PageToolbar>
 
       <ResponsiveDataViews
@@ -510,11 +620,14 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
         payments={payments}
         expenses={expenses}
         tuitionPeriods={tuitionPeriods}
+        tuitionAgreements={tuitionAgreements}
         tlogs={tlogs}
         baseTuition={baseTuition}
+        debtScope={debtScope}
         onClose={()=>setDetailCls(null)}
         onEdit={()=>{onEditClass(detailCls);setDetailCls(null);}}
         onViewScores={onViewScores ? () => { onViewScores(normalizeClassCode(detailCls)); setDetailCls(null); } : undefined}
+        onViewStudent={onViewStudent}
         onDelete={onDeleteClass ? () => {
           const id = normalizeClassCode(detailCls);
           if (!id) return;

@@ -410,7 +410,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     firebaseProjectId: [backendConfig.projectId, backendConfig.environment, firebaseAccount?.uid].join(':'),
     scriptUrl,
     adminToken,
-    enabled: screen === 'operations' && operationsSubtab === 'rental',
+    enabled: (screen === 'operations' && operationsSubtab === 'rental') || screen === 'reports',
     firebaseBridge: firebaseRentalBridge,
   });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
@@ -858,7 +858,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   trainingSubtab={trainingSubtab}
                   setTrainingSubtab={setTrainingSubtab}
                    uClasses={uClasses} students={students}
-                   teachers={teachers} payments={payments} expenses={expenses} tuitionPeriods={tuitionPeriods} tlogs={tlogs}
+                   teachers={teachers} payments={payments} expenses={expenses} tuitionPeriods={tuitionPeriods} tuitionAgreements={tuitionAgreements} tlogs={tlogs}
                   curMo={d.curMo} curYr={d.curYr}
                   baseTuition={baseTuition}
                   qCls={d.qCls} setQCls={d.setQCls}
@@ -952,6 +952,10 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   tuitionPeriods={tuitionPeriods}
                   canRebuildTuitionSnapshot={financeCanReconcile}
                   onRebuildTuitionSnapshot={rebuildTuitionMonthlySnapshot}
+                  rentalPayments={rental.payments}
+                  rentalMonth={rental.month}
+                  rentalLoading={rental.loading}
+                  onRentalMonthChange={rental.setMonth}
                 />
               </ErrorBoundary>
             )}

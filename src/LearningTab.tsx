@@ -3,7 +3,7 @@ import ClassesTab from './ClassesTab';
 import StudentsTab from './StudentsTab';
 import TeachersTab from './TeachersTab';
 import { ToolbarTabs } from './uiSystem';
-import type { ClassRecord, DeleteTarget, Expense, Payment, Student, Teacher, TeachingLog, TrainingSub, TuitionPeriodRecord } from './types';
+import type { ClassRecord, DeleteTarget, Expense, Payment, Student, Teacher, TeachingLog, TrainingSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 
 type StudentFocus = 'all' | 'unassigned';
 type ClassFocus = 'all' | 'missingTeacher';
@@ -47,6 +47,7 @@ interface Props {
   payments: Payment[];
   expenses?: Expense[];
   tuitionPeriods?: TuitionPeriodRecord[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   tlogs: TeachingLog[];
   curMo: number;
   curYr: number;
@@ -135,6 +136,7 @@ export default function LearningTab(props: Props) {
           payments={props.payments}
           expenses={props.expenses}
           tuitionPeriods={props.tuitionPeriods}
+          tuitionAgreements={props.tuitionAgreements}
           tlogs={props.tlogs}
           baseTuition={props.baseTuition}
           toolbarPrefix={toolbarTabs}
@@ -149,6 +151,7 @@ export default function LearningTab(props: Props) {
           payments={props.payments}
           expenses={props.expenses}
           tuitionPeriods={props.tuitionPeriods}
+          tuitionAgreements={props.tuitionAgreements}
           tlogs={props.tlogs}
           curMo={props.curMo}
           curYr={props.curYr}
@@ -162,6 +165,7 @@ export default function LearningTab(props: Props) {
           onAddClass={props.onAddClass}
           onAddDiary={props.onAddDiary}
           onViewScores={props.onViewClassScores}
+          onViewStudent={props.onViewStudent}
           uniqueBranches={props.uniqueBranches}
           toolbarPrefix={toolbarTabs}
         />
@@ -175,6 +179,7 @@ export default function LearningTab(props: Props) {
           payments={props.payments}
           expenses={props.expenses}
           tuitionPeriods={props.tuitionPeriods}
+          tuitionAgreements={props.tuitionAgreements}
           tlogs={props.tlogs}
           curMo={props.curMo}
           curYr={props.curYr}

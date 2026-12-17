@@ -17,12 +17,12 @@ import {
   Users,
 } from 'lucide-react';
 
-import { digitsOnlyPhone, formatDate, isValidDateDMY, isValidPhone, localDateStr, normalizeCaDayLabel, normalizeClassCode, parseDMY } from './helpers';
+import { digitsOnlyPhone, formatDate, isLessonOffLog, isValidDateDMY, isValidPhone, normalizeCaDayLabel, normalizeClassCode, parseDMY } from './helpers';
 import { getPaymentReceiptPeriod, isConfirmedPayment, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence, isStudentActiveInMonth } from './measures';
+import { buildFinanceDebtScope, hasActionableFinanceReview, isCollectibleDebt } from './financeDebtScope';
 import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
-import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog, Expense, TuitionPeriodRecord } from './types';
-import { buildTuitionAsOfReport, summarizeTuitionRows } from './monthlyTuitionReporting';
+import type { ClassRecord, DeleteTarget, Payment, Student, Teacher, TeachingLog, Expense, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 
 import { paymentAssignedToTeacher } from './teacherPaymentAttribution';
 
@@ -54,6 +54,7 @@ interface Props {
   payments: Payment[];
   expenses?: Expense[];
   tuitionPeriods?: TuitionPeriodRecord[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   uClasses: ClassRecord[];
   tlogs: TeachingLog[];
   curMo: number;
@@ -340,6 +341,7 @@ export default function TeachersTab({
   payments,
   expenses = [],
   tuitionPeriods = [],
+  tuitionAgreements = [],
   uClasses,
   tlogs,
   curMo,
@@ -358,8 +360,18 @@ export default function TeachersTab({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [teacherQuery, setTeacherQuery] = useState('');
   const [teacherStatusFilter, setTeacherStatusFilter] = useState<'active' | 'all' | 'onleave' | 'inactive' | 'noClass'>('active');
-  const monthlyReport = useMemo(() => tuitionPeriods.length ? buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses }) : null, [expenses, payments, students, tuitionPeriods]);
+  const debtScope = useMemo(
+    () => (tuitionPeriods.length
+      ? buildFinanceDebtScope({ month: '', students, agreements: tuitionAgreements, periods: tuitionPeriods, payments, expenses })
+      : null),
+    [expenses, payments, students, tuitionAgreements, tuitionPeriods],
+  );
   const monthlyIds = useMemo(() => new Set(tuitionPeriods.map(period => period.studentId)), [tuitionPeriods]);
+  const legacyStateById = useMemo(() => new Map(
+    students
+      .filter(student => isStudentActiveInMonth(student, { m: curMo, y: curYr }) && !monthlyIds.has(student.id) && hasLegacyTuitionEvidence(student.id, payments, tlogs))
+      .map(student => [student.id, getTuitionAccountState({ student, classes: uClasses, payments, tlogs, baseTuition })]),
+  ), [baseTuition, curMo, curYr, monthlyIds, payments, students, tlogs, uClasses]);
 
   const rows = useMemo<TeacherRow[]>(() => {
     const names = new Map<string, string>();
@@ -411,23 +423,17 @@ export default function TeachersTab({
       const activeStudents = students.filter(s =>
         isStudentActiveInMonth(s, { m: curMo, y: curYr }) && (teacherMatches(s.teacher, name) || classIds.has(s.classId))
       );
-      const tuitionStates = activeStudents.map(student => getTuitionAccountState({
-        student,
-        classes: uClasses,
-        payments,
-        tlogs,
-        baseTuition,
-      }));
       const billableStudents = activeStudents.filter(student => {
-        const monthly = monthlyIds.has(student.id);
-        if (monthly) return summarizeTuitionRows(student.id, monthlyReport?.rows || [], true).rows.length > 0;
-        return tuitionStates.find(state => state.student.id === student.id)?.billable;
+        if (monthlyIds.has(student.id)) {
+          return (debtScope?.rowsByStudent.get(student.id) || []).some(r => r.status !== 'cancelled');
+        }
+        return !!legacyStateById.get(student.id)?.billable;
       });
       const teacherPayments = payments.filter(p => isConfirmedPayment(p) && Number(p.amount) > 0
         && paymentAssignedToTeacher(p, teacher.id, classIds, studentById.get(p.studentId), teacherMatches(studentById.get(p.studentId)?.teacher, name)));
       const logs = tlogs.filter(l => teacherMatchesRecord(l.teacherName, getLogTeacherId(l), teacher) || classIds.has(l.classId));
-      const monthLogs = logs.filter(l => sameMonth(l.date, curMo, curYr));
-      const recentLogs = [...logs].sort((a, b) => parseDMY(b.date) - parseDMY(a.date)).slice(0, 5);
+      const monthLogs = logs.filter(l => sameMonth(l.rawDate || l.date, curMo, curYr) && !isLessonOffLog(l));
+      const recentLogs = [...logs].sort((a, b) => parseDMY(b.rawDate || b.date) - parseDMY(a.rawDate || a.date)).slice(0, 5);
       const monthRevenue = teacherPayments
         .filter(p => paymentInReceiptMonth(p, curMo, curYr))
         .reduce((s, p) => s + p.amount, 0);
@@ -435,17 +441,23 @@ export default function TeachersTab({
       const paidStudentIds = getUniquePaidStudentIdsByReceiptPeriod(teacherPayments, { m: curMo, y: curYr });
       const paidCount = activeStudents.filter(student => paidStudentIds.has(student.id)).length;
       const unpaidCount = activeStudents.filter(student => {
-        const summary = monthlyIds.has(student.id) ? summarizeTuitionRows(student.id, monthlyReport?.rows || [], true) : null;
-        const legacy = tuitionStates.find(state => state.student.id === student.id);
-        return summary?.hasMonthlyModel ? summary.outstanding > 0 : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'due' || legacy?.status === 'overdue');
+        if (monthlyIds.has(student.id)) {
+          const scoped = (debtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+          return scoped.some(isCollectibleDebt);
+        }
+        const legacy = legacyStateById.get(student.id);
+        return !!legacy && (legacy.status === 'due' || legacy.status === 'overdue');
       }).length;
       const reviewCount = activeStudents.filter(student => {
-        const summary = monthlyIds.has(student.id) ? summarizeTuitionRows(student.id, monthlyReport?.rows || [], true) : null;
-        const legacy = tuitionStates.find(state => state.student.id === student.id);
-        return summary?.hasMonthlyModel ? summary.status === 'needs_review' : hasLegacyTuitionEvidence(student.id, payments, tlogs) && (legacy?.status === 'needs_review' || Boolean(legacy?.reviewReasons.length));
+        if (monthlyIds.has(student.id)) {
+          const scoped = (debtScope?.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+          return hasActionableFinanceReview(scoped);
+        }
+        const legacy = legacyStateById.get(student.id);
+        return !!legacy && (legacy.status === 'needs_review' || Boolean(legacy.reviewReasons.length));
       }).length;
-      const attendanceTotal = monthLogs.reduce((s, l) => s + (l.present || 0) + (l.absent || 0) + (l.late || 0) + (l.excused || 0), 0);
-      const attendancePresent = monthLogs.reduce((s, l) => s + (l.present || 0) + (l.late || 0), 0);
+      const attendanceTotal = monthLogs.reduce((s, l) => s + (l.present || 0) + (l.absent || 0) + (l.excused || 0), 0);
+      const attendancePresent = monthLogs.reduce((s, l) => s + (l.present || 0), 0);
       const attendancePct = attendanceTotal > 0 ? Math.round((attendancePresent / attendanceTotal) * 100) : null;
       const plannedSessions = classes.reduce((s, c) => s + getClassSlotCount(c), 0) * weeksInMonth(curMo, curYr);
       const baseSalary = Number(teacher.baseSalary || 0);
@@ -480,7 +492,7 @@ export default function TeachersTab({
       if (b.monthLogs.length !== a.monthLogs.length) return b.monthLogs.length - a.monthLogs.length;
       return a.teacher.name.localeCompare(b.teacher.name, 'vi');
     });
-  }, [teachers, uClasses, students, tlogs, payments, expenses, tuitionPeriods, monthlyIds, monthlyReport, baseTuition, curMo, curYr]);
+  }, [teachers, uClasses, students, tlogs, payments, monthlyIds, debtScope, legacyStateById, curMo, curYr]);
 
   const visibleRows = useMemo(() => {
     const q = teacherQuery.trim().toLowerCase();
@@ -646,10 +658,10 @@ export default function TeachersTab({
             onChange={v => setTeacherStatusFilter(v as typeof teacherStatusFilter)}
             options={[
               { value: 'active', label: 'Đang dạy' },
-              { value: 'all', label: 'Trạng thái' },
+              { value: 'all', label: 'Tất cả' },
               { value: 'onleave', label: 'Tạm nghỉ' },
               { value: 'inactive', label: 'Đã nghỉ' },
-              { value: 'noClass', label: 'Xếp lớp' },
+              { value: 'noClass', label: 'Chưa có lớp' },
             ]}
             style={{ width: 124, minWidth: 116 }}
           />

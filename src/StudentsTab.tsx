@@ -3,13 +3,19 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, UserPlus } from 'lucide-react';
-import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode, localDateStr } from './helpers';
+import { IPP, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizeClassCode } from './helpers';
 import { getTuitionAccountState, hasLegacyTuitionEvidence } from './measures';
+import { buildFinanceDebtScope, hasActionableFinanceReview, isCollectibleDebt } from './financeDebtScope';
 import { Pager, Button, Select } from './dsComponents';
 import { DataTable, EmptyState, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, PageToolbar, ResponsiveDataViews, StatusBadge, ZaloMark } from './uiSystem';
-import type { Student, Payment, TeachingLog, Expense, TuitionPeriodRecord } from './types';
+import type { Student, Payment, TeachingLog, Expense, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 import type { TuitionAccountState } from './measures';
-import { buildTuitionAsOfReport, summarizeTuitionRows, type TuitionStudentSummary } from './monthlyTuitionReporting';
+
+type MonthlyDebtBadgeSummary = {
+  hasMonthlyModel: boolean;
+  status: 'overdue' | 'due' | 'needs_review' | 'paid' | 'not_due';
+  collectibleCount: number;
+};
 
 interface Props {
   filtS: Student[];
@@ -32,6 +38,7 @@ interface Props {
   payments: Payment[];
   expenses?: Expense[];
   tuitionPeriods?: TuitionPeriodRecord[];
+  tuitionAgreements?: TuitionAgreementRecord[];
   tlogs: TeachingLog[];
   baseTuition: number;
   embedded?: boolean;
@@ -49,11 +56,11 @@ function classSummary(raw: string) {
   return { primary: classes[0], extra: classes.length - 1 };
 }
 
-function TuitionCycleBadge({ state, monthly, legacyEligible = true }: { state?: TuitionAccountState; monthly?: TuitionStudentSummary; legacyEligible?: boolean }) {
+function TuitionCycleBadge({ state, monthly, legacyEligible = true }: { state?: TuitionAccountState; monthly?: MonthlyDebtBadgeSummary; legacyEligible?: boolean }) {
   if (monthly?.hasMonthlyModel) {
     if (monthly.status === 'needs_review') return <StatusBadge domain="tuition" status="needs_review" label="Cần đối soát" tone="warning" />;
     if (monthly.status === 'overdue') return <StatusBadge domain="tuition" status="overdue" label="Quá hạn" tone="danger" />;
-    if (monthly.status === 'due') return <StatusBadge domain="tuition" status="due" label={`Cần thu ${monthly.rows.filter(row => row.balance > 0).length} kỳ`} tone="warning" />;
+    if (monthly.status === 'due') return <StatusBadge domain="tuition" status="due" label={`Cần thu ${monthly.collectibleCount} kỳ`} tone="warning" />;
     if (monthly.status === 'paid') return <StatusBadge domain="tuition" status="paid" label="Đã thu" tone="success" />;
     return <StatusBadge domain="tuition" status="not_due" label="Chưa đến kỳ" tone="neutral" />;
   }
@@ -87,6 +94,7 @@ export default function StudentsTab({
   payments,
   expenses = [],
   tuitionPeriods = [],
+  tuitionAgreements = [],
   tlogs,
   baseTuition,
   embedded = false,
@@ -120,12 +128,37 @@ export default function StudentsTab({
     return [{ value: '', label: 'Lớp' }, ...rows];
   }, [uClasses]);
 
+  const debtScope = useMemo(
+    () => (tuitionPeriods.length
+      ? buildFinanceDebtScope({ month: '', students, agreements: tuitionAgreements, periods: tuitionPeriods, payments, expenses })
+      : null),
+    [expenses, payments, students, tuitionAgreements, tuitionPeriods],
+  );
   const monthlySummaryByStudent = useMemo(() => {
-    if (!tuitionPeriods.length) return new Map<string, TuitionStudentSummary>();
-    const report = buildTuitionAsOfReport({ asOfDate: localDateStr(), students, agreements: [], periods: tuitionPeriods, payments, expenses });
+    if (!debtScope || !tuitionPeriods.length) return new Map<string, MonthlyDebtBadgeSummary>();
     const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
-    return new Map(students.filter(student => monthlyIds.has(student.id)).map(student => [student.id, summarizeTuitionRows(student.id, report.rows, true)]));
-  }, [expenses, payments, students, tuitionPeriods]);
+    const map = new Map<string, MonthlyDebtBadgeSummary>();
+    for (const student of students) {
+      if (!monthlyIds.has(student.id)) continue;
+      const scoped = (debtScope.rowsByStudent.get(student.id) || []).filter(r => r.status !== 'cancelled');
+      const collectible = scoped.filter(isCollectibleDebt);
+      const overdueCount = collectible.filter(r => r.status === 'overdue').length;
+      const dueCount = collectible.filter(r => r.status !== 'overdue').length;
+      const hasReview = hasActionableFinanceReview(scoped);
+      const hasPaid = scoped.some(r => r.status === 'paid');
+      const status: MonthlyDebtBadgeSummary['status'] = overdueCount > 0
+        ? 'overdue'
+        : dueCount > 0
+          ? 'due'
+          : hasReview
+            ? 'needs_review'
+            : hasPaid
+              ? 'paid'
+              : 'not_due';
+      map.set(student.id, { hasMonthlyModel: true, status, collectibleCount: collectible.length });
+    }
+    return map;
+  }, [debtScope, students, tuitionPeriods]);
 
   // Only badges without a monthly model and with a legacy receipt use
   // cycle calculations. Avoid scanning the full lesson list for every row.
@@ -301,10 +334,12 @@ export default function StudentsTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: embedded ? 8 : 12 }}>
       <style>{`
-        .student-toolbar-filters{width:250px;display:grid;grid-template-columns:76px 70px minmax(88px,1fr);align-items:center;gap:8px}
-        .student-toolbar-search{width:100%;min-width:0;height:34px;border:1px solid #dbe3ef;border-radius:8px;background:#fff;padding:0 8px;font-size:12px;font-weight:800;color:#0f172a;outline:none}
+        .student-toolbar-filters{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+        .student-toolbar-search{width:168px;flex:0 1 180px;min-width:120px;height:34px;border:1px solid #dbe3ef;border-radius:8px;background:#fff;padding:0 10px;font-size:12px;font-weight:800;color:#0f172a;outline:none}
         .student-toolbar-search::placeholder{color:#94a3b8;font-weight:800}
-        .student-toolbar-reset{height:32px;padding:0 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:900;cursor:pointer}
+        .student-toolbar-select-cls{width:88px;min-width:80px;flex-shrink:0}
+        .student-toolbar-select-status{width:128px;min-width:118px;flex-shrink:0}
+        .student-toolbar-reset{height:32px;padding:0 9px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:12px;font-weight:900;cursor:pointer;white-space:nowrap;flex-shrink:0}
         .student-toolbar-reset:hover{border-color:#cbd5e1;background:#f8fafc}
         .student-class-code{display:inline-flex;align-items:center;justify-content:center;min-width:42px;max-width:56px;height:24px;padding:0 8px;border-radius:999px;background:#eef2ff;border:1px solid #c7d2fe;color:#4338ca;font-size:12px;font-weight:950;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
         .student-action-strip{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:66px}
@@ -318,9 +353,9 @@ export default function StudentsTab({
         .student-action-icon--empty:hover{box-shadow:none;transform:none}
         .student-mobile-actions .student-action-icon{width:34px;height:34px;flex-basis:34px}
         @media(max-width:767px){
-          .student-toolbar-filters{width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+          .student-toolbar-filters{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
           .student-toolbar-filters > *{width:100%!important;min-width:0!important}
-          .student-toolbar-filters select{width:100%!important;min-width:0!important}
+          .student-toolbar-filters select,.student-toolbar-search,.student-toolbar-select-cls,.student-toolbar-select-status{width:100%!important;min-width:0!important}
           .student-toolbar-reset{grid-column:1/-1}
         }
       `}</style>
@@ -343,11 +378,15 @@ export default function StudentsTab({
             className="student-toolbar-search"
             value={qS}
             onChange={e => { setQS(e.target.value); setPgS(1); }}
-            placeholder="Học sinh"
+            placeholder="Tìm tên, mã HS..."
             aria-label="Tìm học sinh"
           />
-          <Select value={fCls} onChange={v => { setFCls(v); setPgS(1); }} options={classOptions} style={{ width: '100%', minWidth: 0 }} />
-          <Select value={statusFilter} onChange={setStudentStatusFilter} options={statusOptions} style={{ width: '100%', minWidth: 0 }} />
+          <div className="student-toolbar-select-cls">
+            <Select value={fCls} onChange={v => { setFCls(v); setPgS(1); }} options={classOptions} style={{ width: '100%', minWidth: 0 }} />
+          </div>
+          <div className="student-toolbar-select-status">
+            <Select value={statusFilter} onChange={setStudentStatusFilter} options={statusOptions} style={{ width: '100%', minWidth: 0 }} />
+          </div>
           {hasActiveFilter && (
             <button type="button" className="student-toolbar-reset" onClick={resetFilters}>
               Xóa lọc

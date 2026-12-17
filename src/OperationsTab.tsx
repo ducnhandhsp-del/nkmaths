@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Plus } from 'lucide-react';
 import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
-import { Button, Pager, Select } from './dsComponents';
+import { Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import { parseScheduleSlot as parseBuoi, resolveScheduledLog } from './scheduleClock';
 import type { Student, TeachingLog, LeaveRequest, OperationsSub } from './types';
@@ -292,6 +292,8 @@ export default function OperationsTab({
   setSub,
   pgD,
   setPgD,
+  qD = '',
+  setQD,
   dCls,
   setDCls,
   uClasses,
@@ -308,8 +310,9 @@ export default function OperationsTab({
   const [scheduleMonth, setScheduleMonth] = useState(() => monthKey(new Date()));
   const [lessonMonth, setLessonMonth] = useState(() => monthKey(new Date()));
   const [scheduleClass, setScheduleClass] = useState('');
+  const [scheduleFilter, setScheduleFilter] = useState<'all' | 'pending' | 'today'>('all');
   const [schedulePage, setSchedulePage] = useState(1);
-  const [lessonFocus, setLessonFocus] = useState<'all' | 'noAttendance'>('all');
+  const [lessonFocus, setLessonFocus] = useState<'all' | 'noAttendance' | 'off' | 'extra'>('all');
   const [attendanceFocus, setAttendanceFocus] = useState<'all' | 'warning'>('all');
   const [lessonOffDraft, setLessonOffDraft] = useState<LessonOffDraft | null>(null);
   const [lessonOffSaving, setLessonOffSaving] = useState(false);
@@ -354,18 +357,30 @@ export default function OperationsTab({
       });
   }, [tlogs]);
 
-  const filteredLessons = useMemo(() => [...tlogs]
-    .filter(log => inMonthKey(log.rawDate || log.date || '', lessonMonth))
-    .filter(log => !dCls || log.classId === dCls)
-    .filter(log => lessonFocus !== 'noAttendance' || (!isLessonOffLog(log) && lessonAttendanceSummary(log).total === 0))
-    .sort((a, b) => {
-      const byDate = parseDMY(b.rawDate || b.date || '') - parseDMY(a.rawDate || a.date || '');
-      if (byDate !== 0) return byDate;
-      const byTime = parseCaDayToHours(b.caDay || '') - parseCaDayToHours(a.caDay || '');
-      if (byTime !== 0) return byTime;
-      return String(a.classId || '').localeCompare(String(b.classId || ''), 'vi');
-    }),
-  [dCls, lessonFocus, lessonMonth, tlogs]);
+  const filteredLessons = useMemo(() => {
+    const q = norm(qD);
+    return [...tlogs]
+      .filter(log => inMonthKey(log.rawDate || log.date || '', lessonMonth))
+      .filter(log => !dCls || log.classId === dCls)
+      .filter(log => {
+        if (lessonFocus === 'noAttendance') return !isLessonOffLog(log) && lessonAttendanceSummary(log).total === 0;
+        if (lessonFocus === 'off') return isLessonOffLog(log);
+        if (lessonFocus === 'extra') return Boolean(lessonTypeLabel(log));
+        return true;
+      })
+      .filter(log => {
+        if (!q) return true;
+        const haystack = norm(`${log.content || ''} ${log.homework || ''} ${log.classId || ''} ${log.teacherName || ''} ${getLessonOffReason(log)}`);
+        return haystack.includes(q);
+      })
+      .sort((a, b) => {
+        const byDate = parseDMY(b.rawDate || b.date || '') - parseDMY(a.rawDate || a.date || '');
+        if (byDate !== 0) return byDate;
+        const byTime = parseCaDayToHours(b.caDay || '') - parseCaDayToHours(a.caDay || '');
+        if (byTime !== 0) return byTime;
+        return String(a.classId || '').localeCompare(String(b.classId || ''), 'vi');
+      });
+  }, [dCls, lessonFocus, lessonMonth, qD, tlogs]);
 
   const pagedLessons = useMemo(() => filteredLessons.slice((pgD - 1) * IPP, pgD * IPP), [IPP, filteredLessons, pgD]);
 
@@ -377,6 +392,8 @@ export default function OperationsTab({
       uClasses.forEach(c => {
         const classId = getClassId(c);
         if (!classId) return;
+        const rawClassStatus = norm(readFirst(c, ['status', 'TrangThai', 'Trạng thái']));
+        if (rawClassStatus.includes('nghi') || rawClassStatus.includes('tam dung') || rawClassStatus.includes('dong') || rawClassStatus.includes('inactive')) return;
         const teacher = getTeacher(c);
         if (scheduleClass && classId !== scheduleClass) return;
         getClassSchedules(c).forEach(schedule => {
@@ -410,8 +427,23 @@ export default function OperationsTab({
       .sort((a, b) => a.slot.date.getTime() - b.slot.date.getTime() || a.slot.startMinute - b.slot.startMinute || a.slot.classId.localeCompare(b.slot.classId, 'vi'));
   }, [scheduleClass, scheduleDates, tlogs, uClasses]);
 
+  const pendingScheduleCount = useMemo(
+    () => scheduleRows.filter(row => row.status === 'pending' || row.status === 'inProgress' || row.status === 'timeConflict').length,
+    [scheduleRows],
+  );
+  const todayScheduleCount = useMemo(() => {
+    const today = new Date();
+    return scheduleRows.filter(row => sameDay(row.slot.date, today)).length;
+  }, [scheduleRows]);
+
   const displayScheduleRows = useMemo(() => {
     const nowTs = Date.now();
+    const today = new Date();
+    const scoped = scheduleRows.filter(row => {
+      if (scheduleFilter === 'pending') return row.status === 'pending' || row.status === 'inProgress' || row.status === 'timeConflict';
+      if (scheduleFilter === 'today') return sameDay(row.slot.date, today);
+      return true;
+    });
     const rank = (row: ScheduleRow) => {
       if (row.status === 'timeConflict') return -1;
       if (row.status === 'inProgress') return 0;
@@ -420,7 +452,7 @@ export default function OperationsTab({
       if (row.status === 'logged') return 3;
       return 4;
     };
-    return [...scheduleRows].sort((a, b) => {
+    return [...scoped].sort((a, b) => {
       const ra = rank(a);
       const rb = rank(b);
       if (ra !== rb) return ra - rb;
@@ -430,11 +462,11 @@ export default function OperationsTab({
       if (ra === 3) return tb - ta;
       return ta - tb;
     });
-  }, [scheduleRows]);
+  }, [scheduleFilter, scheduleRows]);
 
   useEffect(() => {
     setSchedulePage(1);
-  }, [scheduleMonth, scheduleClass]);
+  }, [scheduleMonth, scheduleClass, scheduleFilter]);
 
   useEffect(() => {
     setAttendanceMonth(scheduleMonth);
@@ -767,8 +799,7 @@ export default function OperationsTab({
     .filter(row => !scheduleClass || row.classId === scheduleClass)
     .map(row => ({ ...row, warning: attendanceWarning(row) }))
     .filter(row => row.warning.tone === 'danger' || row.warning.tone === 'warning')
-    .sort((a, b) => b.absent - a.absent || b.streak - a.streak || a.name.localeCompare(b.name, 'vi'))
-    .slice(0, 10), [attendanceStats, scheduleClass]);
+    .sort((a, b) => b.absent - a.absent || b.streak - a.streak || a.name.localeCompare(b.name, 'vi')), [attendanceStats, scheduleClass]);
 
   const weeklyLoggedCount = scheduleRows.filter(row => row.status === 'logged' && !isLessonOffLog(row.tlog)).length;
   const weeklyNoAttendanceCount = scheduleRows.filter(row => row.tlog && !isLessonOffLog(row.tlog) && lessonAttendanceSummary(row.tlog).total === 0).length;
@@ -932,6 +963,25 @@ export default function OperationsTab({
             desktop={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" style={{ width: 108, minWidth: 96 }} />}
             mobile={<Select value={dCls} onChange={value => { setDCls(value); setPgD(1); }} options={classOptions} size="md" />}
           />
+          <SearchBar
+            value={qD}
+            onChange={value => { setQD?.(value); setPgD(1); }}
+            placeholder="Tìm nội dung, BTVN..."
+            size="sm"
+            width={170}
+          />
+          <Select
+            value={lessonFocus}
+            onChange={value => { setLessonFocus(value as typeof lessonFocus); setPgD(1); }}
+            options={[
+              { value: 'all', label: 'Tất cả buổi' },
+              { value: 'noAttendance', label: 'Chưa điểm danh' },
+              { value: 'off', label: 'Lớp nghỉ' },
+              { value: 'extra', label: 'Tăng cường' },
+            ]}
+            size="sm"
+            style={{ width: 142, minWidth: 126 }}
+          />
         </>
       )}
     </div>
@@ -1000,6 +1050,35 @@ export default function OperationsTab({
 
       {sub === 'schedule' && (
         <div ref={scheduleListRef}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            {([
+              { id: 'all', label: `Tất cả (${scheduleRows.length})` },
+              { id: 'pending', label: `Chưa ghi (${pendingScheduleCount})` },
+              { id: 'today', label: `Hôm nay (${todayScheduleCount})` },
+            ] as const).map(chip => {
+              const active = scheduleFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setScheduleFilter(chip.id)}
+                  style={{
+                    height: 30,
+                    padding: '0 11px',
+                    borderRadius: 999,
+                    border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                    background: active ? '#eef2ff' : '#fff',
+                    color: active ? '#4338ca' : '#475569',
+                    fontSize: 12,
+                    fontWeight: 850,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
           <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={scheduleColumns}
@@ -1104,10 +1183,20 @@ export default function OperationsTab({
 
       {sub === 'lessons' && (
         <div ref={lessonListRef}>
-          {lessonFocus === 'noAttendance' && (
-            <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #fde68a', background: '#fffbeb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <span style={{ fontSize: 12, fontWeight: 900, color: '#92400e' }}>Đang lọc buổi đã ghi nhưng chưa điểm danh</span>
-              <Button intent="warning" variant="outline" size="sm" onClick={() => setLessonFocus('all')}>Bỏ lọc</Button>
+          {(lessonFocus !== 'all' || !!qD.trim()) && (
+            <div style={{ marginBottom: 10, padding: '8px 10px', borderRadius: 10, border: '1px solid #fde68a', background: '#fffbeb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, fontWeight: 900, color: '#92400e' }}>
+                {lessonFocus === 'noAttendance'
+                  ? 'Đang lọc buổi đã ghi nhưng chưa điểm danh'
+                  : lessonFocus === 'off'
+                    ? 'Đang lọc các buổi lớp nghỉ'
+                    : lessonFocus === 'extra'
+                      ? 'Đang lọc các buổi tăng cường'
+                      : 'Đang lọc buổi học'}
+                {qD.trim() ? ` · từ khóa "${qD.trim()}"` : ''}
+                {` (${filteredLessons.length} buổi)`}
+              </span>
+              <Button intent="warning" variant="outline" size="sm" onClick={() => { setLessonFocus('all'); setQD?.(''); setPgD(1); }}>Xóa lọc</Button>
             </div>
           )}
           <ResponsiveDataViews desktop={<div>
