@@ -4,7 +4,7 @@
  * Chi chuan hoa UI/render, giu nguyen handler va logic nghiep vu hien co.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, CalendarX, CheckCircle, Edit3, Eye, Plus } from 'lucide-react';
+import { BookOpen, Calendar, CalendarX, CheckCircle, Clock, Eye, Plus } from 'lucide-react';
 import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
 import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
 import { Button, Pager, SearchBar, Select } from './dsComponents';
@@ -310,7 +310,7 @@ export default function OperationsTab({
   const [scheduleMonth, setScheduleMonth] = useState(() => monthKey(new Date()));
   const [lessonMonth, setLessonMonth] = useState(() => monthKey(new Date()));
   const [scheduleClass, setScheduleClass] = useState('');
-  const [scheduleFilter, setScheduleFilter] = useState<'all' | 'pending' | 'today'>('all');
+  const [scheduleFilter, setScheduleFilter] = useState<'all' | 'today' | 'pending' | 'logged'>('all');
   const [schedulePage, setSchedulePage] = useState(1);
   const [lessonFocus, setLessonFocus] = useState<'all' | 'noAttendance' | 'off' | 'extra'>('all');
   const [attendanceFocus, setAttendanceFocus] = useState<'all' | 'warning'>('all');
@@ -442,6 +442,7 @@ export default function OperationsTab({
     const scoped = scheduleRows.filter(row => {
       if (scheduleFilter === 'pending') return row.status === 'pending' || row.status === 'inProgress' || row.status === 'timeConflict';
       if (scheduleFilter === 'today') return sameDay(row.slot.date, today);
+      if (scheduleFilter === 'logged') return row.status === 'logged' && !isLessonOffLog(row.tlog);
       return true;
     });
     const rank = (row: ScheduleRow) => {
@@ -910,29 +911,9 @@ export default function OperationsTab({
   const [scheduleMonthNumber, scheduleYear] = scheduleMonth.split('/');
   const scheduleMonthLabel = `T${Number(scheduleMonthNumber)}/${scheduleYear}`;
 
-  const focusScheduleList = () => {
-    setSub('schedule');
+  const selectScheduleFilter = (next: 'all' | 'today' | 'pending' | 'logged') => {
+    setScheduleFilter(next);
     scrollTo(scheduleListRef);
-  };
-  const focusLoggedLessons = () => {
-    setSub('lessons');
-    setLessonFocus('all');
-    setLessonMonth(scheduleMonth);
-    setDCls(scheduleClass);
-    setPgD(1);
-    scrollTo(lessonListRef);
-  };
-  const focusNoAttendanceLessons = () => {
-    setSub('lessons');
-    setLessonFocus('noAttendance');
-    setLessonMonth(scheduleMonth);
-    setDCls(scheduleClass);
-    setPgD(1);
-    scrollTo(lessonListRef);
-  };
-  const focusAttendanceWarnings = () => {
-    setSub('schedule');
-    scrollTo(attendanceListRef);
   };
 
   const toolbarFilters = (
@@ -1022,44 +1003,55 @@ export default function OperationsTab({
 
       {sub === 'schedule' && (
         <ActionableKpiGrid>
-          <ActionableKpi icon={BookOpen} value={scheduleRows.length} label="Buổi trong tháng" sub={scheduleMonthLabel} tone="primary" onClick={focusScheduleList} actionLabel="Xem lịch" />
-          <ActionableKpi icon={CheckCircle} value={weeklyLoggedCount} label="Đã ghi buổi" sub={`${weeklyLoggedCount}/${scheduleRows.length || 0} buổi`} tone="success" onClick={focusLoggedLessons} actionLabel="Mở buổi học" />
-          <ActionableKpi icon={Edit3} value={weeklyNoAttendanceCount} label="Chưa điểm danh" sub="Đã ghi, chưa điểm danh" tone={weeklyNoAttendanceCount ? 'warning' : 'neutral'} onClick={focusNoAttendanceLessons} actionLabel="Lọc buổi" />
-          <ActionableKpi icon={AlertTriangle} value={warningAttendanceRows.length} label="Cảnh báo chuyên cần" sub={warningAttendanceRows.length ? 'Cần theo dõi' : 'Đang ổn'} tone={warningAttendanceRows.length ? 'danger' : 'success'} onClick={focusAttendanceWarnings} actionLabel="Xem cảnh báo" />
+          <div style={{ borderRadius: 14, boxShadow: scheduleFilter === 'all' ? '0 0 0 2px #4f46e5' : 'none', transition: 'box-shadow .15s' }}>
+            <ActionableKpi
+              icon={BookOpen}
+              value={scheduleRows.length}
+              label="Buổi trong tháng"
+              sub={scheduleMonthLabel}
+              tone="primary"
+              onClick={() => selectScheduleFilter('all')}
+              actionLabel={scheduleFilter === 'all' ? 'Đang xem' : 'Xem tất cả'}
+            />
+          </div>
+          <div style={{ borderRadius: 14, boxShadow: scheduleFilter === 'today' ? '0 0 0 2px #4f46e5' : 'none', transition: 'box-shadow .15s' }}>
+            <ActionableKpi
+              icon={Calendar}
+              value={todayScheduleCount}
+              label="Hôm nay"
+              sub={fmtWeekDate(new Date())}
+              tone="info"
+              onClick={() => selectScheduleFilter(scheduleFilter === 'today' ? 'all' : 'today')}
+              actionLabel={scheduleFilter === 'today' ? 'Đang lọc' : 'Lọc'}
+            />
+          </div>
+          <div style={{ borderRadius: 14, boxShadow: scheduleFilter === 'pending' ? '0 0 0 2px #4f46e5' : 'none', transition: 'box-shadow .15s' }}>
+            <ActionableKpi
+              icon={Clock}
+              value={pendingScheduleCount}
+              label="Chưa ghi"
+              sub={pendingScheduleCount ? 'Cần ghi nhật ký' : 'Đã ghi đủ'}
+              tone={pendingScheduleCount ? 'warning' : 'success'}
+              onClick={() => selectScheduleFilter(scheduleFilter === 'pending' ? 'all' : 'pending')}
+              actionLabel={scheduleFilter === 'pending' ? 'Đang lọc' : 'Lọc'}
+            />
+          </div>
+          <div style={{ borderRadius: 14, boxShadow: scheduleFilter === 'logged' ? '0 0 0 2px #4f46e5' : 'none', transition: 'box-shadow .15s' }}>
+            <ActionableKpi
+              icon={CheckCircle}
+              value={weeklyLoggedCount}
+              label="Đã ghi buổi"
+              sub={weeklyNoAttendanceCount ? `${weeklyLoggedCount}/${scheduleRows.length || 0} · ${weeklyNoAttendanceCount} chưa ĐD` : `${weeklyLoggedCount}/${scheduleRows.length || 0} buổi`}
+              tone="success"
+              onClick={() => selectScheduleFilter(scheduleFilter === 'logged' ? 'all' : 'logged')}
+              actionLabel={scheduleFilter === 'logged' ? 'Đang lọc' : 'Lọc'}
+            />
+          </div>
         </ActionableKpiGrid>
       )}
 
       {sub === 'schedule' && (
         <div ref={scheduleListRef}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-            {([
-              { id: 'all', label: `Tất cả (${scheduleRows.length})` },
-              { id: 'pending', label: `Chưa ghi (${pendingScheduleCount})` },
-              { id: 'today', label: `Hôm nay (${todayScheduleCount})` },
-            ] as const).map(chip => {
-              const active = scheduleFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setScheduleFilter(chip.id)}
-                  style={{
-                    height: 30,
-                    padding: '0 11px',
-                    borderRadius: 999,
-                    border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
-                    background: active ? '#eef2ff' : '#fff',
-                    color: active ? '#4338ca' : '#475569',
-                    fontSize: 12,
-                    fontWeight: 850,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
           <ResponsiveDataViews desktop={<div>
             <DataTable
               columns={scheduleColumns}
