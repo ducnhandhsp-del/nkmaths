@@ -318,6 +318,8 @@ export async function loadFirebaseAdminCore(
       shiftId: lesson.shiftId || '',
       startAt: lesson.startAt || '',
       attendanceState: lesson.attendanceState || (attendanceList.length ? 'complete' : 'missing'),
+      profileLessonStatus: lesson.status || '',
+      profileAttendanceState: lesson.attendanceState || '',
       attendanceStateReason: lesson.attendanceStateReason || '',
       rawDate: lesson.businessDate,
       date: lesson.businessDate,

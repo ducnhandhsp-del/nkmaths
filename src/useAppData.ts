@@ -195,6 +195,8 @@ function txLogs(raw: any[], tl: string[]): any[] {
         'Ghi chú':    String(a.ghiChu || a.GhiChu || a['Ghi chú'] || ''),
         loaiDiemDanh: String(a.loaiDiemDanh || a.LoaiDiemDanh || a.attendanceType || 'regular') === 'extra' ? 'extra' : 'regular',
         LoaiDiemDanh: String(a.loaiDiemDanh || a.LoaiDiemDanh || a.attendanceType || 'regular') === 'extra' ? 'extra' : 'regular',
+        profileStatus: a.profileStatus || (status === 'Có mặt' ? 'present' : status === 'Vắng' ? 'absent' : status === 'Có phép' ? 'excused' : ''),
+        profileType: a.profileType || (String(a.loaiDiemDanh || a.LoaiDiemDanh || a.attendanceType || 'regular') === 'extra' ? 'extra' : 'regular'),
       };
     });
 
@@ -222,6 +224,8 @@ function txLogs(raw: any[], tl: string[]): any[] {
       late:    0,
       excused: counts?.excused ?? atts.filter((a: any) => a['Trạng thái'] === 'Có phép').length,
       attendanceList: atts,
+      profileLessonStatus: String(l.profileLessonStatus || l.status || ''),
+      profileAttendanceState: String(l.profileAttendanceState || l.attendanceState || ''),
       createdAt: String(l.createdAt || l.CreatedAt || ''),
       updatedAt: String(l.updatedAt || l.UpdatedAt || ''),
       version: Number(l.version || 0),

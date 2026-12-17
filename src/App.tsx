@@ -30,6 +30,7 @@ import { useRoomRental } from './useRoomRental';
 import { useScores } from './useScores';
 import { createJournalApi } from './studentJournal';
 import { createMonthlyReader } from './MonthlyDrafts';
+import { MonthlyNoticeModal } from './MonthlyNoticeModal';
 import { useAttention, AttentionList, AttentionSettings } from './Attention';
 import { normalizeClassCode } from './helpers';
 
@@ -441,6 +442,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const [preselectedDiaryCaDay, setPreselectedDiaryCaDay] = useState('');
 
   const [vStudent,  setVStudent]  = useState<Student | null>(null);
+  const [noticeStudent, setNoticeStudent] = useState<Student | null>(null);
   const [financeSource, setFinanceSource] = useState('');
   const [studentProfileHidden, setStudentProfileHidden] = useState(false);
   const [vDiary,    setVDiary]    = useState<any>(null);
@@ -897,6 +899,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onReconcile={d.handleReconcileFinance}
                   onViewInvoice={(p, view = 'detail') => d.setVInvoice(p, view)}
                   onViewFinance={s => setVFinance(s)}
+                  onMonthlyNotice={s => setNoticeStudent(s)}
                   onShowFAB={(tab: 'income' | 'expense' = 'income', draft?: any) => {
                     d.setEditPayment(null);
                     d.setEditExpense(null);
@@ -1060,8 +1063,23 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         onCollectFee={financeCanCreate ? draft => { d.setEditPayment(null); d.setEditExpense(null); setPaymentDraft(draft); setShowPayment(true); } : undefined}
         onViewInvoice={(payment, view) => d.setVInvoice(payment, view || 'detail')}
         schoolYear={schoolYear} scoreDomain={scoreDomain} historyOffline={gsOk === false}
+        centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName}
         key={vStudent.id} journalApi={journalApi} journalWritable={domainWriteReady('training')} monthlyReader={monthlyReader}
         onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setStudentProfileHidden(true); setScreen('scores'); }} />}
+      {noticeStudent && <MonthlyNoticeModal
+        open={Boolean(noticeStudent)}
+        onClose={() => setNoticeStudent(null)}
+        student={students.find(s => s.id === noticeStudent.id) || noticeStudent}
+        tlogs={tlogs}
+        payments={payments}
+        expenses={expenses}
+        tuitionAgreements={tuitionAgreements}
+        tuitionPeriods={tuitionPeriods}
+        centerName={centerName}
+        bankId={bankId}
+        accountNo={accountNo}
+        accountName={accountName}
+      />}
       {vDiary     && <DiaryDetailModal log={vDiary} onClose={() => setVDiary(null)} onEdit={(log) => { setVDiary(null); d.setEditDiary(log); setShowDiary(true); }} />}
       {d.vInvoice && <InvoiceModal
         payment={d.vInvoice}

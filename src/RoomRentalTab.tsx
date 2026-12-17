@@ -82,6 +82,36 @@ function parseRuleSchedules(rule: string) {
 const pricePlanValue = (plan: RentalPricePlan) => plan.id || `amount:${plan.amount}`;
 const pricePlanLabel = (plan: RentalPricePlan) => `${fmtVND(plan.amount)} — ${plan.airConditioning ? 'Có điều hòa' : 'Không điều hòa'}`;
 
+const FIXED_RENTAL_SCHEDULES = [
+  {
+    matchKey: 'nhi',
+    teacher: 'Cô Nhi — Ngữ văn',
+    totalLabel: '10 buổi/tuần',
+    tone: '#4f46e5',
+    bg: '#eef2ff',
+    border: '#c7d2fe',
+    groups: [
+      { label: 'Ngữ văn 10', slots: ['T7: 17h45 – 19h15', 'CN: 9h15 – 10h45'] },
+      { label: 'Ngữ văn 9', slots: ['T3: 19h15 – 20h45', 'T4: 19h30 – 21h', 'T7: 19h15 – 20h45', 'CN: 7h30 – 9h'] },
+      { label: 'Ngữ văn 8', slots: ['T2 – T6: 18h – 19h30'] },
+      { label: 'Ngữ văn 6', slots: ['T2: 19h30 – 21h', 'T6: 9h – 10h30'] },
+    ],
+  },
+  {
+    matchKey: 'bach',
+    teacher: 'Thầy Bách',
+    totalLabel: '2 buổi/tuần',
+    tone: '#047857',
+    bg: '#ecfdf5',
+    border: '#a7f3d0',
+    groups: [
+      { label: 'Lịch cố định', slots: ['Chiều T5: 17h30', 'Chiều CN: 17h45'] },
+    ],
+  },
+];
+
+const normText = (v: string) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+
 const statusBadge = (status: string) => {
   if (status === 'paid') return <StatusBadge status="paid" label="Đã thu" tone="success"/>;
   if (status === 'overdue') return <StatusBadge status="overdue" label="Quá hạn" tone="danger"/>;
@@ -516,7 +546,18 @@ export default function RoomRentalTab(props: Props) {
           .rental-payment-summary{align-items:flex-start;flex-direction:column;gap:5px}.rental-payment-summary>div{width:100%}.rental-payment-summary strong{font-size:20px}.rental-payment-summary small{white-space:normal}
         }
       `}</style>
-      <PageToolbar title="Vận hành" actions={<Button size="sm" icon={<Plus size={15}/>} disabled={props.readOnly} onClick={openAdd}>Thêm suất</Button>} controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}>
+      <PageToolbar
+        title="Vận hành"
+        actions={<div style={{ display: 'flex', gap: 6 }}>
+          {rows.some(r => r.period.balance > 0) && !props.readOnly && (
+            <Button size="sm" intent="success" icon={<Banknote size={15}/>} onClick={() => { const open = rows.find(r => r.period.balance > 0); if (open) openCollect(open.period); }}>
+              Lập phiếu thu
+            </Button>
+          )}
+          <Button size="sm" variant="outline" icon={<Plus size={15}/>} disabled={props.readOnly} onClick={openAdd}>Thêm suất</Button>
+        </div>}
+        controlsStyle={{ flex: '1 1 auto', minWidth: 0, flexWrap: 'nowrap' }}
+      >
         <ToolbarTabs tabs={tabs} active={props.sub} onChange={props.setSub}/>
         <Select value={props.month} onChange={props.setMonth} options={monthOptions} size="sm" style={{ width: 116, flexShrink: 0 }}/>
       </PageToolbar>
@@ -524,13 +565,89 @@ export default function RoomRentalTab(props: Props) {
       {props.loadError && <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 12px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff7f7', color: '#991b1b', fontSize: 13, fontWeight: 700 }}><span>{props.loadError}</span><Button size="xs" variant="outline" onClick={() => void props.onReload()}>Thử lại</Button></div>}
       {props.source === 'firebase' && props.readOnly && <div role="status" style={{ padding: '9px 12px', border: '1px solid #bfdbfe', borderRadius: 10, background: '#eff6ff', color: '#1d4ed8', fontSize: 12, fontWeight: 800 }}>Dữ liệu Firebase · Chế độ chỉ đọc</div>}
 
+      {/* Lịch thuê cố định tham khảo của Cô Nhi & Thầy Bách */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+        {FIXED_RENTAL_SCHEDULES.map(item => {
+          const matchedSlots = props.slots.filter(s => normText(s.renterName || s.name).includes(item.matchKey));
+          const activeSlot = matchedSlots.find(s => s.status !== 'ended') || matchedSlots[0];
+          const phone = activeSlot ? normalizePhoneWithLeadingZero(activeSlot.renterPhone) : '';
+          const prices = [...new Set(matchedSlots.map(s => Number(s.unitPrice || 0)).filter(n => n > 0))];
+          return (
+            <section key={item.teacher} style={{ border: `1px solid ${item.border}`, borderRadius: 12, background: '#fff', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 12px', background: item.bg, borderBottom: `1px solid ${item.border}` }}>
+                <strong style={{ fontSize: 13, color: item.tone }}>{item.teacher}</strong>
+                <span style={{ fontSize: 11, fontWeight: 800, color: item.tone, background: '#fff', padding: '2px 8px', borderRadius: 999, border: `1px solid ${item.border}` }}>{item.totalLabel}</span>
+              </div>
+              <div style={{ padding: '10px 12px', display: 'grid', gap: 6, fontSize: 12.5, color: '#334155', flex: 1 }}>
+                {item.groups.map(group => (
+                  <div key={group.label} style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <strong style={{ color: '#0f172a', minWidth: 82 }}>{group.label}:</strong>
+                    <span>{group.slots.join(' · ')}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '8px 12px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', fontSize: 12, color: '#475569' }}>
+                <span>
+                  Giá: <strong style={{ color: '#0f172a' }}>{prices.length ? prices.map(p => `${fmtVND(p)}/buổi`).join(' · ') : 'Chưa lưu đơn giá'}</strong>
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {phone ? (
+                    <>
+                      <a href={`tel:${phone}`} style={{ color: '#4f46e5', fontWeight: 800, textDecoration: 'none' }}>{phone}</a>
+                      <Button size="xs" variant="outline" icon={<ZaloMark size={14}/>} onClick={() => openZalo(phone)}>Zalo</Button>
+                    </>
+                  ) : (
+                    <span style={{ color: '#94a3b8' }}>Chưa có SĐT</span>
+                  )}
+                </span>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Tổng hợp thu thuê phòng tháng này + lịch sử phiếu thu */}
       <ActionableKpiGrid>
-        <ActionableKpi icon={CalendarDays} value={totalSessions} label="Tổng buổi" tone="primary"/>
-        <ActionableKpi icon={ReceiptText} value={<MoneyText value={totalDue} compact/>} label="Phải thu" tone="info"/>
-        <ActionableKpi icon={Banknote} value={<MoneyText value={totalPaid} compact tone="success"/>} label="Đã thu" tone="success"/>
-        <ActionableKpi icon={Wallet} value={<MoneyText value={totalBalance} compact tone={totalBalance ? 'warning' : 'success'}/>} label="Còn thu" tone={totalBalance ? 'warning' : 'success'}/>
+        <ActionableKpi icon={Banknote} value={<MoneyText value={totalPaid} compact tone="success"/>} label={`Đã thu T${Number(props.month.slice(5, 7))}/${props.month.slice(0, 4)}`} sub={`${props.payments.length} phiếu thu`} tone="success"/>
+        <ActionableKpi icon={Wallet} value={<MoneyText value={totalBalance} compact tone={totalBalance ? 'warning' : 'success'}/>} label="Còn thu theo kỳ cũ" sub={`${rows.filter(r => r.period.balance > 0).length} suất chưa thu đủ`} tone={totalBalance ? 'warning' : 'success'}/>
       </ActionableKpiGrid>
 
+      <section style={{ border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+          <strong style={{ fontSize: 13, color: '#0f172a', display: 'inline-flex', alignItems: 'center', gap: 6 }}><ReceiptText size={15} color="#059669"/>Phiếu thu thuê phòng tháng {props.month.slice(5, 7)}/{props.month.slice(0, 4)}</strong>
+          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>{props.payments.length} phiếu</span>
+        </div>
+        {props.payments.length === 0 ? (
+          <div style={{ padding: '14px', fontSize: 13, color: '#64748b' }}>Chưa có phiếu thu thuê phòng trong tháng này.</div>
+        ) : (
+          <div>
+            {props.payments.map(payment => {
+              const matchedRow = rows.find(r => r.period.id === payment.monthlyPeriodId || r.id === payment.slotId);
+              return (
+                <div key={payment.id} className="rental-detail-payment-row">
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: '#0f172a' }}>{matchedRow ? `${matchedRow.renterName} · ${matchedRow.name}` : payment.receiptNumber || payment.id}</strong>
+                    <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                      Ngày thu {dmy(payment.date)} · {payment.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}{payment.note ? ` · ${payment.note}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    <MoneyText value={payment.amount} tone="success" />
+                    {matchedRow && <Button size="xs" variant="outline" onClick={() => setReceipt({ payment, row: matchedRow })}>Biên lai</Button>}
+                    {!props.readOnly && props.onVoidPayment && <Button size="xs" variant="ghost" onClick={() => setVoidingPayment(payment)}>Hủy</Button>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <details style={{ border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', padding: '10px 12px' }}>
+        <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 800, color: '#475569' }}>
+          Quản lý suất & kỳ chi tiết (lịch sử cũ · {rows.length} suất)
+        </summary>
+        <div style={{ marginTop: 10 }}>
       <ResponsiveDataViews desktop={<div className="rental-desktop-table">
         <DataTable<RentalRow> columns={columns} data={rows} rowKey="id" loading={props.loading} emptyText={props.loading ? 'Đang tải dữ liệu thuê phòng...' : 'Không có suất thuê trong tháng này'} onRowClick={row => setSelected(row)}/>
       </div>} mobile={<div className="rental-mobile-list">
@@ -557,6 +674,8 @@ export default function RoomRentalTab(props: Props) {
         ))}
         {!props.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: 'center', color: '#94a3b8', fontSize: 13, fontWeight: 700 }}>Không có suất thuê trong tháng này.</div>}
       </div>} />
+        </div>
+      </details>
 
       <PaymentModal period={collecting} saving={props.saving} onClose={() => setCollecting(null)} onSave={props.onSaveMonthlyPayment}/>
       {props.onVoidPayment && <VoidPaymentModal payment={voidingPayment} saving={props.saving} onClose={() => setVoidingPayment(null)} onSave={props.onVoidPayment}/>}

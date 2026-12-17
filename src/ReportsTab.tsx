@@ -26,7 +26,7 @@ import {
   parsePeriod,
 } from './measures';
 import { Button } from './dsComponents';
-import { MonthlyDrafts, type MonthlyReader } from './MonthlyDrafts';
+import type { MonthlyReader } from './MonthlyDrafts';
 import {
   ActionableKpi,
   ActionableKpiGrid,
@@ -448,8 +448,7 @@ export default function ReportsTab({
         </div>
       </PageToolbar>
 
-      {monthlyReader && <MonthlyDrafts read={monthlyReader} month={String(filterYr)+'-'+String(filterMo).padStart(2,'0')}
-        chooseMonth={next=>{const [year,month]=next.split('-').map(Number);setFilterYr(year);setFilterMo(month);}}/>}
+      {/* Phiếu báo cáo tháng cồng kềnh đã ẩn; dùng Phiếu cuối tháng gọn kèm VietQR trong Hồ sơ học sinh */}
 
       <ActionableKpiGrid>
         <ActionableKpi

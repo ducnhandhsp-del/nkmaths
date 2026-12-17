@@ -1,12 +1,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from './dsComponents';
 import { DetailModal, DetailActionMenu } from './uiSystem';
-import { StickyNote, BadgeDollarSign, ReceiptText, BookOpen, ArrowRightLeft, UserX } from 'lucide-react';
+import { StickyNote, BadgeDollarSign, ReceiptText, BookOpen, ArrowRightLeft, UserX, QrCode } from 'lucide-react';
 import { StudentLearningHistory, useStudentHistory } from './StudentLearningHistory';
 import type { ProfileSource } from './studentProfileHistory';
 import { useStudentJournal } from './StudentJournalForm';
 import type { JournalApi } from './studentJournal';
-import { MonthlyDrafts, type MonthlyReader } from './MonthlyDrafts';
+import type { MonthlyReader } from './MonthlyDrafts';
+import { MonthlyNoticeModal } from './MonthlyNoticeModal';
 import { capitalizeName, fmtVND, formatDate, localDateStr, normalizeClassCode, parseDMY, resolveTeacher } from './helpers';
 import { isConfirmedPayment } from './measures';
 import { periodLabel } from './monthlyTuition';
@@ -15,8 +16,9 @@ import { receiptHistoryTitle } from './receiptHistory';
 import type { Student, Payment, ClassRecord, TuitionAgreementRecord, TuitionPeriodRecord, Expense } from './types';
 import './studentProfileDetail.css';
 
-export type StudentDetailProps = {
+ export type StudentDetailProps = {
  monthlyReader?:MonthlyReader;
+ centerName?:string; bankId?:string; accountNo?:string; accountName?:string;
  initialSection?:Section;
  journalApi?:JournalApi; journalWritable?:boolean;
  scoreDomain?:ProfileSource; schoolYear?:string; historyOffline?:boolean;
@@ -38,6 +40,7 @@ export function StudentProfileDetail(p:StudentDetailProps){
  const [editor,setEditor]=useState<'note'|'facebook'|null>(null);
  const [note,setNote]=useState(s.notes||''),[facebook,setFacebook]=useState(s.facebookUrl||'');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[endPicker,setEndPicker]=useState(false),[endDate,setEndDate]=useState(localDateStr());
+ const [noticeOpen,setNoticeOpen]=useState(false);
  const body=useRef<HTMLDivElement|null>(null),positions=useRef<Record<Section,number>>({overview:0,learning:0,finance:0}),saving=useRef(false);
  useEffect(()=>{setSection(p.initialSection || 'overview');setExpandedNote(false);setEditor(null);setNote(s.notes||'');setFacebook(s.facebookUrl||'');setError('');setEndPicker(false);positions.current={overview:0,learning:0,finance:0};},[s.id,p.initialSection]);
  useEffect(()=>{if(editor!=='note')setNote(s.notes||'');if(editor!=='facebook')setFacebook(s.facebookUrl||'');},[s.notes,s.facebookUrl,editor]);
@@ -87,8 +90,8 @@ export function StudentProfileDetail(p:StudentDetailProps){
      </>);
  };
  const tabs:[Section,string][]=[['overview','Tổng quan'],['learning','Học tập'],['finance','Học phí']];
- return <DetailModal open={!p.hidden} title={capitalizeName(s.name)} subtitle={`${s.id} · ${s.classId?`Lớp ${s.classId}`:'Chưa xếp lớp'}`} status={<span className={`student-profile-status ${inactive?'inactive':s.status==='onleave'?'onleave':'active'}`}>{status}</span>} onClose={()=>leave(p.onClose)} busy={busy||journal.busy} panelClassName="student-profile-panel" footer={<></>}
-  primaryAction={<>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Sửa hồ sơ</Button>}<DetailActionMenu label="Thao tác khác"
+ return <><DetailModal open={!p.hidden && !noticeOpen} title={capitalizeName(s.name)} subtitle={`${s.id} · ${s.classId?`Lớp ${s.classId}`:'Chưa xếp lớp'}`} status={<span className={`student-profile-status ${inactive?'inactive':s.status==='onleave'?'onleave':'active'}`}>{status}</span>} onClose={()=>leave(p.onClose)} busy={busy||journal.busy} panelClassName="student-profile-panel" footer={<></>}
+  primaryAction={<><Button size="sm" variant="outline" intent="primary" icon={<QrCode size={14}/>} onClick={()=>leave(()=>setNoticeOpen(true))}>Phiếu cuối tháng</Button>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Sửa hồ sơ</Button>}<DetailActionMenu label="Thao tác khác"
    actions={p.onTransfer&&!inactive?[{label:'Chuyển lớp',icon:<ArrowRightLeft size={14}/>,disabled:busy,onClick:()=>leave(()=>openChild(()=>p.onTransfer?.(s)))}]:[]}
    dangerActions={p.onToggleStatus&&!inactive?[{label:'Nghỉ học',icon:<UserX size={14}/>,disabled:busy,onClick:()=>setEndPicker(true)}]:[]}
   /></>}
@@ -100,7 +103,6 @@ export function StudentProfileDetail(p:StudentDetailProps){
    {endPicker&&<section className="ltn-detail-section student-profile-block"><label>Ngày học cuối cùng <input type="date" value={endDate} onChange={e=>setEndDate(e.target.value)} disabled={busy}/></label><p>Học sinh vẫn thuộc lớp trong ngày này; công nợ không tính sau ngày này.</p><Button size="sm" intent="danger" loading={busy} onClick={()=>void run(()=>p.onToggleStatus!(s,endDate),()=>setEndPicker(false))}>Xác nhận nghỉ</Button> <Button size="sm" variant="ghost" onClick={()=>setEndPicker(false)}>Hủy</Button></section>}
    <div role="tabpanel" id={`student-panel-${section}`} aria-labelledby={`student-tab-${section}`}>
    {section==='overview'&&!inactive&&missingFields.length>0&&<div className="s360-missing-banner" role="status"><span><strong>Thiếu thông tin hồ sơ:</strong> {missingFields.join(', ')}</span>{p.onEdit&&<Button size="sm" variant="outline" onClick={()=>leave(()=>openChild(()=>p.onEdit?.(s)))}>Bổ sung ngay</Button>}</div>}
-   {section==='learning' && p.monthlyReader && <MonthlyDrafts read={p.monthlyReader} studentId={s.id} onChanged={journal.load}/>}
    {section!=='finance'&&<StudentLearningHistory model={history} run={p.monthlyReader?.run} overview={section==='overview'} open={target=>{
      history.show(target);positions.current.learning=0;changeSection('learning');
    }}/>}
@@ -130,5 +132,20 @@ export function StudentProfileDetail(p:StudentDetailProps){
    {section==='finance'&&renderFinance()}
    </div>
   </div>
- </DetailModal>;
+ </DetailModal>
+ {noticeOpen && <MonthlyNoticeModal
+   open={noticeOpen}
+   onClose={()=>setNoticeOpen(false)}
+   student={s}
+   tlogs={p.tlogs||[]}
+   payments={payments}
+   expenses={expenses}
+   tuitionAgreements={tuitionAgreements}
+   tuitionPeriods={tuitionPeriods}
+   centerName={p.centerName}
+   bankId={p.bankId}
+   accountNo={p.accountNo}
+   accountName={p.accountName}
+ />}
+ </>;
 }

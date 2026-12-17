@@ -14,7 +14,7 @@ import { FinanceCheck } from './FinanceCheck';
  * ✅ [v28.2] Zalo: thêm nút copy message vào clipboard
  */
 import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { Plus, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
+import { Plus, QrCode, TrendingDown, TrendingUp, Wallet, ReceiptText } from 'lucide-react';
 import { fmtVND, capitalizeName, compareClassCode, digitsOnlyPhone, isStudentActive, normalizePaymentMethod, parseDMY, resolveTeacher } from './helpers';
 import {
   classIdOf,
@@ -59,6 +59,7 @@ interface Props {
   onReconcile: () => Promise<any>;
   onViewInvoice: (p: Payment, view?: 'detail' | 'preview') => void;
   onViewFinance: (s: Student) => void;
+  onMonthlyNotice?: (s: Student) => void;
   onShowFAB: (tab?: 'income' | 'expense', draft?: any) => void;
   onViewExpense: (e: Expense, view?: 'detail' | 'preview') => void;
 }
@@ -171,7 +172,7 @@ export default function FinanceTab({
   pgF, setPgF, baseTuition,
   onIssueTarget, reconciliationReady, cachedAt, canCreateDocuments, canReconcile, reconciliation, reconciliationBusy,
   onReconcile,
-  onViewInvoice, onViewFinance, onShowFAB, onViewExpense,
+  onViewInvoice, onViewFinance, onMonthlyNotice, onShowFAB, onViewExpense,
 }: Props) {
   const finSub: FinanceSub = financeSubtab === 'debt' || financeSubtab === 'expense' || financeSubtab === 'ledger'
     ? financeSubtab
@@ -578,6 +579,17 @@ export default function FinanceTab({
                 >
                   <ReceiptText size={15} />
                 </button>
+                {onMonthlyNotice && (
+                  <button
+                    type="button"
+                    aria-label="Phiếu thông báo cuối tháng"
+                    title="Phiếu cuối tháng (học tập + QR)"
+                    onClick={() => onMonthlyNotice(s)}
+                    style={{ width: 34, height: 34, padding: 0, borderRadius: 10, background: '#eef2ff', border: '1px solid #c7d2fe', color: '#4338ca', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  >
+                    <QrCode size={15} />
+                  </button>
+                )}
                 {zaloPhone.length >= 9 && (
                   <a
                     className="ltn-zalo-action"
@@ -600,7 +612,7 @@ export default function FinanceTab({
         );
       },
     },
-  ], [baseTuition, canCreateDocuments, collectTuition, copiedId, copyMsg, debtStatusFilter, getDebtDisplayAmount, getDebtPeriodAmount, getDebtPeriodPayment, getDebtPeriodStatus, makePaymentDraft, makeZaloMsg, onShowFAB, onViewInvoice]);
+  ], [baseTuition, canCreateDocuments, collectTuition, copiedId, copyMsg, debtStatusFilter, getDebtDisplayAmount, getDebtPeriodAmount, getDebtPeriodPayment, getDebtPeriodStatus, makePaymentDraft, makeZaloMsg, onMonthlyNotice, onShowFAB, onViewInvoice]);
 
   const ledgerColumns = useMemo(() => [
     {
@@ -970,6 +982,11 @@ export default function FinanceTab({
                           <MobileRecordAction title="Thu học phí" tone="success" onClick={() => void collectTuition(row)}>
                             <ReceiptText size={15} />
                           </MobileRecordAction>
+                          {onMonthlyNotice && (
+                            <MobileRecordAction title="Phiếu cuối tháng (học tập + QR)" tone="primary" onClick={() => onMonthlyNotice(s)}>
+                              <QrCode size={15} />
+                            </MobileRecordAction>
+                          )}
                           {zaloPhone.length >= 9 && (
                             <MobileRecordAction
                               title={copiedId === s.id ? 'Đã copy tin nhắn' : 'Nhắc phí Zalo'}
