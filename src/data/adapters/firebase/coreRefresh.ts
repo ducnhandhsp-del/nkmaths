@@ -13,9 +13,10 @@ export type CoreRefreshOptions = {
 };
 
 export const ATTENDANCE_CACHE_PREFIX = 'ltn-att-cache-firebase-';
-const CACHE_SCHEMA = 1;
-const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const CACHE_MAX_BYTES = 2_500_000;
+const CACHE_SCHEMA = 2;
+const CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const IDB_NAME = 'nk-attendance-cache-v1';
+const IDB_STORE = 'entries';
 
 function defaultStorage(): AttendanceStorage | null {
   try {
@@ -25,13 +26,83 @@ function defaultStorage(): AttendanceStorage | null {
   }
 }
 
+function compactAttendanceRow(row: Row): Row {
+  return {
+    id: row.id ?? '',
+    studentId: row.studentId ?? row.id ?? '',
+    status: row.status ?? 'present',
+    ...(row.note ? { note: row.note } : {}),
+    ...(row.attendanceType && row.attendanceType !== 'regular' ? { attendanceType: row.attendanceType } : {}),
+    ...(row.version ? { version: Number(row.version) } : {}),
+  };
+}
+
+function openIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readIdb(key: string): Promise<Map<string, Entry> | null> {
+  const db = await openIdb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => {
+        const parsed = req.result;
+        db.close();
+        resolve(parseCachePayload(parsed));
+      };
+      req.onerror = () => { db.close(); resolve(null); };
+    } catch {
+      try { db.close(); } catch {}
+      resolve(null);
+    }
+  });
+}
+
+async function writeIdb(key: string, entries: Map<string, Entry>): Promise<boolean> {
+  const db = await openIdb();
+  if (!db) return false;
+  return new Promise(resolve => {
+    try {
+      const plain: Record<string, Entry> = {};
+      for (const [id, entry] of entries.entries()) plain[id] = entry;
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({ v: CACHE_SCHEMA, savedAt: Date.now(), entries: plain }, key);
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onerror = () => { db.close(); resolve(false); };
+    } catch {
+      try { db.close(); } catch {}
+      resolve(false);
+    }
+  });
+}
+
 export function clearPersistedAttendanceCaches() {
   try {
-    if (typeof localStorage === 'undefined') return;
-    Object.keys(localStorage)
-      .filter(key => key.startsWith(ATTENDANCE_CACHE_PREFIX))
-      .forEach(key => localStorage.removeItem(key));
-  } catch { /* Sign-out must proceed even if storage is unavailable. */ }
+    if (typeof localStorage !== 'undefined') {
+      Object.keys(localStorage)
+        .filter(key => key.startsWith(ATTENDANCE_CACHE_PREFIX))
+        .forEach(key => localStorage.removeItem(key));
+    }
+  } catch { /* Ignore storage errors on sign-out. */ }
+  try {
+    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(IDB_NAME);
+  } catch { /* Ignore IDB errors on sign-out. */ }
 }
 
 function lessonRevision(lesson: Row): string | null {
@@ -39,39 +110,40 @@ function lessonRevision(lesson: Row): string | null {
   return JSON.stringify([lesson.version, lesson.updatedAt, lesson.businessDate, lesson.attendanceState, lesson.attendanceCount]);
 }
 
-function readPersisted(key: string, storage: AttendanceStorage | null): Map<string, Entry> {
+function parseCachePayload(parsed: any): Map<string, Entry> {
   const map = new Map<string, Entry>();
-  if (!key || !storage) return map;
-  try {
-    const raw = storage.getItem(key);
-    if (!raw) return map;
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== CACHE_SCHEMA || typeof parsed.savedAt !== 'number') return map;
-    const age = Date.now() - parsed.savedAt;
-    if (age > CACHE_MAX_AGE_MS || age < -60_000) return map;
-    const entries = parsed.entries;
-    if (!entries || typeof entries !== 'object') return map;
-    for (const [id, entry] of Object.entries(entries)) {
-      if (id && entry && typeof (entry as Entry).revision === 'string' && Array.isArray((entry as Entry).rows)) {
-        map.set(id, { revision: (entry as Entry).revision, rows: (entry as Entry).rows });
-      }
+  if (!parsed || parsed.v !== CACHE_SCHEMA || typeof parsed.savedAt !== 'number') return map;
+  const age = Date.now() - parsed.savedAt;
+  if (age > CACHE_MAX_AGE_MS || age < -60_000) return map;
+  const entries = parsed.entries;
+  if (!entries || typeof entries !== 'object') return map;
+  for (const [id, entry] of Object.entries(entries)) {
+    if (id && entry && typeof (entry as Entry).revision === 'string' && Array.isArray((entry as Entry).rows)) {
+      map.set(id, { revision: (entry as Entry).revision, rows: (entry as Entry).rows });
     }
-  } catch { /* Corrupted storage falls back to server reads. */ }
+  }
   return map;
 }
 
-function writePersisted(key: string, entries: Map<string, Entry>, storage: AttendanceStorage | null) {
+function readLocalStorage(key: string, storage: AttendanceStorage | null): Map<string, Entry> {
+  if (!key || !storage) return new Map();
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return new Map();
+    return parseCachePayload(JSON.parse(raw));
+  } catch {
+    return new Map();
+  }
+}
+
+function writeLocalStorage(key: string, entries: Map<string, Entry>, storage: AttendanceStorage | null) {
   if (!key || !storage) return;
   try {
     const plain: Record<string, Entry> = {};
     for (const [id, entry] of entries.entries()) plain[id] = entry;
     const serialized = JSON.stringify({ v: CACHE_SCHEMA, savedAt: Date.now(), entries: plain });
-    if (serialized.length > CACHE_MAX_BYTES) {
-      storage.removeItem(key);
-      return;
-    }
     storage.setItem(key, serialized);
-  } catch { /* Storage quota or privacy mode falls back to RAM cache. */ }
+  } catch { /* Quota exceeded in localStorage is handled by IndexedDB primary store. */ }
 }
 
 // Owned by one authenticated AdminApp. Persisted entries are strictly scoped by
@@ -82,19 +154,52 @@ export class CoreRefresh {
   private tuition = new TuitionHistory();
   private readonly cacheKey: string;
   private readonly storage: AttendanceStorage | null;
+  private readonly useIdb: boolean;
+  private hydrated: Promise<void> | null = null;
 
   constructor(options?: CoreRefreshOptions) {
     this.cacheKey = options?.cacheKey || '';
+    this.useIdb = options?.storage === undefined && typeof indexedDB !== 'undefined';
     this.storage = options?.storage !== undefined ? options.storage : defaultStorage();
     if (this.cacheKey) {
-      this.previous = readPersisted(this.cacheKey, this.storage);
+      const legacyKey = this.cacheKey.replace(/:v\d+$/, ':v1');
+      if (legacyKey !== this.cacheKey) {
+        try { this.storage?.removeItem(legacyKey); } catch {}
+      }
+      if (!this.useIdb) {
+        this.previous = readLocalStorage(this.cacheKey, this.storage);
+      }
     }
+  }
+
+  async hydrate(): Promise<void> {
+    if (!this.cacheKey || !this.useIdb) return;
+    if (!this.hydrated) {
+      const epoch = this.generation;
+      this.hydrated = readIdb(this.cacheKey).then(loaded => {
+        if (epoch !== this.generation) return;
+        if (loaded && loaded.size > 0 && this.previous.size === 0) {
+          this.previous = loaded;
+        }
+      });
+    }
+    await this.hydrated;
   }
 
   clear() {
     this.generation++;
     this.tuition.clear();
     this.previous.clear();
+    this.hydrated = null;
+  }
+
+  private savePersisted(entries: Map<string, Entry>) {
+    if (!this.cacheKey) return;
+    if (this.useIdb) {
+      void writeIdb(this.cacheKey, entries);
+    } else {
+      writeLocalStorage(this.cacheKey, entries, this.storage);
+    }
   }
 
   begin(reason: string) {
@@ -108,7 +213,7 @@ export class CoreRefresh {
     const allowReuse = reason === 'boot' || reason === 'interval' || reason === 'mutation';
     const persist = () => {
       if (this.generation !== epoch || !this.cacheKey) return;
-      writePersisted(this.cacheKey, this.previous, this.storage);
+      this.savePersisted(this.previous);
     };
     return {
       history,
@@ -136,7 +241,7 @@ export class CoreRefresh {
         }
         const rows = await read();
         if (lesson.attendanceCount?.total == null || lesson.attendanceCount.total === rows.length) {
-          next.set(lesson.id, { revision, rows });
+          next.set(lesson.id, { revision, rows: rows.map(compactAttendanceRow) });
         }
         return rows;
       },
@@ -145,7 +250,7 @@ export class CoreRefresh {
         if (this.generation !== epoch) return;
         history.finish(ok);
         this.previous = ok ? next : new Map();
-        if (ok && this.cacheKey) writePersisted(this.cacheKey, this.previous, this.storage);
+        if (ok && this.cacheKey) this.savePersisted(this.previous);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nk:core-read', {
           detail: { history: history.counts, reason, ok, ...counts, ms: performance.now() - start },
         }));

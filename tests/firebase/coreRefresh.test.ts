@@ -15,12 +15,12 @@ async function verify() {
   const session = new CoreRefresh();
   const parent = { id: 'fake', version: 1, updatedAt: '2026-12-01', attendanceCount: { total: 1 } };
   let reads = 0;
-  const read = async () => [{ value: ++reads }];
+  const read = async () => [{ id: 'S1', status: 'present', version: ++reads }];
   const load = async (reason: string, lesson = parent, success = true) => {
     const run = session.begin(reason);
     const rows = await run.attendance(lesson, read);
     run.finish(success);
-    return rows[0].value;
+    return rows[0].version;
   };
   assert.equal(await load('boot'), 1);
   assert.equal(await load('interval'), 1);
