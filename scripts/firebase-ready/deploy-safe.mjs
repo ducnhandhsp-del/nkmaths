@@ -24,6 +24,7 @@ const HOSTING_RELEASES = Object.freeze({
   },
 });
 
+const STUDENT_360_CALLABLES = 'functions:studentHistory,functions:studentAttentionSettings,functions:studentAttentionWorkflow,functions:studentMonthlyDrafts,functions:studentReportAction,functions:studentMonthlyRun';
 const STUDENT_360_FUNCTIONS = 'functions:studentHistory,functions:studentAttentionSettings,functions:studentAttentionWorkflow,functions:studentAttentionWeekly,functions:studentMonthlyDrafts,functions:studentReportAction,functions:studentMonthlyRun,functions:studentMonthlyAutoDrafts';
 const ALLOWED_TARGETS = new Set([
   'functions',
@@ -33,7 +34,9 @@ const ALLOWED_TARGETS = new Set([
   'functions:tuitionPeriodSweep',
   'functions:financeWrite,functions:trainingWrite',
   'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep',
+  STUDENT_360_CALLABLES,
   STUDENT_360_FUNCTIONS,
+  `${STUDENT_360_CALLABLES},hosting:staging-admin`,
   `${STUDENT_360_FUNCTIONS},hosting:staging-admin`,
   'firestore:indexes',
   'firestore:rules',
@@ -51,6 +54,7 @@ const PRODUCTION_APPROVAL = Object.freeze({
   'functions:tuitionPeriodSweep': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite,functions:trainingWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  [STUDENT_360_CALLABLES]: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   [STUDENT_360_FUNCTIONS]: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'hosting:production-admin': 'CONFIRM-PRODUCTION-HOSTING-ltnk-prod-20260728',
 });
@@ -323,7 +327,7 @@ async function main() {
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'functions:trainingWrite', 'functions:financeWrite,functions:reportsWrite', 'functions:tuitionPeriodSweep', 'functions:financeWrite,functions:trainingWrite', 'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep', 'hosting:production-admin'].includes(target)) {
+  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'functions:trainingWrite', 'functions:financeWrite,functions:reportsWrite', 'functions:tuitionPeriodSweep', 'functions:financeWrite,functions:trainingWrite', 'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep', STUDENT_360_CALLABLES, STUDENT_360_FUNCTIONS, 'hosting:production-admin'].includes(target)) {
     fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
   const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
