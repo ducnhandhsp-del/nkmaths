@@ -80,6 +80,8 @@ interface Props {
   onTeacherAddTriggerConsumed?: () => void;
   onAddDiary: (classId?: string, date?: string, caDay?: string) => void;
   onViewClassScores?: (classId: string) => void;
+  studentInitialFilter?: 'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info';
+  onStudentInitialFilterConsumed?: () => void;
 }
 
 export default function LearningTab(props: Props) {
@@ -136,6 +138,8 @@ export default function LearningTab(props: Props) {
           tlogs={props.tlogs}
           baseTuition={props.baseTuition}
           toolbarPrefix={toolbarTabs}
+          initialStatusFilter={props.studentInitialFilter}
+          onInitialStatusFilterConsumed={props.onStudentInitialFilterConsumed}
         />
       ) : sub === 'classes' ? (
         <ClassesTab

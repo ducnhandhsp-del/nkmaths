@@ -892,34 +892,46 @@ export default function FinanceTab({
             onClick={() => { setLFilterMo(`${String(selectedDebtMonth.m).padStart(2, '0')}/${selectedDebtMonth.y}`); setLFilterCls(fFC); setLedgerQuery(qF); setFinanceSubtab?.('ledger'); }}
             actionLabel="Xem phiếu thu theo ngày thu"
           />
-          <ActionableKpi
-            icon={Wallet}
-            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
-            label={debtPeriodValue ? "Cần thu theo kỳ" : "Cần thu tất cả kỳ"}
-            sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
-            tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
-            onClick={() => { setFSt('all'); setPgF(1); scrollTo(debtListRef); }}
-            actionLabel="Xem tất cả cần thu"
-          />
-          <ActionableKpi
-            icon={Wallet}
-            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.dueAmount} compact tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'} />}
-            label="Đến hạn"
-            sub={`${financeSummary.dueStudentCount} học sinh · ${financeSummary.dueCycleCount} kỳ`}
-            tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'}
-            onClick={() => focusDebtStatus('due')}
-            actionLabel="Lọc đến hạn"
-          />
-          <ActionableKpi
-            icon={TrendingDown}
-            value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.overdueAmount} compact tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'} />}
-            label="Quá hạn"
-            sub={`${financeSummary.overdueStudentCount} học sinh · ${financeSummary.overdueCycleCount} kỳ`}
-            tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'}
-            onClick={() => focusDebtStatus('overdue')}
-            actionLabel="Lọc quá hạn"
-          />
+          <div style={debtStatusFilter === 'all' ? { borderRadius: 14, boxShadow: '0 0 0 2px #4f46e5' } : undefined}>
+            <ActionableKpi
+              icon={Wallet}
+              value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.totalOutstandingAmount} compact tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'} />}
+              label={debtPeriodValue ? "Cần thu theo kỳ" : "Cần thu tất cả kỳ"}
+              sub={`${financeSummary.collectibleStudentCount} học sinh · ${financeSummary.collectibleCycleCount} kỳ`}
+              tone={financeSummary.totalOutstandingAmount > 0 ? 'danger' : 'success'}
+              onClick={() => { setFSt('all'); setPgF(1); scrollTo(debtListRef); }}
+              actionLabel="Xem tất cả cần thu"
+            />
+          </div>
+          <div style={debtStatusFilter === 'due' ? { borderRadius: 14, boxShadow: '0 0 0 2px #d97706' } : undefined}>
+            <ActionableKpi
+              icon={Wallet}
+              value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.dueAmount} compact tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'} />}
+              label="Đến hạn"
+              sub={`${financeSummary.dueStudentCount} học sinh · ${financeSummary.dueCycleCount} kỳ`}
+              tone={financeSummary.dueAmount > 0 ? 'warning' : 'success'}
+              onClick={() => focusDebtStatus('due')}
+              actionLabel="Lọc đến hạn"
+            />
+          </div>
+          <div style={debtStatusFilter === 'overdue' ? { borderRadius: 14, boxShadow: '0 0 0 2px #e11d48' } : undefined}>
+            <ActionableKpi
+              icon={TrendingDown}
+              value={!tuitionPeriods.length ? '—' : <MoneyText value={financeSummary.overdueAmount} compact tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'} />}
+              label="Quá hạn"
+              sub={`${financeSummary.overdueStudentCount} học sinh · ${financeSummary.overdueCycleCount} kỳ`}
+              tone={financeSummary.overdueAmount > 0 ? 'danger' : 'success'}
+              onClick={() => focusDebtStatus('overdue')}
+              actionLabel="Lọc quá hạn"
+            />
+          </div>
         </ActionableKpiGrid>
+      )}
+      {finSub === 'debt' && debtStatusFilter !== 'all' && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '7px 12px', borderRadius: 10, background: debtStatusFilter === 'overdue' ? '#fff1f2' : '#fffbeb', border: `1px solid ${debtStatusFilter === 'overdue' ? '#fecdd3' : '#fde68a'}`, fontSize: 12.5, fontWeight: 750, color: debtStatusFilter === 'overdue' ? '#be123c' : '#92400e' }}>
+          <span>Đang lọc: <strong>{debtStatusFilter === 'overdue' ? 'Quá hạn' : debtStatusFilter === 'due' ? 'Đến hạn' : debtStatusFilter === 'review' ? 'Cần kiểm tra' : 'Đã đóng'}</strong> ({debtTableRows.length} học sinh)</span>
+          <Button size="xs" variant="outline" intent="neutral" onClick={() => { setFSt('all'); setPgF(1); }}>Xem tất cả</Button>
+        </div>
       )}
 
       {/* ══ CÔNG NỢ ══ */}

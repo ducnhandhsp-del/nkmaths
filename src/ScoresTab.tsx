@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpenCheck,
+  Copy,
   Edit3,
   Eye,
   LockKeyhole,
@@ -392,7 +393,35 @@ function ScoreEditor({
 
   const updateRow = (id: string, patch: Partial<ScoreFormRow>) => setRows(current => current.map(row => row.studentId === id ? { ...row, ...patch } : row));
   const setNonScoreStatus = (row: ScoreFormRow, status: 'absent' | 'exempt') => updateRow(row.studentId, nonScoreStatusPatch(row, status));
-  const focusNextScore = (studentId: string) => focusNextScoreInput(filteredRows, studentId, scoreInputs.current);
+  const focusOffsetScore = (studentId: string, delta: number) => {
+    const idx = filteredRows.findIndex(r => r.studentId === studentId);
+    if (idx < 0) return;
+    for (let i = idx + delta; i >= 0 && i < filteredRows.length; i += delta) {
+      const target = scoreInputs.current.get(filteredRows[i].studentId);
+      if (target && !target.disabled) {
+        target.focus();
+        target.select();
+        return;
+      }
+    }
+  };
+  const copyScoresZalo = async () => {
+    const lines = [
+      `[LỚP TOÁN NK] KẾT QUẢ ${assessment.name.toUpperCase()} — LỚP ${assessment.classId} (${formatDate(assessment.date)})`,
+      ...rows.map((r, i) => {
+        const name = r.student?.name || r.studentId;
+        const val = r.status === 'absent' ? 'Vắng' : r.status === 'exempt' ? 'Miễn' : r.score !== '' ? `${r.score}/${assessment.maxScore}` : 'Chưa nhập';
+        return `${i + 1}. ${name}: ${val}${r.comment.trim() ? ` (${r.comment.trim()})` : ''}`;
+      }),
+    ];
+    const text = lines.join('\n');
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    toast.success('Đã sao chép bảng điểm gửi Zalo.');
+  };
   const buildEntries = (): ScoreDraft[] | null => {
     const next: ScoreDraft[] = [];
     for (const row of rows) {
@@ -464,12 +493,15 @@ function ScoreEditor({
       busy={saving}
       width={1040}
       panelClassName="score-editor-modal"
-      footer={<div style={{ width: '100%', display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+      footer={<div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <Button intent="primary" variant="outline" size="sm" icon={<Copy size={14} />} onClick={() => void copyScoresZalo()}>Copy bảng điểm Zalo</Button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Button intent="neutral" variant="outline" onClick={() => void requestClose()} disabled={saving}>Đóng</Button>
         {locked ? <Button intent="warning" icon={<RotateCcw size={14} />} loading={saving} disabled={!contractReady} onClick={() => void reopen()}>Mở lại để sửa</Button> : <>
           <Button intent="neutral" variant="outline" icon={<Save size={14} />} loading={saving} disabled={!contractReady} onClick={() => void submit(false)}>Lưu nháp</Button>
           <Button intent="success" icon={<LockKeyhole size={14} />} loading={saving} disabled={!contractReady} onClick={() => void submit(true)}>Lưu và chốt</Button>
         </>}
+        </div>
       </div>}
     >
       {!contractReady && <div style={{ marginBottom: 10, padding: '9px 11px', border: '1px solid #fecaca', borderRadius: 10, background: '#fff1f2', color: '#be123c', fontSize: 12, fontWeight: 800 }}>Contract roster chưa sẵn sàng. Chỉ được xem, chưa thể lưu điểm.</div>}
@@ -483,7 +515,7 @@ function ScoreEditor({
           <thead><tr>{['Học sinh', 'Điểm', 'Trạng thái', 'Nhận xét'].map(label => <th key={label} style={{ position: 'sticky', top: 0, zIndex: 1, padding: '9px 10px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', fontSize: 11, color: '#64748b', textTransform: 'uppercase' }}>{label}</th>)}</tr></thead>
           <tbody>{filteredRows.map(row => <tr key={row.studentId}>
             <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7', fontSize: 13, fontWeight: 800 }}>{row.student?.name || `Học sinh ${row.studentId}`}<div style={{ fontSize: 10, color: '#94a3b8' }}>{row.studentId}</div></td>
-            <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7', width: 120 }}><input ref={node => { if (node) scoreInputs.current.set(row.studentId, node); else scoreInputs.current.delete(row.studentId); }} disabled={locked || (row.status !== '' && row.status !== 'scored')} type="number" min={0} max={assessment.maxScore} step="0.25" value={row.score} onChange={event => updateRow(row.studentId, { score: event.target.value, status: event.target.value === '' ? '' : 'scored' })} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); focusNextScore(row.studentId); } }} aria-label={`Điểm của ${row.student?.name || row.studentId}`} className="score-compact-input" /></td>
+            <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7', width: 120 }}><input ref={node => { if (node) scoreInputs.current.set(row.studentId, node); else scoreInputs.current.delete(row.studentId); }} disabled={locked || (row.status !== '' && row.status !== 'scored')} type="number" min={0} max={assessment.maxScore} step="0.25" value={row.score} onChange={event => updateRow(row.studentId, { score: event.target.value, status: event.target.value === '' ? '' : 'scored' })} onKeyDown={event => { if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault(); focusOffsetScore(row.studentId, 1); } else if (event.key === 'ArrowUp') { event.preventDefault(); focusOffsetScore(row.studentId, -1); } }} aria-label={`Điểm của ${row.student?.name || row.studentId}`} className="score-compact-input" /></td>
             <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7', width: 150 }}><select disabled={locked} value={row.status} onChange={event => updateRow(row.studentId, { status: event.target.value as ScoreFormRow['status'], score: event.target.value === 'scored' ? row.score : '' })} className="score-status-select">{STATUS_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></td>
             <td style={{ padding: '9px 10px', borderBottom: '1px solid #eef2f7' }}><input disabled={locked} value={row.comment} onChange={event => updateRow(row.studentId, { comment: event.target.value })} placeholder="Nhận xét ngắn" className="score-comment-input" /></td>
           </tr>)}</tbody>

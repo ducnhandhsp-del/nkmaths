@@ -220,9 +220,9 @@ interface Props {
   curMo: number;
   curYr: number;
   baseTuition: number;
-  goTraining: (sub?: TrainingSub) => void;
+  goTraining: (sub?: TrainingSub, studentFilter?: 'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info') => void;
   goOperations: (sub?: OperationsSub) => void;
-  goFinance: (sub?: FinanceSub) => void;
+  goFinance: (sub?: FinanceSub, debtFilter?: string) => void;
   isPaid: (sid: string, mo: number, yr: number) => boolean;
   onAddDiary: (classId?: string, date?: string, caDay?: string) => void;
   onAddIncome: () => void;
@@ -448,18 +448,18 @@ export default function OverviewTab({
         tone: '#f59e0b',
         title: `${debtSummaryAlerts.upcoming.length} học sinh sắp đến hạn nộp (5 ngày tới)`,
         sub: <>{previewNames(debtSummaryAlerts.upcoming)} · <MoneyText value={debtSummaryAlerts.upcomingAmount} tone="warning" /></>,
-        onClick: () => goFinance('debt'),
+        onClick: () => goFinance('debt', 'due'),
       },
       debtSummaryAlerts.overdue.length > 0 && {
         id: 'debt-overdue',
         tone: '#e11d48',
         title: `${debtSummaryAlerts.overdue.length} học sinh quá hạn học phí`,
         sub: <>{previewNames(debtSummaryAlerts.overdue)} · <MoneyText value={debtSummaryAlerts.overdueAmount} tone="danger" /></>,
-        onClick: () => goFinance('debt'),
+        onClick: () => goFinance('debt', 'overdue'),
       },
-      debtSummaryAlerts.upcoming.length === 0 && debtSummaryAlerts.overdue.length === 0 && unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt') },
-      unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students') },
-      missingInfoAlert.totalStudents > 0 && { id: 'missing-info', tone: '#f59e0b', title: `${missingInfoAlert.totalStudents} học sinh thiếu thông tin hồ sơ`, sub: missingInfoAlert.detail, onClick: () => goTraining('students') },
+      debtSummaryAlerts.upcoming.length === 0 && debtSummaryAlerts.overdue.length === 0 && unpaidStudents.length > 0 && { id: 'debt', tone: '#e11d48', title: `${unpaidStudents.length} học sinh đang cần thu học phí`, sub: <><MoneyText value={debtAmount} tone="danger" /> cần thu theo dữ liệu học phí hiện tại</>, onClick: () => goFinance('debt', 'all') },
+      unassigned > 0 && { id: 'unassigned', tone: '#f59e0b', title: `${unassigned} học sinh chờ xếp lớp`, sub: 'Cần gán lớp học', onClick: () => goTraining('students', 'unassigned') },
+      missingInfoAlert.totalStudents > 0 && { id: 'missing-info', tone: '#f59e0b', title: `${missingInfoAlert.totalStudents} học sinh thiếu thông tin hồ sơ`, sub: missingInfoAlert.detail, onClick: () => goTraining('students', 'missing_info') },
       missingTeacher > 0 && { id: 'teacher', tone: '#ef4444', title: `${missingTeacher} lớp thiếu giáo viên`, sub: 'Cần phân công giáo viên', onClick: () => goTraining('classes') },
       missingSchedule > 0 && { id: 'schedule', tone: '#f97316', title: `${missingSchedule} lớp thiếu lịch học`, sub: 'Cần bổ sung Buổi 1/2/3', onClick: () => goTraining('classes') },
       !attention && frequentAbsentees.length > 0 && { id: 'absence', tone: '#f97316', title: `${frequentAbsentees.length} học sinh nghỉ nhiều`, sub: 'Vắng nhiều hoặc vắng liên tiếp trong tháng', onClick: () => goOperations('attendance') },

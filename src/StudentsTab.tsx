@@ -36,6 +36,8 @@ interface Props {
   baseTuition: number;
   embedded?: boolean;
   toolbarPrefix?: React.ReactNode;
+  initialStatusFilter?: 'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info';
+  onInitialStatusFilterConsumed?: () => void;
 }
 
 function classSummary(raw: string) {
@@ -89,8 +91,19 @@ export default function StudentsTab({
   baseTuition,
   embedded = false,
   toolbarPrefix,
+  initialStatusFilter,
+  onInitialStatusFilterConsumed,
 }: Props) {
-  const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'inactive' | 'unassigned'>(hideInactive ? 'active' : 'all');
+  const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info'>(initialStatusFilter || (hideInactive ? 'active' : 'all'));
+
+  useEffect(() => {
+    if (!initialStatusFilter) return;
+    setStatusFilter(initialStatusFilter);
+    setHideInactive(initialStatusFilter === 'active' || initialStatusFilter === 'unassigned' || initialStatusFilter === 'missing_info');
+    if (initialStatusFilter === 'unassigned' || initialStatusFilter === 'missing_info') setFCls('');
+    setPgS(1);
+    onInitialStatusFilterConsumed?.();
+  }, [initialStatusFilter, onInitialStatusFilterConsumed, setFCls, setHideInactive, setPgS]);
 
   useEffect(() => {
     if (hideInactive && (statusFilter === 'all' || statusFilter === 'inactive')) setStatusFilter('active');
@@ -131,6 +144,14 @@ export default function StudentsTab({
       if (statusFilter === 'inactive' && isStudentActive(s)) return false;
       if (statusFilter === 'active' && !active) return false;
       if (statusFilter === 'unassigned' && (!active || String(s.classId || '').trim())) return false;
+      if (statusFilter === 'missing_info') {
+        if (!active) return false;
+        const missing = !String(s.parentPhone || '').trim()
+          || !String(s.school || '').trim() || s.school === '---'
+          || !String(s.dob || '').trim() || s.dob === '---'
+          || !String(s.goal || '').trim();
+        if (!missing) return false;
+      }
       return true;
     });
   }, [filtS, statusFilter]);
@@ -141,15 +162,16 @@ export default function StudentsTab({
   const emptySub = hasActiveFilter ? 'Thử đổi từ khóa tìm kiếm hoặc bộ lọc.' : 'Thêm học sinh đầu tiên để bắt đầu quản lý lớp.';
   const statusOptions = [
     { value: 'active', label: 'Đang học' },
-    { value: 'all', label: 'Trạng thái' },
+    { value: 'missing_info', label: 'Thiếu hồ sơ' },
+    { value: 'all', label: 'Tất cả' },
     { value: 'inactive', label: 'Đã nghỉ' },
-    { value: 'unassigned', label: 'Xếp lớp' },
+    { value: 'unassigned', label: 'Chờ xếp lớp' },
   ];
   const setStudentStatusFilter = (value: string) => {
     const next = value as typeof statusFilter;
     setStatusFilter(next);
-    setHideInactive(next === 'active' || next === 'unassigned');
-    if (next === 'unassigned') setFCls('');
+    setHideInactive(next === 'active' || next === 'unassigned' || next === 'missing_info');
+    if (next === 'unassigned' || next === 'missing_info') setFCls('');
     setPgS(1);
   };
   const resetFilters = () => {

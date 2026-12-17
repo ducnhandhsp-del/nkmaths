@@ -252,8 +252,10 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     setScreen(s);
   }, [clearScoreInitialTarget]);
   const [trainingSubtab, setTrainingSubtab] = useState<TrainingSub>('students');
-  const goTraining = useCallback((sub: TrainingSub = 'students') => {
+  const [studentInitialFilter, setStudentInitialFilter] = useState<'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info' | undefined>(undefined);
+  const goTraining = useCallback((sub: TrainingSub = 'students', studentFilter?: 'active' | 'all' | 'inactive' | 'unassigned' | 'missing_info') => {
     clearScoreInitialTarget();
+    if (studentFilter) setStudentInitialFilter(studentFilter);
     setTrainingSubtab(sub);
     setScreen('training');
   }, [clearScoreInitialTarget]);
@@ -264,8 +266,10 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     setScreen('operations');
   }, [clearScoreInitialTarget]);
   const [financeSubtab, setFinanceSubtab] = useState<FinanceSub>('debt');
-  const goFinance = useCallback((sub: FinanceSub = 'debt') => {
+  const [pendingDebtFilter, setPendingDebtFilter] = useState<string>('');
+  const goFinance = useCallback((sub: FinanceSub = 'debt', debtFilter?: string) => {
     clearScoreInitialTarget();
+    if (debtFilter) setPendingDebtFilter(debtFilter);
     setFinanceSubtab(sub);
     setScreen('finance');
   }, [clearScoreInitialTarget]);
@@ -443,6 +447,12 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
 
   const [vStudent,  setVStudent]  = useState<Student | null>(null);
   const [noticeStudent, setNoticeStudent] = useState<Student | null>(null);
+  useEffect(() => {
+    if (!pendingDebtFilter) return;
+    d.setFSt(pendingDebtFilter);
+    d.setPgF(1);
+    setPendingDebtFilter('');
+  }, [pendingDebtFilter, d]);
   const [financeSource, setFinanceSource] = useState('');
   const [studentProfileHidden, setStudentProfileHidden] = useState(false);
   const [vDiary,    setVDiary]    = useState<any>(null);
@@ -809,6 +819,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                     onAddDiary={handleAddDiary}
                     onMarkLessonOff={handleMarkLessonOff}
                     onApproveLeave={d.handleApproveLeave} onRejectLeave={d.handleRejectLeave}
+                    onViewStudent={s => setVStudent(s)}
                   />
                 )}
               </ErrorBoundary>
@@ -872,6 +883,8 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   onTeacherAddTriggerConsumed={() => setTeacherAddTrigger(0)}
                   onAddDiary={handleAddDiary}
                   onViewClassScores={classId => { setScoreInitialClass(classId); setScoreInitialStudent(''); setScreen('scores'); }}
+                  studentInitialFilter={studentInitialFilter}
+                  onStudentInitialFilterConsumed={() => setStudentInitialFilter(undefined)}
                 />
               </ErrorBoundary>
             )}

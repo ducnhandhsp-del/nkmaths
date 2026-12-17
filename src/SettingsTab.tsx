@@ -17,7 +17,7 @@ import { RefreshCw, Save, Plus, Edit3, Check, Eye, Trash2, DollarSign, MessageSq
 import { loadSettings, saveSettings, makeVietQR, getCacheSize, fmtVND, formatDate } from './helpers';
 import { useConfirm } from './UIComponents';
 import { Button, Input } from './dsComponents';
-import { DetailModal, ModalForm, useIsMobileViewport } from './uiSystem';
+import { DetailModal, ModalForm, PageToolbar, useIsMobileViewport } from './uiSystem';
 import type { CacheMeta, CoreIntegritySummary, DataSyncState, Expense, Payment, Student, TeachingLog, TechnicalIssueTarget } from './types';
 import { buildDataHealthReport } from './measures';
 
@@ -492,26 +492,23 @@ export default function SettingsTab({
         @media(max-width:767px){.settings-command-grid,.settings-zalo-grid{grid-template-columns:1fr}.settings-command-actions{justify-content:stretch!important}.settings-command-actions button{flex:1}}
       `}</style>
 
-      <header style={{ borderRadius: 12, border: '1px solid #e2e8f0', background: 'white', overflow: 'hidden' }}>
-        <div className="settings-command-grid" style={{ padding: isMobile ? 14 : 16 }}>
-          <div>
-            <p style={{ margin: 0, fontSize: 11, fontWeight: 900, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Vận hành ứng dụng</p>
-            <h2 style={{ margin: '4px 0 0', fontSize: isMobile ? 21 : 24, fontWeight: 950, color: '#0f172a' }}>Cài đặt</h2>
-          </div>
-          <div className="settings-command-actions" style={{ display: 'flex', justifyContent: isMobile ? 'stretch' : 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+      <PageToolbar
+        title="Cài đặt"
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <InfoPill tone={gsOk === true ? 'green' : gsOk === false ? 'amber' : 'slate'}>{connText}</InfoPill>
+            <InfoPill tone={syncState === 'cache' ? 'amber' : syncState === 'error' ? 'amber' : syncState === 'fresh' ? 'green' : 'blue'}>{syncText}</InfoPill>
             <Button size="sm" variant="outline" intent="neutral" onClick={() => {
               healthRef.current?.focus({ preventScroll: true });
               healthRef.current?.scrollIntoView({ block: 'start' });
-            }}>Dữ liệu cần kiểm tra{technicalIssues.length ? ' · ' + technicalIssues.length + ' nhóm' : ''}</Button>
-            <InfoPill tone={gsOk === true ? 'green' : gsOk === false ? 'amber' : 'slate'}>{connText}</InfoPill>
-            <InfoPill tone={syncState === 'cache' ? 'amber' : syncState === 'error' ? 'amber' : syncState === 'fresh' ? 'green' : 'blue'}>{syncText}</InfoPill>
+            }}>Kiểm tra dữ liệu{technicalIssues.length ? ` · ${technicalIssues.length}` : ''}</Button>
             <Button intent="neutral" variant="outline" size="sm" icon={<RefreshCw size={13} />} loading={saving} onClick={handleLoadData}>Tải lại dữ liệu</Button>
             <Button intent={hasUnsavedChanges ? 'primary' : 'success'} size="sm" icon={<Save size={13} />} loading={saving || settingsSaving} disabled={isFirebase && !firebaseSettingsWritable} onClick={() => { void handleSaveAll(); }}>
               {saving ? 'Đang lưu...' : hasUnsavedChanges ? 'Lưu thay đổi' : 'Đã lưu'}
             </Button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {attention}
       <SCard icon={DollarSign} title="Học phí & thanh toán" accent="#059669">

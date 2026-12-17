@@ -77,6 +77,7 @@ interface Props {
   onMarkLessonOff: (classId: string, date: string, caDay: string, reason: string, teacherName?: string) => Promise<void>;
   onApproveLeave: (id: string) => void;
   onRejectLeave: (id: string) => void;
+  onViewStudent?: (s: Student) => void;
 }
 
 type LessonOffDraft = {
@@ -300,6 +301,7 @@ export default function OperationsTab({
   onViewDiary,
   onAddDiary,
   onMarkLessonOff,
+  onViewStudent,
 }: Props) {
   const [attendanceClass, setAttendanceClass] = useState('');
   const [attendanceMonth, setAttendanceMonth] = useState(() => monthKey(new Date()));
@@ -1074,6 +1076,7 @@ export default function OperationsTab({
               rowKey="id"
               emptyText={warningEmptyText}
               emptySub={warningEmptySub}
+              onRowClick={onViewStudent ? row => { const st = students.find(s => s.id === row.id); if (st) onViewStudent(st); } : undefined}
               scrollX={false}
               density="compact"
             />
@@ -1082,6 +1085,7 @@ export default function OperationsTab({
               <EmptyState text={warningEmptyText} sub={warningEmptySub} compact />
             ) : <MobileRecordList>{warningAttendanceRows.map(row => {
               const phone = digitsOnlyPhone(row.parentPhone);
+              const matchedStudent = onViewStudent ? students.find(s => s.id === row.id) : undefined;
               return <MobileRecordRow
                 key={`${row.id}-warning`}
                 marker={<MobileRecordMarker tone={row.warning.tone}>{row.classId || 'HS'}</MobileRecordMarker>}
@@ -1090,6 +1094,7 @@ export default function OperationsTab({
                 meta={`Vắng ${row.absent} · Có phép ${row.excused}`}
                 note={<StatusBadge domain="attendance" status={row.warning.label} label={row.warning.label} tone={row.warning.tone} />}
                 tone={row.warning.tone}
+                onClick={matchedStudent && onViewStudent ? () => onViewStudent(matchedStudent) : undefined}
                 actions={phone.length >= 9 ? <MobileRecordAction href={`https://zalo.me/${phone}`} title={`Zalo PH ${row.name}`} tone="zalo"><ZaloMark size={16} /></MobileRecordAction> : undefined}
               />;
             })}</MobileRecordList>}
