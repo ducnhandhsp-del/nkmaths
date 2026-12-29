@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const PROJECTS = Object.freeze({
   dev: 'ltnk-dev-20260715',
@@ -14,13 +15,13 @@ const HOSTING_RELEASES = Object.freeze({
     environment: 'staging',
     artifactDir: 'dist/firebase-staging-admin',
     htmlFile: 'firebase-admin-app.html',
-    url: 'https://ltnk-staging-20260715.web.app/app',
+    sites: ['ltnk-staging-20260715'],
   },
   'hosting:production-admin': {
     environment: 'production',
     artifactDir: 'dist/firebase-production-admin',
     htmlFile: 'firebase-admin-app.html',
-    url: 'https://ltnk-prod-20260728.web.app/app',
+    sites: ['ltnk-prod-20260728', 'loptoannk'],
   },
 });
 
@@ -145,6 +146,43 @@ function findProjectConfigBundles(artifactDir, projectId) {
   return configBundles;
 }
 
+// Firebase CLI rejects a Hosting target resolving to more than one site.
+// Keep the release target and approval intact, expanding only the CLI selector.
+export function hostingPlan(target, rc, firebase) {
+  const release = HOSTING_RELEASES[target];
+  const projectId = PROJECTS[release.environment];
+  const name = target.slice('hosting:'.length);
+  const sites = rc.targets?.[projectId]?.hosting?.[name];
+  if (!Array.isArray(sites) || sites.length !== release.sites.length ||
+      !release.sites.every(site => sites.includes(site))) {
+    fail(`Sai danh sách site của ${projectId}/${name}. Cần ${release.sites.join(', ')}.`);
+  }
+  const multi = sites.length > 1;
+  const urls = [];
+  for (const site of release.sites) {
+    const matches = firebase.hosting.filter(c => multi ? c.site === site : c.target === name);
+    const config = matches[0];
+    if (matches.length !== 1 || config.public !== release.artifactDir || (multi ? config.target : config.site)) {
+      fail(`Cấu hình Hosting không khớp artifact cho ${site}.`);
+    }
+    const routes = site === 'loptoannk' ? ['/', '/app', '/app/**'] : ['/app', '/app/**'];
+    for (const [index, route] of routes.entries()) {
+      const rewrite = config.rewrites?.[index];
+      if (rewrite?.source !== route || rewrite.destination !== '/' + release.htmlFile) {
+        fail(`Thiếu rewrite Admin cho ${site}${route}.`);
+      }
+      if (route === '/app/**') continue;
+      const source = route === '/' ? '/' : '/app{,/**}';
+      const headers = config.headers?.find(rule => rule.source === source)?.headers;
+      if (!headers?.some(h => h.key.toLowerCase() === 'cache-control' && /\bno-store\b/i.test(h.value))) {
+        fail(`Thiếu Cache-Control no-store cho ${site}${route}.`);
+      }
+      urls.push(`https://${site}.web.app${route}`);
+    }
+  }
+  return { urls, cliTarget: multi ? release.sites.map(site => 'hosting:' + site).join(',') : target };
+}
+
 function inspectHostingArtifact(target, projectId) {
   const release = HOSTING_RELEASES[target];
   if (!release) fail(`Không có hosting release contract cho target ${target}.`);
@@ -152,6 +190,12 @@ function inspectHostingArtifact(target, projectId) {
     fail(`Hosting target ${target} không khớp project bất biến của ${release.environment}.`);
   }
 
+  const plan = hostingPlan(target,
+    JSON.parse(readFileSync('.firebaserc', 'utf8')),
+    JSON.parse(readFileSync('firebase.json', 'utf8')));
+  if (plan.urls.some(url => new URL(url).pathname === '/') && existsSync(resolve(release.artifactDir, 'index.html'))) {
+    fail('Có index.html che rewrite Admin tại đường dẫn gốc.');
+  }
   const htmlPath = resolve(release.artifactDir, release.htmlFile);
   if (!existsSync(htmlPath)) fail(`Thiếu artifact ${htmlPath}. Hãy build ${release.environment} trước.`);
   const html = readFileSync(htmlPath, 'utf8');
@@ -163,6 +207,7 @@ function inspectHostingArtifact(target, projectId) {
 
   return {
     ...release,
+    ...plan,
     htmlPath,
     bundleUrl,
     bundlePath,
@@ -250,8 +295,9 @@ function inspectFirestoreIndexesArtifact(projectId) {
   };
 }
 
-async function fetchBytes(url) {
-  const response = await fetch(url, {
+async function fetchBytes(url, request) {
+  const response = await request(url, {
+    redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(20_000),
   });
@@ -262,25 +308,24 @@ async function fetchBytes(url) {
   };
 }
 
-async function verifyHostingRelease(artifact, projectId) {
+async function verifyHostingUrl(artifact, projectId, url, request, attempts) {
   let lastError;
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      const separator = artifact.url.includes('?') ? '&' : '?';
-      const htmlResponse = await fetchBytes(`${artifact.url}${separator}verify=${Date.now()}`);
+      const htmlResponse = await fetchBytes(`${url}?verify=${Date.now()}`, request);
       const deployedHtml = htmlResponse.bytes.toString('utf8');
-      const deployedBundleUrl = extractAdminBundle(deployedHtml, artifact.url);
+      const deployedBundleUrl = extractAdminBundle(deployedHtml, url);
       if (deployedBundleUrl !== artifact.bundleUrl) {
         fail(`Bundle URL sau deploy không khớp: local=${artifact.bundleUrl}, remote=${deployedBundleUrl}.`);
       }
-      const deployedBundle = await fetchBytes(new URL(deployedBundleUrl, artifact.url).toString());
+      const deployedBundle = await fetchBytes(new URL(deployedBundleUrl, url).toString(), request);
       const deployedHash = sha256(deployedBundle.bytes);
       if (deployedHash !== artifact.bundleSha256) {
         fail(`SHA-256 bundle sau deploy không khớp: local=${artifact.bundleSha256}, remote=${deployedHash}.`);
       }
       const verifiedConfigBundles = [];
       for (const configBundle of artifact.configBundles) {
-        const remoteConfig = await fetchBytes(new URL(configBundle.bundleUrl, artifact.url).toString());
+        const remoteConfig = await fetchBytes(new URL(configBundle.bundleUrl, url).toString(), request);
         const remoteConfigHash = sha256(remoteConfig.bytes);
         if (remoteConfigHash !== configBundle.bundleSha256) {
           fail(`SHA-256 config bundle không khớp: local=${configBundle.bundleSha256}, remote=${remoteConfigHash}.`);
@@ -291,11 +336,11 @@ async function verifyHostingRelease(artifact, projectId) {
           bundleSha256: remoteConfigHash,
         });
       }
-      if (!/no-store/i.test(htmlResponse.cacheControl)) {
+      if (!/\bno-store\b/i.test(htmlResponse.cacheControl)) {
         fail(`HTML ${artifact.environment} thiếu Cache-Control no-store: ${htmlResponse.cacheControl || '(trống)'}.`);
       }
       return {
-        url: artifact.url,
+        url,
         bundleUrl: deployedBundleUrl,
         bundleSha256: deployedHash,
         configBundles: verifiedConfigBundles,
@@ -305,10 +350,20 @@ async function verifyHostingRelease(artifact, projectId) {
       };
     } catch (error) {
       lastError = error;
-      if (attempt < 5) await new Promise(resolveDelay => setTimeout(resolveDelay, 1_000));
+      if (attempt < attempts) await new Promise(resolveDelay => setTimeout(resolveDelay, 1_000));
     }
   }
-  throw lastError;
+  throw new Error(`${url} · ${lastError.message}`, { cause: lastError });
+}
+
+export async function verifyHostingRelease(artifact, projectId, { request = fetch, attempts = 5 } = {}) {
+  const results = await Promise.allSettled(artifact.urls.map(url =>
+    verifyHostingUrl(artifact, projectId, url, request, attempts)));
+  const failures = results.filter(result => result.status === 'rejected');
+  if (failures.length) fail(failures.map(result => result.reason.message).join('\n'));
+  const verified = results.map(result => result.value);
+  // Retain the original URL and hash fields for existing v3 consumers.
+  return { ...verified[0], verifiedUrls: verified };
 }
 
 function parseFlags(flags) {
@@ -380,6 +435,7 @@ async function main() {
       fail('Source đã thay đổi trong khi kiểm tra deploy.');
     }
   }
+  const cliTarget = hostingTarget ? target.replace(hostingTarget, artifact.cliTarget) : target;
   if (!verifyOnly && !preflightOnly) {
     const firebaseCli = resolve('node_modules/firebase-tools/lib/bin/firebase.js');
     if (!existsSync(firebaseCli)) fail(`Thiếu Firebase CLI Node entrypoint ${firebaseCli}.`);
@@ -388,7 +444,7 @@ async function main() {
       '--project',
       projectId,
       '--only',
-      target,
+      cliTarget,
       '--non-interactive',
     ]);
   }
@@ -404,7 +460,7 @@ async function main() {
     target,
     releaseSource,
     artifact: artifact ? {
-      ...(hostingTarget ? { bundleUrl: artifact.bundleUrl } : { entryPath: artifact.entryPath }),
+      ...(hostingTarget ? { urls: artifact.urls, cliTarget, bundleUrl: artifact.bundleUrl } : { entryPath: artifact.entryPath }),
       bundleSha256: artifact.bundleSha256,
       configBundles: hostingTarget ? artifact.configBundles.map(item => ({
         bundleUrl: item.bundleUrl,
@@ -418,7 +474,9 @@ async function main() {
   if (preflightOnly && !releaseSource.worktreeClean) process.exitCode = 3;
 }
 
-main().catch(error => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

@@ -19,7 +19,8 @@
     "ltnk-prod-20260728": {
       "hosting": {
         "production-admin": [
-          "ltnk-prod-20260728"
+          "ltnk-prod-20260728",
+          "loptoannk"
         ]
       }
     }

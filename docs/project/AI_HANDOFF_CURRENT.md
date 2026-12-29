@@ -2,7 +2,13 @@
 
 ## 29/12/2026 · Chốt đợt tối ưu tháng 12 trên `release/student-360-v1-2`
 
-**Chưa deploy bản tháng 12. Chưa đủ điều kiện phát hành Production.** Mốc mã ứng dụng là `f6c504d`. [Đối soát Production ngày 29/12](../audits/PROD_HEALTH_TRIAGE_2026_12_29.md) trên `ltnk-prod-20260728` trả **52 CRITICAL và 13 WARNING** ngoài Thuê phòng. Student 360 và phiếu tháng có thể bỏ sót điểm danh không khớp đăng ký. Chưa sửa dữ liệu thật. Các ghi chú phát hành và cảnh báo bundle phía dưới mục tháng 12 là lịch sử.
+**Chủ dự án duyệt ngoại lệ cho riêng Hosting Admin trên hai site ngày 29/12.** Đối soát dữ liệu được hoãn đến sau phát hành. Các bước dưới đây vẫn áp dụng cho các lần phát hành tiếp theo. Không có phê duyệt sửa dữ liệu hoặc triển khai Functions trong đợt này. Mốc mã ứng dụng là `f6c504d`. [Đối soát Production ngày 29/12](../audits/PROD_HEALTH_TRIAGE_2026_12_29.md) trên `ltnk-prod-20260728` trả **52 CRITICAL và 13 WARNING** ngoài Thuê phòng. Student 360 và phiếu tháng có thể bỏ sót điểm danh không khớp đăng ký. Chưa sửa dữ liệu thật. Các ghi chú phát hành và cảnh báo bundle phía dưới mục tháng 12 là lịch sử.
+
+### Hosting Admin Production · hai site cùng bản dựng
+
+Đã cấu hình cục bộ cho [https://loptoannk.web.app](https://loptoannk.web.app) và [đường dẫn /app mới](https://loptoannk.web.app/app). Giữ nguyên [bookmark cũ](https://ltnk-prod-20260728.web.app/app) và các đường dẫn `/app/**`. Cả hai site dùng `dist/firebase-production-admin` của project `ltnk-prod-20260728`. Chủ dự án đã tạo site và thêm Authorized Domain. **Chưa deploy hoặc xác minh bản mới trên mạng.**
+
+Dùng nguyên target `hosting:production-admin` của `deploy-safe.mjs`. Firebase CLI 15.23.0 chỉ cho một site trên mỗi Hosting target nên wrapper kiểm tra nhóm hai site trong `.firebaserc` rồi chọn cả hai mục `site` trong `firebase.json`. Preflight liệt kê URL và kiểm tra artifact cục bộ. Sau phát hành, wrapper hoặc lệnh `node scripts/firebase-ready/deploy-safe.mjs production hosting:production-admin --verify-only` kiểm tra riêng cả ba URL, gồm đường dẫn bundle, SHA-256 của bundle chính và bundle cấu hình, project ID và `Cache-Control: no-store`. Nếu một URL lỗi, kiểm tra thất bại. Khi nghiệm thu, kiểm tra đăng nhập và App Check trên cả hai domain.
 
 ### Ba bước trước và khi phát hành Production
 
