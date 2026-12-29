@@ -63,6 +63,14 @@ export const isCollectibleDebt = (row: TuitionAsOfRow) => !row.requiresReview
   && !row.outsideEnrollment && row.balance > 0
   && ['unpaid', 'partial', 'overdue'].includes(row.status);
 
+/** Student profile and end-of-month notices always show live debt, independent of the attendance month. */
+export function studentDebt(student: Student, args: Omit<Parameters<typeof buildFinanceDebtScope>[0], 'students' | 'month'>) {
+  const periods = args.periods.filter(period => period.studentId === student.id);
+  const { report } = buildFinanceDebtScope({ ...args, students: [student], periods, month: '' });
+  const openRows = report.rows.filter(isCollectibleDebt).sort((a, b) => a.periodStart.localeCompare(b.periodStart));
+  return { periods, report, openRows, totalDue: openRows.reduce((sum, row) => sum + row.balance, 0) };
+}
+
 /** Debt UI only: missing setup alone is not evidence of a financial obligation. */
 export const hasActionableFinanceReview = (rows: TuitionAsOfRow[]) => rows.some(row =>
   row.status !== 'cancelled' && (

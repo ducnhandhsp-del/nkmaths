@@ -72,6 +72,11 @@ function ratio(numerator: number, denominator: number) {
   return { numerator, denominator, fraction: denominator ? numerator / denominator : null }
 }
 
+export function weightedAverage(values: readonly { value: number; weight: number }[]) {
+  const weight = values.reduce((sum, row) => sum + row.weight, 0)
+  return weight ? values.reduce((sum, row) => sum + row.value * row.weight, 0) / weight : null
+}
+
 export function calculateStudent360(scope: Scope360, input: Inputs360) {
   const { studentId, classId, from, through } = scope
   if (!studentId.trim() || !classId.trim() || !isBusinessDay360(from) || !isBusinessDay360(through) || from > through) {
@@ -101,7 +106,8 @@ export function calculateStudent360(scope: Scope360, input: Inputs360) {
     const matches = periods.filter(p => p.startDate <= date && (!p.endDate || p.endDate >= date))
     if (matches.length === 1) return true
     if (matches.length || expected) issue(domain, id, matches.length ? 'overlap' : 'outsideEnrollment')
-    return false
+    // Same-class registrations form a union. Keep the overlap warning, count a verified lesson once.
+    return matches.length > 1 && domain === 'lessons'
   }
   function state(domain: Domain, count: number, dependencies: Domain[] = []): State {
     const domains: Domain[] = [domain, ...dependencies, 'enrollments']
@@ -179,8 +185,7 @@ export function calculateStudent360(scope: Scope360, input: Inputs360) {
   const results = [...unique(scores, e => e.seriesId ? 'series:' + e.seriesId : 'exam:' + e.id, conflict('exams')).values()]
     .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
   const nk = results.filter(e => e.source === 'nk')
-  const weights = nk.reduce((sum, e) => sum + e.weight, 0)
-  const weighted = nk.reduce((sum, e) => sum + (e.score! / e.maxScore) * 10 * e.weight, 0)
+  const nkAverage = weightedAverage(nk.map(e => ({ value: e.score! / e.maxScore * 10, weight: e.weight })))
   // Same-day results are co-latest until a trusted order is available.
   const latest = results.filter(e => e.date === results[0].date)
 
@@ -206,7 +211,7 @@ export function calculateStudent360(scope: Scope360, input: Inputs360) {
     formula: { state: checkState('formula', formula.length),
       ...ratio(formula.filter(c => c.formula === 'known').length, formula.length), records: formula },
     scores: { state: state('exams', results.length), records: results, latest,
-      nkAverage: weights ? weighted / weights : null, nkIds: nk.map(e => e.id) },
+      nkAverage, nkIds: nk.map(e => e.id) },
     practice: { state: assignmentState, ...ratio(assignments.filter(a => a.status === 'completed').length, assignments.length),
       ids: assignments.map(a => a.id) },
     praise: { state: praiseState, count: ['ready', 'empty'].includes(praiseState) ? praise.length : null,
@@ -214,4 +219,5 @@ export function calculateStudent360(scope: Scope360, input: Inputs360) {
   }
 }
 
-export default { calculateStudent360, isBusinessDay360 }
+export { unique as uniqueSnapshots }
+export default { calculateStudent360, isBusinessDay360, weightedAverage, uniqueSnapshots: unique }

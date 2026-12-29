@@ -22,6 +22,22 @@ const date = (v: unknown, required = false) => !required && (v == null || v === 
 const previousBusinessDate = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 const code = (v: unknown, label: string) => { if (typeof v !== 'string') invalidInput(label); const value = normalizeTrainingCode(v); if (!/^[A-Z0-9][A-Z0-9_-]{0,127}$/.test(value)) throw new HttpsError('invalid-argument', `${label} không hợp lệ.`); return value; };
 
+// A family phone can belong to several children. Compare it only within the
+// same normalized student name, and never override a distinct birth date.
+function phoneKey(value: unknown) {
+  const digits = str(value).replace(/\D/g, '');
+  const local = /^\d{9}$/.test(digits) ? '0' + digits : /^84\d{9}$/.test(digits) ? '0' + digits.slice(2) : digits;
+  return /^0\d{9}$/.test(local) ? local : '';
+}
+
+function checkEnrollment(history: FirebaseFirestore.QueryDocumentSnapshot[], classId: string, start: string, end = '', except?: string) {
+  const overlap = history.some(other => other.id !== except && other.get('classId') === classId
+    && ['active', 'closed'].includes(other.get('status'))
+    && (!end || date(other.get('startDate'), true) <= end)
+    && (!other.get('endDate') || date(other.get('endDate')) >= start));
+  if (overlap) throw new HttpsError('failed-precondition', 'Khoảng đăng ký trùng thời gian học cùng lớp.');
+}
+
 async function versioned(transaction: Transaction, ref: FirebaseFirestore.DocumentReference, expected?: number) {
   const snap = await transaction.get(ref); const current = snap.exists ? Number(snap.get('version') || 0) : 0;
   if (expected != null && current !== expected) throw new HttpsError('aborted', 'Dữ liệu đã thay đổi, hãy tải lại.');
@@ -60,14 +76,31 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
         initialClass = await transaction.get(db.doc(`classes/${currentClassId}`));
         if (!initialClass.exists || initialClass.get('status') !== 'active') throw new HttpsError('failed-precondition', 'Lớp ban đầu không hoạt động hoặc không tồn tại.');
       }
-      const exitEnrollments = status === 'inactive' && state.snap.exists
+      const history = (status === 'inactive' && state.snap.exists) || (!state.snap.exists && currentClassId)
         ? await transaction.get(db.collection('enrollments').where('studentId', '==', id)) : null;
-      const closing = (exitEnrollments?.docs || []).filter(item => item.get('status') === 'active'
+      if (!state.snap.exists && currentClassId && history) {
+        checkEnrollment(history.docs, currentClassId, startDate, status === 'inactive' ? endDate : '');
+        if (history.docs.some(item => item.get('status') === 'active')) {
+          throw new HttpsError('failed-precondition', 'Mã học sinh đã có đăng ký đang mở.');
+        }
+      }
+      const closing = (history?.docs || []).filter(item => item.get('status') === 'active'
         || (state.snap.get('status') === 'inactive' && item.get('status') === 'closed'
           && item.get('classId') === currentClassId && item.get('endDate') === state.snap.get('endDate')));
       if (closing.length > 1) throw new HttpsError('failed-precondition', 'Cần đối soát đăng ký lớp trước khi sửa ngày nghỉ.');
       if (closing.some(item => date(item.get('startDate'), true) > endDate)) throw new HttpsError('failed-precondition', 'Ngày nghỉ trước ngày bắt đầu đăng ký lớp.');
+      for (const item of closing) checkEnrollment(history!.docs, item.get('classId'), item.get('startDate'), endDate, item.id);
       const doc = { schemaVersion: 1, version: state.next, studentCode: id, name, normalizedName: normalizeTrainingName(name), dob: date(payload.dob), branch: str(payload.branch), grade: str(payload.grade), school: str(payload.school), parentName: str(payload.parentName), parentPhone: str(payload.parentPhone), studentPhone: str(payload.studentPhone), address: str(payload.address), mathLevel: str(payload.academicLevel || payload.mathLevel), goal: str(payload.goal), supportNeeds: str(payload.supportNeeded || payload.supportNeeds), status, startDate, endDate: endDate || null, exitReason: str(payload.exitReason), facebookUrl: str(payload.facebookUrl), note: str(payload.notes || payload.note), currentClassId, baseTuition: money(payload.baseTuition), createdAt: state.snap.get('createdAt') || now, createdBy: state.snap.get('createdBy') || actor.uid, updatedAt: now, updatedBy: actor.uid };
+      const phones = [doc.studentPhone, doc.parentPhone].map(phoneKey).filter(Boolean);
+      if (phones.length && (!state.snap.exists || ['normalizedName', 'dob', 'studentPhone', 'parentPhone']
+          .some(field => (doc as Row)[field] !== state.snap.get(field)))) {
+        const peers = await transaction.get(db.collection('students').where('normalizedName', '==', doc.normalizedName));
+        if (peers.docs.some(peer => peer.id !== id && !peer.get('legacyTombstone')
+            && (!doc.dob || !peer.get('dob') || doc.dob === peer.get('dob'))
+            && [peer.get('studentPhone'), peer.get('parentPhone')].some(phone => phones.includes(phoneKey(phone))))) {
+          throw new HttpsError('already-exists', 'Đã có học sinh cùng tên và số điện thoại. Hãy kiểm tra hồ sơ.');
+        }
+      }
       const tuitionChanges = !state.snap.exists && status === 'active' && payload.tuitionMode && initialClass
         ? await planInitialTuition(db,transaction,id,doc,initialClass.data()||{},str(payload.tuitionMode),payload.tuitionMode==='student'?money(payload.tuitionAmount):classRateAt(initialClass.data()||{},startDate),new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()))
         : [];
@@ -137,6 +170,7 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
       if (closing.length > 1) throw new HttpsError('failed-precondition', 'Cần đối soát đăng ký lớp trước khi sửa ngày nghỉ.');
       if (action === 'deactivateStudent' && (endDate < date(state.snap.get('startDate'), true)
         || closing.some(item => date(item.get('startDate'), true) > endDate))) throw new HttpsError('failed-precondition', 'Ngày nghỉ trước ngày bắt đầu học.');
+      for (const item of closing) checkEnrollment(exitEnrollments!.docs, item.get('classId'), item.get('startDate'), endDate, item.id);
       for (const item of closing) transaction.update(item.ref, { status: 'closed', endDate, version: Number(item.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
       const reason = command.reason || str(payload.exitReason);
       transaction.update(ref, {
@@ -162,7 +196,12 @@ export async function executeTrainingWrite(db: Firestore, actor: Actor, raw: unk
       if (!student.exists || student.get('status') !== 'active') throw new HttpsError('failed-precondition', `Học sinh ${studentId} không hoạt động.`);
       const previousClassId = str(student.get('currentClassId'));
       if (previousClassId === classId) throw new HttpsError('failed-precondition', `Học sinh ${studentId} đã thuộc lớp đích.`);
-      const active = await transaction.get(db.collection('enrollments').where('studentId', '==', studentId).where('status', '==', 'active').limit(2));
+      const history = await transaction.get(db.collection('enrollments').where('studentId', '==', studentId));
+      checkEnrollment(history.docs, classId, transferDate);
+      const docs = history.docs.filter(doc => doc.get('status') === 'active');
+      const active = { docs, size: docs.length };
+      if (docs.some(doc => doc.get('classId') !== previousClassId)) throw new HttpsError('failed-precondition', 'Đăng ký đang mở không khớp lớp hiện tại.');
+      for (const doc of docs) checkEnrollment(history.docs, previousClassId, doc.get('startDate'), previousBusinessDate(transferDate), doc.id);
       if (active.size > 1) throw new HttpsError('failed-precondition', 'Phát hiện nhiều đăng ký lớp đang mở.');
       if (transferDate < date(student.get('startDate'), true) || active.docs.some(doc => date(doc.get('startDate'), true) >= transferDate)) throw new HttpsError('failed-precondition', `Ngày chuyển lớp của ${studentId} phải sau ngày bắt đầu lớp cũ.`);
       const periods = transferOpenTuition

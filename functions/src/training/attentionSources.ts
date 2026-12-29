@@ -1,4 +1,5 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
+import { tuitionStatus, tuitionWindow } from '../finance/tuitionPeriodState'
 import { calculateStudent360, isBusinessDay360, type Lesson360 } from '../shared/student360'
 import { effective, evaluate, type Config, type Sources } from '../shared/attention'
 import { reconcile, type RecordSet } from '../shared/attentionFlow'
@@ -20,9 +21,9 @@ export async function sourceReader(db:Firestore,tx:Transaction,day:string,config
     rosters.get(id)!.push(doc)
   }
   const sessions = new Map<string,Promise<Doc[]>>()
-  const agreements = new Map<string,Promise<string>>()
-  const agreementClass = (id:string) => {
-    if (!agreements.has(id)) agreements.set(id,tx.get(db.collection('tuitionAgreements').doc(id)).then(d=>d.get('classId')))
+  const agreements = new Map<string,Promise<FirebaseFirestore.DocumentData | undefined>>()
+  const readAgreement = (id:string) => {
+    if (!agreements.has(id)) agreements.set(id,tx.get(db.collection('tuitionAgreements').doc(id)).then(d=>d.data()))
     return agreements.get(id)!
   }
   let refunds:Promise<Doc[]>|undefined
@@ -73,25 +74,27 @@ export async function sourceReader(db:Firestore,tx:Transaction,day:string,config
         .select('tuitionPeriodId','status','paidDate','amount'))).docs
       const adjustments=receipts.length?await refundDocs():[]
       for (const p of periods.docs) {
-        const r=p.data(),date=r.dueDate || r.periodEndExclusive
-        if (!isBusinessDay360(date)||date>day || !isBusinessDay360(r.periodStart) || r.periodStart>day ||
-          ['reviewRequired','cancelled'].includes(r.status) || r.requiresReview ||
-          r.periodStart<student.get('startDate') || (student.get('endDate') && r.periodEndExclusive>student.get('endDate'))) continue
-        const id=r.classId || (r.agreementId && await agreementClass(r.agreementId))
-        if (id!==classId) continue
+        const r=p.data(),date=r.periodEndExclusive || r.dueDate
+        if (!isBusinessDay360(date) || date>day || !isBusinessDay360(r.periodStart) || r.periodStart>day ||
+          ['reviewRequired','cancelled'].includes(r.status) || r.requiresReview || r.reviewRequired) continue
+        const agreement=r.agreementId ? await readAgreement(r.agreementId) : undefined
+        const own=agreement?.studentId===studentId ? agreement : undefined
+        if ((r.classId || own?.classId)!==classId || tuitionWindow(r,student.data(),own).needsReview) continue
         const history=(await tx.get(p.ref.collection('adjustments'))).docs
         const valid=history.filter(d=>!d.get('status')||d.get('status')==='confirmed')
         if ((r.adjustmentReason&&!history.length)||valid.some(d=>!isBusinessDay360(d.get('effectiveDate')))) continue
+        const current=Number(r.originalAmountDue??r.amountDue??0)+valid.reduce((n,d)=>n+Number(d.get('amountDelta')||0),0)
+        if (r.originalAmountDue!=null && current!==Number(r.amountDue)) continue
         const charge=Number(r.originalAmountDue??r.amountDue??0)+valid.filter(d=>d.get('effectiveDate')<=day)
           .reduce((n,d)=>n+Number(d.get('amountDelta')||0),0)
         const linked=receipts.filter(d=>d.get('tuitionPeriodId')===p.id)
-        const paid=linked.filter(d=>['confirmed','paid','active'].includes(d.get('status')) &&
+        const paid=linked.filter(d=>(!d.get('status')||['confirmed','paid','active'].includes(d.get('status'))) &&
           isBusinessDay360(d.get('paidDate'))&&d.get('paidDate')<=day).reduce((n,d)=>n+Math.max(0,Number(d.get('amount')||0)),0)
         const refunded=adjustments.filter(d=>d.get('status')==='confirmed' && isBusinessDay360(d.get('effectiveDate')) &&
           d.get('effectiveDate')<=day && linked.some(pay=>pay.id===d.get('paymentId')) &&
           (d.get('type')==='refund'||d.get('originalType')==='refund'))
           .reduce((n,d)=>n+(d.get('type')==='refund'?1:-1)*Math.abs(Number(d.get('amount')||0)),0)
-        if (charge>0 && charge-paid+Math.max(0,refunded)>0)
+        if (tuitionStatus(r,day,charge,paid-Math.max(0,refunded))==='overdue')
           facts.overdue.push({id:p.id,date,label:'Kỳ từ '+r.periodStart+' · Hạn đóng '+date})
       }
     }

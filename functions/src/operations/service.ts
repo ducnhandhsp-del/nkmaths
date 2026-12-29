@@ -69,10 +69,20 @@ export async function executeOperationsWrite(db: Firestore, actor: Actor, raw: u
     if (linkedSession && linkedSession !== id && occurrenceSnap.get('status') !== 'cancelled') {
       throw new HttpsError('already-exists', 'Lịch ' + occurrence + ' đã có buổi học ' + linkedSession + '.');
     }
+    // Imported lessons and caller-supplied occurrence IDs can use different paths for the same slot.
+    const slots = await transaction.get(db.collection('lessonSessions').where('businessDate', '==', date));
+    if (slots.docs.some(slot => slot.id !== id && !['voided', 'cancelled'].includes(slot.get('status'))
+        && slot.get('classId') === classId && slot.get('startTime') === startTime)) {
+      throw new HttpsError('already-exists', 'Lớp đã có buổi học trong ngày và ca này.');
+    }
     const ids = new Set<string>();
+    const studentCodes = new Set<string>();
     for (const item of attendance) {
       const studentId = documentKey(item.studentId || item.maHS, 'Mã học sinh');
-      if (ids.has(studentId)) throw new HttpsError('invalid-argument', 'Điểm danh trùng mã học sinh.');
+      const code = studentId.toUpperCase();
+      if (studentCodes.has(code)) throw new HttpsError('invalid-argument', 'Điểm danh trùng mã học sinh.');
+      if (item.attendanceType && !['regular', 'extra'].includes(str(item.attendanceType))) invalidInput('Loại điểm danh');
+      studentCodes.add(code);
       ids.add(studentId);
       transaction.set(ref.collection('attendance').doc(studentId), {
         schemaVersion: 1, version: (childVersions.get(studentId) || 0) + 1, studentId,

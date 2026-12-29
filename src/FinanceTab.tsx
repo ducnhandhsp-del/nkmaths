@@ -21,7 +21,7 @@ import {
   getPaymentCollectorName,
   getPaymentTuitionPeriod,
   getPaymentReceiptPeriod,
-  isConfirmedPayment,
+  isConfirmedPayment, paymentClassId, receiptsInMonth,
   parsePeriod,
 } from './measures';
 import { Badge, Button, Pager, SearchBar, Select } from './dsComponents';
@@ -133,11 +133,6 @@ function MonthSelect({ value, onChange, allowAll = true, title, style, allLabel 
       <Select value={value} onChange={onChange} options={options} size="md" style={{ width: '100%' }} />
     </div>
   );
-}
-
-function paymentClassId(p: Payment, students: Student[]): string {
-  const raw = p as any;
-  return String(raw.maLop || raw.MaLop || raw['Mã Lớp'] || raw.classId || students.find(s => s.id === p.studentId)?.classId || '');
 }
 
 function paymentCollector(p: Payment, students: Student[], classes: any[]): string {
@@ -313,12 +308,13 @@ export default function FinanceTab({
       actionPeriod, actionStatus: live ? toDebtActionStatus(live.status) : undefined,
     };
   }, [debtScope, debtStatusFilter, periodsByKey, periodStudents, paymentsByStudent]);
-  const financeStudents = useMemo(() => students.filter(s => {
-    if (fFC && s.classId !== fFC) return false;
+  const matchesStudent = useCallback((s: Student) => {
     if (fTch && s.teacher !== fTch) return false;
     const q = qF.trim().toLowerCase();
     return !q || `${s.id} ${s.name} ${s.parentName || ''} ${s.parentPhone || ''}`.toLowerCase().includes(q);
-  }), [fFC, fTch, qF, students]);
+  }, [fTch, qF]);
+  const financeStudents = useMemo(() => students.filter(s => (!fFC || s.classId === fFC) && matchesStudent(s)),
+    [fFC, matchesStudent, students]);
   useEffect(() => { setPgF(1); }, [qF, fFC, fTch, debtStatusFilter, debtPeriodValue, setPgF]);
 
   const financeCycleRows = useMemo(() => financeStudents.map(buildDebtRow), [buildDebtRow, financeStudents]);
@@ -427,16 +423,16 @@ export default function FinanceTab({
   }, [canCreateDocuments, makePaymentDraft, onShowFAB]);
 
   const selectedMonthPayments = useMemo(() => {
-    return payments.slice().reverse().filter(p => {
-      if (!isConfirmedPayment(p)) return false;
-      const period = getPaymentReceiptPeriod(p);
-      if (period?.m !== selectedDebtMonth.m || period?.y !== selectedDebtMonth.y) return false;
+    return receiptsInMonth(payments, selectedDebtMonth).reverse().filter(p => {
       if (fFC && paymentClassId(p, students) !== fFC) return false;
-      return financeStudents.some(student => student.id === p.studentId);
+      // Attribute a receipt to its recorded class, even after the student moves.
+      if (!fTch && !qF.trim()) return true;
+      const student = students.find(s => s.id === p.studentId);
+      return !!student && matchesStudent(student);
     });
-  }, [fFC, payments, selectedDebtMonth, students, financeStudents]);
+  }, [fFC, fTch, qF, payments, selectedDebtMonth, students, matchesStudent]);
 
-  const collectedAmount = selectedMonthPayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
+  const collectedAmount = selectedMonthPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const financeSummary = useMemo<TuitionAccountSummary>(() => {
     const dueStudents = new Set<string>();
     const overdueStudents = new Set<string>();

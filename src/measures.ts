@@ -11,6 +11,7 @@
  */
 
 import type { Student, Payment, Expense, TeachingLog, ClassRecord, CoreIntegritySummary, TechnicalIssueTarget } from './types';
+import { uniqueSnapshots } from './student360';
 import { RULES } from './rules';
 import { isLessonOffLog, isStudentActive, normalizeClassCode, formatDate, parseDMY, localDateStr } from './helpers';
 
@@ -41,6 +42,9 @@ export const formatMoneyShort = (amount: number): string => {
 /** Danh sách học sinh đang hoạt động */
 export const getActiveStudents = (students: Student[]): Student[] =>
   students.filter(isStudentActive);
+
+export const classRoster = (students: Student[], classId: string, period?: Period) =>
+  students.filter(s => s.classId === classId && (period ? isStudentActiveInMonth(s, period) : isStudentActive(s)));
 
 /** Historical activity must use the lesson date, not today's inactive status. */
 export const isStudentActiveOnDate = (
@@ -197,15 +201,30 @@ export const getPaymentCollectorName = (payment: Partial<Payment>): string => {
   return String(raw.collector ?? raw.nguoiThu ?? raw.NguoiThu ?? raw.collectorName ?? raw['Người thu'] ?? raw.documentSnapshot?.collectorName ?? '').trim();
 };
 
-export const getPaymentReceiptPeriod = (payment: Payment): Period | null => parsePeriod(payment.date || '');
+export const getPaymentReceiptPeriod = (payment: Payment): Period | null => parsePeriod((payment as Payment & { paidDate?: string }).paidDate || payment.date || '');
+
+export const isCashReceipt = (payment: Payment) => isConfirmedPayment(payment) && Number(payment.amount) > 0;
+export const isCashExpense = (expense: Expense) => isConfirmedExpense(expense)
+  && (Number(expense.amount) > 0 || expense.sourceType === 'tuition_refund_reversal');
+
+export function paymentClassId(payment: Payment, students: Student[]) {
+  const raw = payment as Payment & { MaLop?: string; 'Mã Lớp'?: string; classId?: string };
+  return String(raw.maLop || raw.MaLop || raw['Mã Lớp'] || raw.classId
+    || students.find(s => s.id === payment.studentId)?.classId || '').trim();
+}
+
+export function receiptsInMonth(payments: Payment[], period: Period) {
+  return payments.filter(p => {
+    const receipt = getPaymentReceiptPeriod(p);
+    return isCashReceipt(p) && receipt?.m === period.m && receipt?.y === period.y;
+  });
+}
 
 export const getUniquePaidStudentIdsByReceiptPeriod = (payments: Payment[], period: Period): Set<string> => {
   const ids = new Set<string>();
-  payments.forEach(payment => {
-    const receiptPeriod = getPaymentReceiptPeriod(payment);
+  receiptsInMonth(payments, period).forEach(payment => {
     const studentId = String(payment.studentId || '').trim();
-    if (!isConfirmedPayment(payment) || !studentId || Number(payment.amount) <= 0) return;
-    if (receiptPeriod?.m === period.m && receiptPeriod?.y === period.y) ids.add(studentId);
+    if (studentId) ids.add(studentId);
   });
   return ids;
 };
@@ -230,16 +249,12 @@ export const calcPaidPct = (paidCount: number, totalActive: number): number =>
 
 /** Tổng thu trong tháng/năm */
 export const calcMonthlyRevenue = (payments: Payment[], mo: number, yr: number): number =>
-  payments.filter(p => {
-    if (!isConfirmedPayment(p) || Number(p.amount) <= 0) return false;
-    const period = getPaymentReceiptPeriod(p);
-    return period?.m === mo && period?.y === yr;
-  }).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  receiptsInMonth(payments, { m: mo, y: yr }).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
 /** Tổng chi trong tháng/năm */
 export const calcMonthlyExpense = (expenses: Expense[], mo: number, yr: number): number =>
   expenses.filter(e => {
-    if (!isConfirmedExpense(e) || (Number(e.amount) <= 0 && e.sourceType !== 'tuition_refund_reversal')) return false;
+    if (!isCashExpense(e)) return false;
     const period = parsePeriod(e.date || '');
     return period?.m === mo && period?.y === yr;
   }).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -260,7 +275,7 @@ export interface AttendanceSummary {
 export type AttendanceStatus = 'present' | 'absent' | 'excused';
 
 export const attendanceStudentId = (entry: any): string =>
-  String(entry?.maHS || entry?.['Mã HS'] || entry?.['MÃ£ HS'] || entry?.MaHS || '').trim();
+  String(entry?.studentId || entry?.maHS || entry?.['Mã HS'] || entry?.['MÃ£ HS'] || entry?.MaHS || '').trim();
 
 export const normalizeAttendanceStatus = (raw: unknown): AttendanceStatus => {
   const s = String(raw || '').trim();
@@ -272,29 +287,81 @@ export const normalizeAttendanceStatus = (raw: unknown): AttendanceStatus => {
   return 'present';
 };
 
-/** Tính chuyên cần của một học sinh từ tất cả teaching logs */
-export const calcStudentAttendance = (
-  tlogs: TeachingLog[],
-  studentId: string,
-  period?: Period,
-): AttendanceSummary => {
-  let present = 0, absent = 0, late = 0, excused = 0;
-  tlogs.forEach(log => {
-    if (isLessonOffLog(log)) return;
-    if (period && !isSamePeriod(log.rawDate || log.date || '', period)) return;
-    (log.attendanceList || []).forEach((a: any) => {
-      const id = attendanceStudentId(a);
-      if (id !== studentId) return;
-      const status = normalizeAttendanceStatus(a.trangThai || a['Trạng thái'] || a['Tráº¡ng thÃ¡i'] || a.TrangThai || '');
-      if (status === 'absent') absent++;
-      else if (status === 'excused') excused++;
-      else present++;
-    });
-  });
-  const total = present + absent + late + excused;
-  const pct   = total > 0 ? Math.round((present / total) * 100) : null;
-  return { present, absent, late, excused, total, pct };
+type AttendanceLog = TeachingLog & {
+  status?: string; profileLessonStatus?: string; profileAttendanceState?: string;
+  deferredAttendance?: boolean; attendanceDeferred?: boolean; summaryVerified?: boolean;
 };
+
+export function taughtLesson(log: AttendanceLog) {
+  const status = log.profileLessonStatus || log.status;
+  return !isLessonOffLog(log) && (!status || status === 'recorded' || status === 'completed');
+}
+
+export function attendanceSummary(present = 0, absent = 0, excused = 0): AttendanceSummary {
+  const total = present + absent + excused;
+  return { present, absent, excused, late: 0, total, pct: total ? Math.round(100 * present / total) : null };
+}
+
+export function checkedAttendanceStatus(raw: unknown): AttendanceStatus | null {
+  const status = normalizeAttendanceStatus(raw);
+  if (status !== 'present') return status;
+  const value = String(raw || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return ['present', 'co mat', 'comat', 'late', 'muon'].includes(value) || raw === 'CÃ³ máº·t' ? 'present' : null;
+}
+
+// Whole-class operational totals include extras. Individual regular attendance excludes them.
+export function attendanceIndex(logs: AttendanceLog[], period?: Period, includeExtra = false) {
+  const eligible = period ? logs.filter(log => isSamePeriod(log.rawDate || log.date, period)) : logs;
+  const named = eligible.filter(log => log.id || log.maBuoi);
+  const unique = uniqueSnapshots(named, log => log.id || log.maBuoi!, () => {});
+  const lessons = [...unique.values(), ...eligible.filter(log => !log.id && !log.maBuoi)].filter(taughtLesson);
+  const byStudent = new Map<string, AttendanceSummary>();
+  const history = new Map<string, { log: AttendanceLog; status: AttendanceStatus }[]>();
+  let present = 0, absent = 0, excused = 0;
+  for (const log of lessons) {
+    const state = log.profileAttendanceState || log.attendanceState;
+    if (state && state !== 'complete') continue;
+    if (log.deferredAttendance || log.attendanceDeferred) {
+      if (log.summaryVerified) {
+        present += Number(log.present || 0); absent += Number(log.absent || 0); excused += Number(log.excused || 0);
+      }
+      continue;
+    }
+    const marks = new Map<string, any>();
+    for (const entry of log.attendanceList || []) {
+      const id = attendanceStudentId(entry);
+      if (id) marks.set(id, marks.has(id) ? null : entry);
+    }
+    for (const [id, entry] of marks) {
+      if (!entry) continue;
+      const status = checkedAttendanceStatus(entry.profileStatus ?? entry.status ?? entry.trangThai ?? entry['Trạng thái'] ?? entry.TrangThai ?? entry['Tráº¡ng thÃ¡i']);
+      const type = entry.profileType || entry.attendanceType || entry.loaiDiemDanh || entry.LoaiDiemDanh || 'regular';
+      if (!status || !['regular', 'extra'].includes(type)) continue;
+      if (status === 'present') present++;
+      else if (status === 'absent') absent++;
+      else excused++;
+      if (!includeExtra && type === 'extra') continue;
+      const row = byStudent.get(id) || attendanceSummary();
+      if (!history.has(id)) history.set(id, []);
+      history.get(id)!.push({ log, status });
+      row[status]++;
+      row.total++;
+      row.pct = Math.round(100 * row.present / row.total);
+      byStudent.set(id, row);
+    }
+  }
+  function streak(id: string, classId?: string) {
+    const rows = (history.get(id) || []).filter(r => !classId || r.log.classId === classId)
+      .sort(({log: a}, {log: b}) => parseDMY(b.rawDate || b.date) - parseDMY(a.rawDate || a.date)
+        || (b.caDay || '').localeCompare(a.caDay || '', 'vi', { numeric: true }));
+    const stop = rows.findIndex(row => row.status !== 'absent');
+    return stop < 0 ? rows.length : stop;
+  }
+  return { byStudent, streak, totals: attendanceSummary(present, absent, excused), lessonCount: lessons.length };
+}
+
+export const calcStudentAttendance = (logs: TeachingLog[], studentId: string, period?: Period): AttendanceSummary =>
+  attendanceIndex(logs, period, true).byStudent.get(studentId) || attendanceSummary();
 
 export const calcStudentAbsenceStreak = (
   tlogs: TeachingLog[],
@@ -302,22 +369,7 @@ export const calcStudentAbsenceStreak = (
   classId?: string,
   period?: Period,
 ): number => {
-  const logs = [...tlogs]
-    .filter(log => !isLessonOffLog(log))
-    .filter(log => !classId || log.classId === classId)
-    .filter(log => !period || isSamePeriod(log.rawDate || log.date || '', period))
-    .sort((a, b) => parseDMY(b.rawDate || b.date || '') - parseDMY(a.rawDate || a.date || ''));
-
-  let streak = 0;
-  for (const log of logs) {
-    const entry = (log.attendanceList || []).find((a: any) => attendanceStudentId(a) === studentId);
-    if (!entry) continue;
-    const rawStatus = (entry as any).trangThai || (entry as any)['Trạng thái'] || (entry as any)['TrÃ¡ÂºÂ¡ng thÃƒÂ¡i'] || (entry as any).TrangThai || '';
-    const status = normalizeAttendanceStatus(rawStatus);
-    if (status === 'absent') streak++;
-    else break;
-  }
-  return streak;
+  return attendanceIndex(tlogs, period).streak(studentId, classId);
 };
 
 export const getAttendanceRisk = (summary: Pick<AttendanceSummary, 'absent' | 'pct'> & { streak?: number }): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } => {

@@ -4,7 +4,7 @@
 import React, { useState, useMemo } from 'react';
 import { Archive, BookOpenCheck, ClipboardCheck, Plus } from 'lucide-react';
 import { compareClassCode, fixVietnameseText, isStudentActive, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, resolveTeacher } from './helpers';
-import { getClassTuition, getPaymentReceiptPeriod, isConfirmedPayment, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
+import { calcPaidPct, classRoster, paymentClassId, getClassTuition, receiptsInMonth, getTuitionAccountState, getUniquePaidStudentIdsByReceiptPeriod, hasLegacyTuitionEvidence } from './measures';
 import { buildFinanceDebtScope, hasActionableFinanceReview, isCollectibleDebt } from './financeDebtScope';
 import { Button, SearchBar, Select } from './dsComponents';
 import { DataTable, DetailMetric, DetailModal, EmptyState, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge } from './uiSystem';
@@ -27,11 +27,6 @@ interface Props {
   onViewStudent?: (s: Student) => void;
   embedded?: boolean;
   toolbarPrefix?: React.ReactNode;
-}
-
-function paymentClassId(p: Payment, students: Student[]): string {
-  const raw = p as any;
-  return String(raw.maLop || raw.MaLop || raw.classId || students.find(s => s.id === p.studentId)?.classId || '').trim();
 }
 
 function tuitionTone(total: number, pct: number): 'emerald' | 'amber' | 'rose' | 'slate' {
@@ -135,10 +130,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
   onViewStudent?: (s: Student) => void;
 }) {
   // Chỉ tính HS đang học — bỏ qua HS đã nghỉ
-  const clsStudents = students.filter(s =>
-    s.classId === normalizeClassCode(cls) &&
-    isStudentActive(s)
-  );
+  const clsStudents = classRoster(students, normalizeClassCode(cls));
   const monthlyIds = new Set(tuitionPeriods.map(period => period.studentId));
   const resolvedDebtScope = debtScope !== undefined
     ? debtScope
@@ -168,7 +160,7 @@ function ClassDetailModal({ cls, curMo, curYr, students, classes, payments = [],
     const legacy = legacyStates.get(student.id);
     return !!legacy && (legacy.status === 'needs_review' || Boolean(legacy.reviewReasons.length));
   }).length;
-  const pct = clsStudents.length > 0 ? Math.round(paid.length / clsStudents.length * 100) : 0;
+  const pct = calcPaidPct(paid.length, clsStudents.length);
   const feeTone = tuitionTone(clsStudents.length, pct);
   const feeBg = feeTone === 'emerald' ? '#ecfdf5' : feeTone === 'amber' ? '#fefce8' : feeTone === 'rose' ? '#fff1f2' : '#f8fafc';
   const feeBorder = feeTone === 'emerald' ? '#a7f3d0' : feeTone === 'amber' ? '#fde68a' : feeTone === 'rose' ? '#fecaca' : '#e2e8f0';
@@ -336,12 +328,10 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
     return [{ value: '', label: 'Giáo viên' }, ...list];
   }, [uClasses]);
 
+  const receipts = React.useMemo(() => receiptsInMonth(payments, { m: curMo, y: curYr }), [payments, curMo, curYr]);
   const clsStats = React.useMemo(() => uClasses.map(c => {
     const classId = normalizeClassCode(c);
-    const cls = students.filter(s =>
-      s.classId === classId &&
-      isStudentActive(s)
-    );
+    const cls = classRoster(students, classId);
     const paidCount = cls.filter(student => paidStudentIds.has(student.id)).length;
     const collectionCount = cls.filter(student => {
       if (monthlyIds.has(student.id)) {
@@ -363,16 +353,12 @@ export default function ClassesTab({ uClasses,students,payments=[],expenses=[],t
       if (monthlyIds.has(student.id)) return true;
       return !!legacyStateById.get(student.id)?.billable;
     }).length;
-    const pct = billableCount > 0 ? Math.round(paidCount / billableCount * 100) : 0;
-    const paidAmount = payments
-      .filter(p => {
-        const period = getPaymentReceiptPeriod(p);
-        return isConfirmedPayment(p) && Number(p.amount) > 0 && paymentClassId(p, students) === classId && period?.m === curMo && period?.y === curYr;
-      })
-      .reduce((sum, p) => sum + (p.amount || 0), 0);
+    const pct = calcPaidPct(paidCount, cls.length);
+    const paidAmount = receipts.filter(p => paymentClassId(p, students) === classId)
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
     return { ...c, studentCount: cls.length, billableCount, paidCount, collectionCount, reviewCount, pct, paidAmount };
   }).sort((a, b) => compareClassCode(normalizeClassCode(a), normalizeClassCode(b))),
-  [uClasses, students, payments, paidStudentIds, monthlyIds, debtScope, legacyStateById, curMo, curYr]);
+  [uClasses, students, receipts, paidStudentIds, monthlyIds, debtScope, legacyStateById]);
 
   const filtCls = useMemo(() => {
     const q = normalizeText(qCls);

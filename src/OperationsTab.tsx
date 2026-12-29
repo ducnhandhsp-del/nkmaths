@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Calendar, CalendarX, CheckCircle, Clock, Eye, Plus } from 'lucide-react';
 import { digitsOnlyPhone, getLessonOffReason, isLessonOffLog, normalizeCaDayLabel, normalizeClassCode, normalizeScheduleCaText, parseCaDayToHours, parseDMY } from './helpers';
-import { attendanceStudentId, calcStudentAbsenceStreak, getAttendanceRisk, isStudentActiveInMonth, normalizeAttendanceStatus as normalizeAttendanceStatusCore } from './measures';
+import { attendanceIndex, getAttendanceRisk, isStudentActiveInMonth } from './measures';
 import { Button, Pager, SearchBar, Select } from './dsComponents';
 import { ActionableKpi, ActionableKpiGrid, DataTable, DateText, EmptyState, FormModalBoundary, MobileRecordAction, MobileRecordList, MobileRecordMarker, MobileRecordRow, MobileRecordTextAction, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
 import { parseScheduleSlot as parseBuoi, resolveScheduledLog } from './scheduleClock';
@@ -216,22 +216,8 @@ function ScheduleBadge({ status, log }: { status: ScheduleStatus; log?: Teaching
   );
 }
 
-function getAttendanceStatus(a: any) {
-  return a.trangThai || a['Trạng thái'] || a.TrangThai || '';
-}
-
-function normalizeAttendanceStatus(raw: string) {
-  return normalizeAttendanceStatusCore(raw);
-}
-
-const attendanceIdOf = (a: any) => attendanceStudentId(a);
-
 function lessonAttendanceSummary(log: TeachingLog) {
-  if (isLessonOffLog(log)) return { present: 0, absent: 0, excused: 0, total: 0 };
-  const present = Number(log.present || 0);
-  const absent = Number(log.absent || 0);
-  const excused = Number(log.excused || 0);
-  return { present, absent, excused, total: present + absent + excused };
+  return attendanceIndex([log]).totals;
 }
 
 function lessonAttendanceLabel(log: TeachingLog) {
@@ -505,23 +491,15 @@ export default function OperationsTab({
         streak: 0,
       }));
 
-    tlogs.forEach(log => {
-      if (isLessonOffLog(log)) return;
-      if (!inMonthKey(log.rawDate || log.date || '', attendanceMonth)) return;
-      (log.attendanceList || []).forEach((a: any) => {
-      const row = map.get(attendanceIdOf(a));
-      if (!row) return;
-      const status = normalizeAttendanceStatus(getAttendanceStatus(a));
-      if (status === 'absent') row.absent++;
-      else if (status === 'excused') row.excused++;
-      else row.present++;
-      });
-    });
-
-    students.forEach(student => {
-      const row = map.get(student.id);
-      if (!row) return;
-      row.streak = calcStudentAbsenceStreak(tlogs, student.id, student.classId, { m, y });
+    const index = attendanceIndex(tlogs, { m, y });
+    map.forEach(row => {
+      const counts = index.byStudent.get(row.id);
+      if (counts) {
+        row.absent = counts.absent;
+        row.excused = counts.excused;
+        row.present = counts.present;
+      }
+      row.streak = index.streak(row.id, row.classId);
     });
     return [...map.values()];
   }, [attendanceMonth, students, tlogs]);

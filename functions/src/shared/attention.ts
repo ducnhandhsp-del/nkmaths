@@ -1,6 +1,6 @@
 // Pure rules for one authorized student and class, through the given Vietnam business day.
 // Callers supply only verified sources. No records for a missing source means no finding.
-import { isBusinessDay360 } from './student360'
+import { isBusinessDay360, weightedAverage } from './student360'
 
 export const definitions = {
   CC01: ['Vắng liên tiếp', 'buổi', 2, 3],
@@ -73,7 +73,7 @@ function ambiguous(a: Evidence & {time?: string}, b?: Evidence & {time?: string}
 }
 const number = (n:number) => n.toLocaleString('vi-VN', {maximumFractionDigits: 1})
 const normalized = (s: Score) => s.value / s.scale * 10
-const mean = (a: Score[]) => a.reduce((total, s) => total + normalized(s)*s.weight,0) / a.reduce((n,s)=>n+s.weight,0)
+const mean = (a: Score[]) => weightedAverage(a.map(s => ({ value: normalized(s), weight: s.weight }))) ?? NaN
 export function evaluate(r: Rules, data: Sources, finance: boolean): Signal[] {
   const { today } = data
   if (!isBusinessDay360(today)) return []

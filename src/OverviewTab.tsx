@@ -14,14 +14,11 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { fixVietnameseText, normalizeCaDayLabel, normalizeClassCode, parseDMY, isStudentActive, isLessonOffLog } from './helpers';
+import { fixVietnameseText, normalizeCaDayLabel, normalizeClassCode, parseDMY, isStudentActive } from './helpers';
 import {
-  calcStudentAbsenceStreak,
-  calcStudentAttendance,
+  attendanceIndex, attendanceSummary,
   getAttendanceRisk,
-  getPaymentReceiptPeriod,
-  isConfirmedPayment,
-  normalizeAttendanceStatus,
+  receiptsInMonth,
 } from './measures';
 import { ActionableKpi, ActionableKpiGrid, EmptyState, MoneyText, PageToolbar } from './uiSystem';
 import type { Student, Payment, Expense, TeachingLog, TrainingSub, OperationsSub, FinanceSub, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
@@ -94,22 +91,11 @@ function getClassSlots(c: Record<string, any>) {
   ].filter(Boolean).map(fixVietnameseText);
 }
 
-function paymentInReceiptMonth(p: Payment, mo: number, yr: number) {
-  if (!isConfirmedPayment(p) || Number(p.amount) <= 0) return false;
-  const period = getPaymentReceiptPeriod(p);
-  return period?.m === mo && period?.y === yr;
-}
-
 function studentStartedInMonth(s: Student, mo: number, yr: number) {
   const ts = parseDMY(s.startDate || '');
   if (!ts) return false;
   const d = new Date(ts);
   return d.getMonth() + 1 === mo && d.getFullYear() === yr;
-}
-
-function dateInMonth(raw: unknown, mo: number, yr: number) {
-  const d = parseDateValue(raw);
-  return !!d && d.getMonth() + 1 === mo && d.getFullYear() === yr;
 }
 
 interface TodaySlot {
@@ -273,7 +259,7 @@ export default function OverviewTab({
     () => uClasses.filter(c => !['inactive', 'nghi', 'da nghi', 'dong'].includes(norm(c.status || c.TrangThai))),
     [uClasses],
   );
-  const monthPayments = useMemo(() => payments.filter(p => paymentInReceiptMonth(p, curMo, curYr)), [payments, curMo, curYr]);
+  const monthPayments = useMemo(() => receiptsInMonth(payments, { m: curMo, y: curYr }), [payments, curMo, curYr]);
   const monthRevenue = useMemo(() => monthPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0), [monthPayments]);
 
   const todayLabel = useMemo(() => {
@@ -328,36 +314,20 @@ export default function OverviewTab({
     [students, curMo, curYr],
   );
 
-  const monthLoggedLessons = useMemo(
-    () => tlogs.filter(log => !isLessonOffLog(log) && dateInMonth(log.rawDate || log.date, curMo, curYr)).length,
-    [tlogs, curMo, curYr],
-  );
-
-  const monthlyAttendancePct = useMemo(() => {
-    let present = 0;
-    let total = 0;
-    tlogs.forEach(log => {
-      if (isLessonOffLog(log) || !dateInMonth(log.rawDate || log.date, curMo, curYr)) return;
-      (log.attendanceList || []).forEach((entry: any) => {
-        const status = normalizeAttendanceStatus(entry.trangThai || entry['Trạng thái'] || entry.TrangThai || '');
-        total++;
-        if (status === 'present') present++;
-      });
-    });
-    return total > 0 ? Math.round((present / total) * 100) : null;
-  }, [tlogs, curMo, curYr]);
+  const monthlyAttendance = useMemo(() => attendanceIndex(tlogs, { m: curMo, y: curYr }), [tlogs, curMo, curYr]);
+  const monthLoggedLessons = monthlyAttendance.lessonCount;
+  const monthlyAttendancePct = monthlyAttendance.totals.pct;
 
   const frequentAbsentees = useMemo(() => {
-    const period = { m: curMo, y: curYr };
     return activeStudents
       .map(student => {
-        const attendance = calcStudentAttendance(tlogs, student.id, period);
-        const streak = calcStudentAbsenceStreak(tlogs, student.id, student.classId, period);
+        const attendance = monthlyAttendance.byStudent.get(student.id) || attendanceSummary();
+        const streak = monthlyAttendance.streak(student.id, student.classId);
         return { student, absent: attendance.absent, streak, risk: getAttendanceRisk({ ...attendance, streak }) };
       })
       .filter(row => row.risk.tone === 'danger' || row.risk.tone === 'warning')
       .sort((a, b) => b.absent - a.absent || b.streak - a.streak);
-  }, [activeStudents, tlogs, curMo, curYr]);
+  }, [activeStudents, monthlyAttendance]);
 
   const debtSummaryAlerts = useMemo(() => {
     const collectible = debtScope.rows.filter(isCollectibleDebt);

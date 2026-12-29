@@ -38,6 +38,12 @@ const paymentMethod = (value: unknown) => {
   throw new HttpsError('invalid-argument', 'Phương thức thanh toán không hợp lệ.');
 };
 
+async function checkDocumentNumber(db: Firestore, tx: Transaction, collection: 'payments' | 'expenses', documentId: string, number: string) {
+  const field = collection === 'payments' ? 'receiptNumber' : 'voucherNumber';
+  const matches = await tx.get(db.collection(collection).where(field, '==', number).limit(2));
+  if (matches.docs.some(doc => doc.id !== documentId)) throw new HttpsError('already-exists', 'Số chứng từ đã tồn tại.');
+}
+
 async function versioned(transaction: Transaction, ref: FirebaseFirestore.DocumentReference, expected?: number) {
   const snap = await transaction.get(ref);
   const current = snap.exists ? Number(snap.get('version') || 0) : 0;
@@ -314,6 +320,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         const studentId = id(payload.studentId, 'Mã học sinh');
         const ref = db.doc(`payments/${paymentId}`);
         const state = await versioned(transaction, ref, command.expectedVersion);
+        await checkDocumentNumber(db, transaction, 'payments', paymentId, str(payload.receiptNumber) || paymentId);
         const previousStatus = str(state.snap.get('status'));
         if (state.snap.exists && previousStatus !== 'draft' && previousStatus !== 'voided' && previousStatus !== 'confirmed') {
           throw new HttpsError('failed-precondition', 'Mã chứng từ đã tồn tại. Hãy đối chiếu trước khi ghi.');
@@ -1358,6 +1365,7 @@ export async function executeFinanceWrite(db: Firestore, actor: Actor, raw: unkn
         const expenseId = id(payload.id || payload.voucherNumber, 'Mã phiếu chi');
         const ref = db.doc(`expenses/${expenseId}`);
         const state = await versioned(transaction, ref, command.expectedVersion);
+        await checkDocumentNumber(db, transaction, 'expenses', expenseId, str(payload.voucherNumber) || expenseId);
         const previousStatus = str(state.snap.get('status'));
         if (state.snap.exists && previousStatus !== 'draft' && previousStatus !== 'voided' && previousStatus !== 'confirmed') {
           throw new HttpsError('failed-precondition', 'Mã chứng từ đã tồn tại. Hãy đối chiếu trước khi ghi.');

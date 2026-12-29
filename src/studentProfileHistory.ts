@@ -1,5 +1,5 @@
 import { buildSchoolYearMonths, formatDate, parseSchoolYear } from './helpers'
-import { businessDay360, calculateStudent360, enrollment360, lesson360 } from './student360'
+import { businessDay360, calculateStudent360, enrollment360, lesson360, uniqueSnapshots } from './student360'
 import type { useScores } from './useScores'
 import type { TeachingLog } from './types'
 import type { JournalKind } from './studentJournal'
@@ -10,6 +10,7 @@ type ProfileLog = Omit<TeachingLog, 'attendanceList'> & {
   profileLessonStatus?: string
   profileAttendanceState?: string
   attendanceDeferred?: boolean
+  deferredAttendance?: boolean
   attendanceList?: { maHS?: string; profileType?: string; profileStatus?: string }[]
 }
 export type HistoryItem = {
@@ -25,6 +26,10 @@ export function schoolRange(year: string) {
   const first = months[0], last = months[months.length - 1]
   return { from: first.y + '-' + String(first.m).padStart(2, '0') + '-01',
     through: new Date(Date.UTC(last.y, last.m, 0)).toISOString().slice(0, 10) }
+}
+
+export function uniqueScoreEntries(entries: ProfileSource['scores']) {
+  return [...uniqueSnapshots(entries, e => JSON.stringify([e.assessmentId, e.studentId]), () => {}).values()]
 }
 
 export function profileHistory(studentId: string, currentClass: string, logs: ProfileLog[],
@@ -53,7 +58,7 @@ export function profileHistory(studentId: string, currentClass: string, logs: Pr
   const lessons = logs.filter(l => classes.includes(l.classId)).map(l => lesson360({
     id: l.id || l.maBuoi || '', classId: l.classId, businessDate: l.rawDate || l.date,
     status: l.profileLessonStatus || '', attendanceState: l.profileAttendanceState,
-    attendanceDeferred: l.attendanceDeferred, content: l.content, teacherNote: l.teacherNote,
+    attendanceDeferred: l.deferredAttendance || l.attendanceDeferred, content: l.content, teacherNote: l.teacherNote,
     attendance: l.attendanceList?.filter(a => a.maHS === studentId).map(a => ({
       studentId, status: a.profileStatus || '', attendanceType: a.profileType || '',
     })),
@@ -64,7 +69,7 @@ export function profileHistory(studentId: string, currentClass: string, logs: Pr
     for (const issue of summary.issues) {
       const log = byId.get(issue.id)
       const marks = log?.attendanceList?.filter(a => a.maHS === studentId)
-      const raw = marks?.length === 1 && !log?.attendanceDeferred ? marks[0].profileStatus : ''
+      const raw = marks?.length === 1 && !log?.deferredAttendance && !log?.attendanceDeferred ? marks[0].profileStatus : ''
       const observed = raw === 'present' ? 'Có mặt' : raw === 'absent' ? 'Vắng' : raw === 'excused' ? 'Có phép' : ''
       issues.push({ ...issue, classId, date: log ? businessDay360(log.rawDate || log.date) : '', observed })
     }
@@ -78,7 +83,7 @@ export function profileHistory(studentId: string, currentClass: string, logs: Pr
   }
   const assessments = new Map(source.assessments.map(a => [a.id, a]))
   const seen = new Set<string>()
-  for (const entry of source.scores) {
+  for (const entry of uniqueScoreEntries(source.scores)) {
     if (entry.studentId !== studentId || entry.status !== 'scored' || entry.score == null || !Number.isFinite(entry.score)) continue
     const a = assessments.get(entry.assessmentId)
     if (!a || a.status !== 'finalized' || a.sourceType === 'homework' || seen.has(a.id)) continue

@@ -3,9 +3,11 @@ import { Copy, Download, Check, QrCode, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from './dsComponents';
 import { FormModalBoundary } from './uiSystem';
-import { capitalizeName, fmtVND, formatDate, localDateStr } from './helpers';
-import { calcStudentAttendance } from './measures';
-import { buildTuitionAsOfReport } from './monthlyTuitionReporting';
+import { capitalizeName, fmtVND, formatDate } from './helpers';
+import { attendanceIndex, attendanceSummary, isSamePeriod, type Period } from './measures';
+import { businessDay360 } from './student360';
+import { profileHistory, type ProfileSource } from './studentProfileHistory';
+import { studentDebt } from './financeDebtScope';
 import type { Expense, Payment, Student, TeachingLog, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 
 const HOMEWORK_PRESETS = [
@@ -33,7 +35,16 @@ function periodRangeLabel(start: string, endExclusive: string): string {
   return `${formatDate(start)} – ${formatDate(end)}`;
 }
 
+export function noticeAttendance(student: Student, logs: TeachingLog[], period: Period, today: string, source?: ProfileSource) {
+  if (!source?.contractReady) return attendanceIndex(logs, period).byStudent.get(student.id) || attendanceSummary();
+  const { sessions } = profileHistory(student.id, student.classId, logs, source, today);
+  const rows = sessions.filter(row => isSamePeriod(row.date, period));
+  return attendanceSummary(rows.filter(r => r.status === 'present').length, rows.filter(r => r.status === 'absent').length,
+    rows.filter(r => r.status === 'excused').length);
+}
+
 export interface MonthlyNoticeModalProps {
+  scoreDomain?: ProfileSource;
   open: boolean;
   onClose: () => void;
   student: Student;
@@ -52,6 +63,7 @@ export function MonthlyNoticeModal({
   open,
   onClose,
   student,
+  scoreDomain,
   tlogs,
   payments,
   expenses = [],
@@ -62,7 +74,7 @@ export function MonthlyNoticeModal({
   accountNo = '',
   accountName = '',
 }: MonthlyNoticeModalProps) {
-  const today = localDateStr();
+  const today = businessDay360(new Date().toISOString());
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [homework, setHomework] = useState(HOMEWORK_PRESETS[0]);
   const [note, setNote] = useState(() => (student.notes || '').trim());
@@ -74,26 +86,13 @@ export function MonthlyNoticeModal({
   const monthLabel = `${String(mo || 1).padStart(2, '0')}/${yr || new Date().getFullYear()}`;
 
   const attendance = useMemo(
-    () => calcStudentAttendance(tlogs, student.id, { m: mo, y: yr }),
-    [tlogs, student.id, mo, yr],
+    () => noticeAttendance(student, tlogs, { m: mo, y: yr }, today, scoreDomain),
+    [tlogs, student, mo, yr, today, scoreDomain],
   );
 
-  const tuition = useMemo(() => {
-    const periods = tuitionPeriods.filter(p => p.studentId === student.id);
-    const report = buildTuitionAsOfReport({
-      asOfDate: today,
-      students: [student],
-      agreements: tuitionAgreements,
-      periods,
-      payments,
-      expenses,
-    });
-    const openRows = report.rows
-      .filter(r => !r.requiresReview && !r.outsideEnrollment && ['unpaid', 'partial', 'overdue'].includes(r.status) && r.balance > 0)
-      .sort((a, b) => a.periodStart.localeCompare(b.periodStart));
-    const totalDue = openRows.reduce((s, r) => s + r.balance, 0);
-    return { openRows, totalDue };
-  }, [today, student, tuitionAgreements, tuitionPeriods, payments, expenses]);
+  const tuition = useMemo(() => studentDebt(student, {
+    today, periods: tuitionPeriods, agreements: tuitionAgreements, payments, expenses,
+  }), [today, student, tuitionAgreements, tuitionPeriods, payments, expenses]);
 
   if (!open) return null;
 

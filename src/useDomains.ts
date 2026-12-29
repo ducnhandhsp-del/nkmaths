@@ -442,6 +442,7 @@ export function useDomains(cfg: DomainConfig) {
       const namHP        = Number(form.namHP || new Date().getFullYear());
       const studentForFee = students.find(s => s.id === maHS);
       const maLop        = String(form.maLop || form.MaLop || form.classId || studentForFee?.classId || '').trim();
+      // Keep Firebase retry payloads stable across minute boundaries. GAS alone consumes the display timestamp.
       const t            = mkTs(form.date);
       const n            = new Date();
       const yy           = n.getFullYear().toString().slice(2);
@@ -491,16 +492,17 @@ export function useDomains(cfg: DomainConfig) {
         } } : {}),
       } as any;
       if (!editPayment) {
-        setPayments(prev => [previewPayment, ...prev]);
+        setPayments(prev => prev.some(p => p.id === soCT) ? prev : [previewPayment, ...prev]);
       } else {
         setPayments(prev => prev.map(p => p.id === editPayment.id ? previewPayment : p));
       }
 
       let saved;
       try {
-        saved = await api({ action: editPayment?.status === 'confirmed' ? 'updatePayment' : 'savePayment', timeStamp: t, soCT, ...clean, expectedVersion: editPayment?.version });
+        saved = await api({ action: editPayment?.status === 'confirmed' ? 'updatePayment' : 'savePayment', ...(authorityWrite ? {} : { timeStamp: t }), ...clean, soCT, expectedVersion: editPayment?.version });
       } catch(error) {
         if(editPayment) setPayments(prev => prev.map(p => p.id === soCT ? editPayment : p));
+        else setPayments(prev => prev.filter(p => p !== previewPayment));
         throw error;
       }
       const savedStatus: Payment['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
@@ -511,7 +513,7 @@ export function useDomains(cfg: DomainConfig) {
       toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu thu chưa xác nhận.' : 'Đã lưu phiếu thu.');
       requestReloadAfterSave();
     }, undefined, true)
-  , [withSave, editPayment, students, api, setPayments, setSilent, loadData, setVInvoice]);
+  , [withSave, editPayment, students, api, authorityWrite, setPayments, setSilent, loadData, setVInvoice]);
 
   const saveMonthlyTuition = useCallback((action: string, form: any, reason?: string) =>
     withSave('adjustment', async () => {
@@ -561,7 +563,7 @@ export function useDomains(cfg: DomainConfig) {
         status: editExpense?.status || 'confirmed' as const,
       };
       if (!editExpense) {
-        setExpenses(prev => [optimistic, ...prev]);
+        setExpenses(prev => prev.some(e => e.id === soCT) ? prev : [optimistic, ...prev]);
       } else {
         setExpenses(prev => prev.map((e: any) => e.id === editExpense.id ? optimistic : e));
       }
@@ -569,11 +571,12 @@ export function useDomains(cfg: DomainConfig) {
       let saved;
       try { saved = await api({
         action: editExpense?.status === 'confirmed' ? 'updateExpense' : 'saveExpense',
-        timeStamp: t, soCT,
-        ...sanitizeObject({ ...form, amount: Number(form.amount), date: dateFormatted }),
+        ...(authorityWrite ? {} : { timeStamp: t }),
+        ...sanitizeObject({ ...form, amount: Number(form.amount), date: dateFormatted }), soCT,
         expectedVersion: editExpense?.version,
       }); } catch(error) {
         if(editExpense) setExpenses(prev => prev.map(e => e.id === soCT ? editExpense : e));
+        else setExpenses(prev => prev.filter(e => e !== optimistic));
         throw error;
       }
       const savedStatus: Expense['status'] = saved?.status === 'draft' ? 'draft' : 'confirmed';
@@ -582,7 +585,7 @@ export function useDomains(cfg: DomainConfig) {
       toast.success(savedStatus === 'draft' ? 'Đã lưu phiếu chi chưa xác nhận.' : 'Đã lưu phiếu chi.');
       requestReloadAfterSave();
     }, undefined, true)
-  , [withSave, editExpense, api, setExpenses, setSilent, loadData]);
+  , [withSave, editExpense, api, authorityWrite, setExpenses, setSilent, loadData]);
 
   const handleVoidPaymentForReplacement = useCallback(async (payment: Payment, reason: string) =>
     withSave('delete', async () => {

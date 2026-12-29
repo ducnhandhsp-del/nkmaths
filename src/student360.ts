@@ -4,7 +4,7 @@ import type { ScoreEnrollment } from './useScores'
 import student360, { type Lesson360, type Exam360 } from '../functions/src/shared/student360'
 
 const { isBusinessDay360 } = student360
-export const { calculateStudent360 } = student360
+export const { calculateStudent360, weightedAverage, uniqueSnapshots } = student360
 export type { Inputs360, Scope360, Lesson360, Exam360 } from '../functions/src/shared/student360'
 
 const vietnam = new Intl.DateTimeFormat('sv-SE', {

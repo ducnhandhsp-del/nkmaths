@@ -48,9 +48,9 @@ function delta(value:number,unit:string,integer=false) {
   const sign=value>0?'Tăng +':'Giảm −'
   return sign+(integer?Math.abs(value):fmt(Math.abs(value)))+' '+unit
 }
-function calculate(input:MonthlyInput,studentId:string,classId:string,p:Period,parts:Period[]) {
-  const enrollments=parts.map(({start,end})=>({studentId,classId,startDate:start,endDate:end,status:'closed'}))
-  const data=calculateStudent360({studentId,classId,from:p.start,through:p.end},{...input,enrollments})
+function calculate(input:MonthlyInput,studentId:string,classId:string,p:Period) {
+  // Let 360 count each session once and flag conflicting enrollment dates.
+  const data=calculateStudent360({studentId,classId,from:p.start,through:p.end},input)
   const dates=new Map(data.attendance.records.map(a=>[a.id,a.date]))
   const nk=data.scores.records.filter(s=>s.source==='nk') as Exam[]
   const groups=[...new Set(nk.map(s=>s.comparisonGroup))]
@@ -82,8 +82,8 @@ export function drafts(month:string,today:string,input:MonthlyInput):Draft[] {
     if(same.some(e=>e.classId!==classId&&valid(e)&&intersects(e,current)))row.warnings.push('Có nhiều lớp trong tháng. Kiểm tra riêng từng phiếu.')
     if(!full(parts,current))row.warnings.push('Học không trọn kỳ. Kiểm tra khoảng học trước khi so sánh.')
     if(prior.length&&!full(prior,previous))row.warnings.push('Tháng trước học không trọn kỳ.')
-    const now=calculate(input,studentId,classId,current,parts)
-    const old=calculate(input,studentId,classId,previous,prior)
+    const now=calculate(input,studentId,classId,current)
+    const old=calculate(input,studentId,classId,previous)
     const a=now.data,b=old.data
     const metrics=row.metrics
     const proof=(before:string[],after:string[])=>[...after,...before]

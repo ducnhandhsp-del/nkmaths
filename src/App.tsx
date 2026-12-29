@@ -1053,6 +1053,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         open={Boolean(noticeStudent)}
         onClose={() => setNoticeStudent(null)}
         student={students.find(s => s.id === noticeStudent.id) || noticeStudent}
+        scoreDomain={scoreDomain}
         tlogs={tlogs}
         payments={payments}
         expenses={expenses}

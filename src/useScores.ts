@@ -32,6 +32,7 @@ export function resolveAssessmentRoster(
   enrollments: ScoreEnrollment[],
   students: Array<{ id: string; classId?: string; status?: string; startDate?: string; endDate?: string }>,
 ): string[] {
+  const registered = new Set(enrollments.filter(item => item.classId === classId).map(item => item.studentId));
   const eligible = new Set(enrollments
     .filter(item => item.classId === classId)
     .filter(item => isStudentActiveOnDate({
@@ -42,7 +43,7 @@ export function resolveAssessmentRoster(
     .map(item => item.studentId)
     .filter(Boolean));
   students
-    .filter(item => item.classId === classId && isStudentActiveOnDate(item as any, assessmentDate))
+    .filter(item => !registered.has(item.id) && item.classId === classId && isStudentActiveOnDate(item as any, assessmentDate))
     .forEach(item => eligible.add(item.id));
   return [...eligible].sort();
 }

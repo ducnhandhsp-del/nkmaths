@@ -9,7 +9,7 @@ export { rules }
 export type { Config, Code, Signal, Sources }
 export type Settings = { config: Config; version: number; updatedAt: number; scope: string[] | null; finance: boolean }
 type Log = Omit<TeachingLog,'attendanceList'> & {
-  profileLessonStatus?: string; profileAttendanceState?: string; attendanceDeferred?: boolean
+  profileLessonStatus?: string; profileAttendanceState?: string; attendanceDeferred?: boolean; deferredAttendance?: boolean
   attendanceList?: {maHS?:string; profileStatus?:string; profileType?:string}[]
 }
 export type Data = {
@@ -26,7 +26,7 @@ export function prepare(data:Data, settings:Settings, today:string): Prepared {
   const sessions = data.logs.map(l => lesson360({
     id:l.id || l.maBuoi || '', classId:l.classId, businessDate:l.rawDate || l.date,
     status:l.profileLessonStatus || '', attendanceState:l.profileAttendanceState,
-    attendanceDeferred:l.attendanceDeferred, content:l.content, teacherNote:l.teacherNote,
+    attendanceDeferred:l.deferredAttendance || l.attendanceDeferred, content:l.content, teacherNote:l.teacherNote,
     attendance:l.attendanceList?.map(a=>({studentId:a.maHS || '',status:a.profileStatus || '',attendanceType:a.profileType || ''})),
   }, l.profileLessonStatus === 'recorded' && l.profileAttendanceState === 'complete'))
   const originals = new Map(data.logs.map(l=>[l.id || l.maBuoi,l]))
@@ -55,6 +55,7 @@ export function prepare(data:Data, settings:Settings, today:string): Prepared {
     let unknown = false
     let latestDeferred = ''
     for (const issue of summary.issues) {
+      if (issue.reason === 'overlap' && attendance.some(a => a.id === issue.id)) continue
       const log = originals.get(issue.id)
       const date = log && businessDay360(log.rawDate || log.date)
       if (issue.reason==='outsideEnrollment' && date && date<from) continue
@@ -76,7 +77,7 @@ export function prepare(data:Data, settings:Settings, today:string): Prepared {
         const sourceClass = period.classId || agreements.get(studentId+':'+period.agreementId)?.classId
         if (sourceClass!==classId || row.requiresReview || row.outsideEnrollment) continue
         if (!supported.includes('HP01')) supported.push('HP01')
-        const date = businessDay360(period.dueDate || period.periodEndExclusive)
+        const date = businessDay360(period.periodEndExclusive || period.dueDate)
         if (date && row.status==='overdue' && isCollectibleDebt(row)) {
           facts.overdue.push({id:row.periodId,date,label:'Kỳ từ '+formatDate(row.periodStart)+' · Hạn đóng '+formatDate(date)})
         }

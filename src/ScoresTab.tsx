@@ -1,3 +1,5 @@
+import { weightedAverage } from './student360';
+import { uniqueScoreEntries } from './studentProfileHistory';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -109,7 +111,9 @@ const statusMeta = (status: Assessment['status']) => status === 'voided'
     : { label: 'Nháp', tone: 'neutral' as const };
 const assessmentMonth = (assessment: Assessment) => toInputDate(assessment.date).slice(0, 7);
 const fmtScore = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-export const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored' && entry.score != null && assessment.maxScore > 0
+export const normalizedScore = (entry: ScoreEntry, assessment: Assessment) => entry.status === 'scored'
+  && entry.score != null && Number.isFinite(entry.score) && entry.score >= 0 && entry.score <= assessment.maxScore
+  && Number.isFinite(assessment.maxScore) && assessment.maxScore > 0 && Number.isFinite(assessment.weight) && assessment.weight > 0
   ? entry.score / assessment.maxScore * 10
   : null;
 const scoreStatusLabel = (entry?: ScoreEntry) => !entry
@@ -150,15 +154,15 @@ export function focusNextScoreInput(
   return nextStudentId;
 }
 
-export function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<string, ScoreEntry>): ScoreMetric {
-  const ordered = [...source].sort((a, b) => parseDMY(a.date) - parseDMY(b.date));
+export function metricFor(studentId: string, source: Assessment[], scoreByKey: Map<string, ScoreEntry>, rosters?: ScoreRosterMap): ScoreMetric {
+  const ordered = source.filter(a => a.status === 'finalized' &&
+    (!rosters || rosters[a.id]?.includes(studentId) || scoreByKey.has(`${a.id}:${studentId}`))).sort((a, b) => parseDMY(a.date) - parseDMY(b.date));
   const values = ordered.flatMap(assessment => {
     const entry = scoreByKey.get(`${assessment.id}:${studentId}`);
     const value = entry ? normalizedScore(entry, assessment) : null;
     return value == null ? [] : [{ assessment, value }];
   });
-  const weighted = values.reduce((sum, item) => sum + item.value * item.assessment.weight, 0);
-  const weights = values.reduce((sum, item) => sum + item.assessment.weight, 0);
+  const average = weightedAverage(values.map(item => ({ value: item.value, weight: item.assessment.weight })));
   const last3 = values.slice(-3).map(item => item.value);
   const declining = last3.length === 3
     && last3[0] > last3[1]
@@ -166,7 +170,7 @@ export function metricFor(studentId: string, source: Assessment[], scoreByKey: M
     && last3[0] - last3[2] >= 1;
   const absentAssessments = ordered.filter(assessment => scoreByKey.get(`${assessment.id}:${studentId}`)?.status === 'absent');
   return {
-    average: weights ? weighted / weights : null,
+    average,
     last: values.at(-1)?.value ?? null,
     count: values.length,
     declining,
@@ -645,7 +649,7 @@ export default function ScoresTab({
   const finalizedMonthValues = useMemo(() => [...new Set(finalizedAll.map(assessmentMonth).filter(Boolean))].sort((a, b) => b.localeCompare(a)), [finalizedAll]);
   const monthOptions = [{ value: '', label: 'Tất cả tháng' }, ...monthValues.map(value => ({ value, label: `T${Number(value.slice(5, 7))}/${value.slice(0, 4)}` }))];
   const requiredPeriodOptions = [{ value: '', label: 'Tất cả tháng' }, ...finalizedMonthValues.map(value => ({ value, label: `T${Number(value.slice(5, 7))}/${value.slice(0, 4)}` }))];
-  const scoreByKey = useMemo(() => new Map(scores.map(entry => [`${entry.assessmentId}:${entry.studentId}`, entry])), [scores]);
+  const scoreByKey = useMemo(() => new Map(uniqueScoreEntries(scores).map(entry => [`${entry.assessmentId}:${entry.studentId}`, entry])), [scores]);
   const studentById = useMemo(() => new Map(students.map(student => [student.id, student])), [students]);
 
   useEffect(() => {
@@ -674,7 +678,7 @@ export default function ScoresTab({
   const progressOf = (assessment: Assessment) => {
     const roster = rosters[assessment.id] || [];
     const rosterSet = new Set(roster);
-    const entered = scores.filter(entry => entry.assessmentId === assessment.id && rosterSet.has(entry.studentId) && !!entry.status).length;
+    const entered = [...rosterSet].filter(id => scoreByKey.get(`${assessment.id}:${id}`)?.status).length;
     return { entered, total: roster.length };
   };
   const pendingAssessments = useMemo(() => filteredAssessments
@@ -708,17 +712,17 @@ export default function ScoresTab({
     });
     return [...ids].map(id => studentById.get(id)).filter((student): student is Student => !!student);
   }, [insightAssessments, rosters, scores, studentById]);
-  const insights = useMemo(() => insightStudents.map(student => ({ student, ...metricFor(student.id, insightAssessments, scoreByKey) }))
+  const insights = useMemo(() => insightStudents.map(student => ({ student, ...metricFor(student.id, insightAssessments, scoreByKey, rosters) }))
     .filter(row => (row.count >= 2 && row.average != null && row.average < 5) || row.declining || row.absent >= 1 || row.missing >= 1)
     .sort((a, b) => b.missing - a.missing || Number(b.declining) - Number(a.declining) || b.absent - a.absent || (a.average ?? 99) - (b.average ?? 99)),
-  [insightAssessments, insightStudents, scoreByKey]);
+  [insightAssessments, insightStudents, scoreByKey, rosters]);
   const filteredInsights = useMemo(() => insights.filter(row => {
     if (insightFilter === 'low') return row.count >= 2 && row.average != null && row.average < 5;
     if (insightFilter === 'declining') return row.declining;
     if (insightFilter === 'absentOrMissing') return row.absent >= 1 || row.missing >= 1;
     return true;
   }), [insightFilter, insights]);
-  const distribution = useMemo(() => scoreDistribution(gradebookStudents.map(student => metricFor(student.id, finalizedForGradebook, scoreByKey))), [finalizedForGradebook, gradebookStudents, scoreByKey]);
+  const distribution = useMemo(() => scoreDistribution(gradebookStudents.map(student => metricFor(student.id, finalizedForGradebook, scoreByKey, rosters))), [finalizedForGradebook, gradebookStudents, scoreByKey, rosters]);
   useEffect(() => {
     if (!initialStudentId) return;
     const student = studentById.get(initialStudentId);
@@ -853,7 +857,7 @@ export default function ScoresTab({
       'TB / 10',
     ];
     const csvRows = gradebookStudents.map(student => {
-      const metric = metricFor(student.id, finalizedForGradebook, scoreByKey);
+      const metric = metricFor(student.id, finalizedForGradebook, scoreByKey, rosters);
       return [
         student.id,
         student.name,
@@ -939,7 +943,7 @@ export default function ScoresTab({
           </Button>
         </div>
         <ResponsiveDataViews desktop={<div><DataTable columns={gradebookColumns} data={gradebookStudents.map(student => ({ id: student.id, student }))} rowKey="id" emptyText="Chưa có học sinh trong sổ điểm" onRowClick={row => openHistory(row.student, finalizedForGradebook)} /></div>} mobile={<div style={{ display: 'grid', gap: 8 }}>{gradebookStudents.map(student => {
-          const metric = metricFor(student.id, finalizedForGradebook, scoreByKey);
+          const metric = metricFor(student.id, finalizedForGradebook, scoreByKey, rosters);
           const recent = finalizedForGradebook.slice(-3).map(assessment => ({ assessment, entry: scoreByKey.get(`${assessment.id}:${student.id}`) }));
           return <button key={student.id} type="button" onClick={() => openHistory(student, finalizedForGradebook)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 11 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong>{student.name}</strong><strong style={{ color: metric.average != null && metric.average < 5 ? '#dc2626' : '#047857' }}>{metric.average == null ? '-' : `${metric.average.toFixed(1)}/10`}</strong></div><div style={{ marginTop: 7, display: 'flex', gap: 5, flexWrap: 'wrap' }}>{recent.map(({ assessment, entry }) => <span key={assessment.id} style={{ padding: '3px 6px', borderRadius: 7, background: '#f1f5f9', color: '#475569', fontSize: 10, fontWeight: 700 }}>{formatDate(assessment.date)}: {scoreStatusLabel(entry)}</span>)}</div>{metric.missing > 0 && <div style={{ marginTop: 6, color: '#b45309', fontSize: 10, fontWeight: 800 }}>Thiếu {metric.missing} kết quả khảo sát</div>}</button>;
         })}</div>} />

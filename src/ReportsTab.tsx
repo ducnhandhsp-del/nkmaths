@@ -22,8 +22,9 @@ import {
 import {
   getPaymentReceiptPeriod,
   getUniquePaidStudentIdsByReceiptPeriod,
-  isConfirmedExpense,
-  isConfirmedPayment,
+  attendanceIndex, classRoster,
+  isCashExpense,
+  isCashReceipt,
   isStudentActiveInMonth,
   parsePeriod,
 } from './measures';
@@ -159,14 +160,14 @@ export default function ReportsTab({
   /* ── Nhóm 1: Tài chính & Dòng tiền (cùng logic ngày thu/chi với Overview & Finance) ── */
   const paymentsWithPeriod = useMemo(
     () => payments
-      .filter(payment => isConfirmedPayment(payment) && Number(payment.amount) > 0)
+      .filter(isCashReceipt)
       .map(payment => ({ payment, period: getPaymentReceiptPeriod(payment) })),
     [payments],
   );
 
   const expensesWithPeriod = useMemo(
     () => expenses
-      .filter(expense => isConfirmedExpense(expense) && (Number(expense.amount) > 0 || expense.sourceType === 'tuition_refund_reversal'))
+      .filter(isCashExpense)
       .map(expense => ({ expense, period: parsePeriod(expense.date || '') })),
     [expenses],
   );
@@ -190,7 +191,7 @@ export default function ReportsTab({
       if (period?.y !== filterYr) return;
       const row = rows[period.m - 1];
       if (!row) return;
-      row.expense += Math.max(0, Number(expense.amount || 0));
+      row.expense += Number(expense.amount || 0);
       row.expenseCount += 1;
     });
     return rows;
@@ -213,20 +214,10 @@ export default function ReportsTab({
     () => paymentsWithPeriod.filter(({ period }) => period?.m === filterMo && period?.y === filterYr),
     [paymentsWithPeriod, filterMo, filterYr],
   );
-  const monthTuitionRevenue = useMemo(
-    () => monthPayments.reduce((sum, row) => sum + Number(row.payment.amount || 0), 0),
-    [monthPayments],
-  );
+  const monthTuitionRevenue = monthlyCash[filterMo - 1]?.revenue || 0;
+  const monthExpenseAmount = monthlyCash[filterMo - 1]?.expense || 0;
+  const monthExpenseCount = monthlyCash[filterMo - 1]?.expenseCount || 0;
 
-  const monthExpenses = useMemo(
-    () => expensesWithPeriod.filter(({ period }) => period?.m === filterMo && period?.y === filterYr),
-    [expensesWithPeriod, filterMo, filterYr],
-  );
-  const monthExpenseAmount = useMemo(
-    () => monthExpenses.reduce((sum, row) => sum + Math.max(0, Number(row.expense.amount || 0)), 0),
-    [monthExpenses],
-  );
-  const monthExpenseCount = monthExpenses.length;
 
   const monthNetCash = monthTuitionRevenue - monthExpenseAmount;
   const maxRevenue = Math.max(...monthlyCash.map(row => row.revenue), 0);
@@ -291,23 +282,10 @@ export default function ReportsTab({
     [tlogs, filterMo, filterYr],
   );
 
-  const countedLessons = useMemo(() => monthTlogs.filter(log => !isLessonOffLog(log)).length, [monthTlogs]);
+  const attendance = useMemo(() => attendanceIndex(monthTlogs), [monthTlogs]);
+  const countedLessons = attendance.lessonCount;
   const offLessons = useMemo(() => monthTlogs.filter(isLessonOffLog).length, [monthTlogs]);
-
-  const attendanceTotals = useMemo(() => {
-    const countedLogs = monthTlogs.filter(log => !isLessonOffLog(log));
-    const present = countedLogs.reduce((sum, log) => sum + (log.present || 0), 0);
-    const absent = countedLogs.reduce((sum, log) => sum + (log.absent || 0), 0);
-    const excused = countedLogs.reduce((sum, log) => sum + (log.excused || 0), 0);
-    const total = present + absent + excused;
-    return {
-      present,
-      absent,
-      excused,
-      total,
-      rate: total > 0 ? Math.round((present / total) * 100) : null,
-    };
-  }, [monthTlogs]);
+  const attendanceTotals = attendance.totals;
 
   const avgStudentsPerMonth = useMemo(() => {
     const total = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -330,7 +308,7 @@ export default function ReportsTab({
   const classStudentRows = useMemo<ClassStudentRow[]>(() => uClasses.map(cls => {
     const classId = classIdOf(cls);
     const period = { m: filterMo, y: filterYr };
-    const classStudents = students.filter(student => student.classId === classId && isStudentActiveInMonth(student, period));
+    const classStudents = classRoster(students, classId, period);
     return {
       classId,
       className: classNameOf(cls),
@@ -377,7 +355,7 @@ export default function ReportsTab({
         [`Đào tạo & Chuyên cần T${filterMo}/${filterYr}`, 'Học sinh đang học', activeStudents.length, `TB ${avgStudentsPerMonth} HS/tháng năm ${filterYr}`],
         [`Đào tạo & Chuyên cần T${filterMo}/${filterYr}`, 'HS mới tháng này', newStudentsThisMonth, `T${filterMo}/${filterYr}`],
         [`Đào tạo & Chuyên cần T${filterMo}/${filterYr}`, 'Buổi dạy trong tháng', countedLessons, `${offLessons} buổi nghỉ | ${attendanceTotals.total} lượt điểm danh`],
-        [`Đào tạo & Chuyên cần T${filterMo}/${filterYr}`, 'Tỷ lệ chuyên cần', attendanceTotals.rate ?? '', `Có mặt ${attendanceTotals.present} | Vắng ${attendanceTotals.absent} | Phép ${attendanceTotals.excused}`],
+        [`Đào tạo & Chuyên cần T${filterMo}/${filterYr}`, 'Tỷ lệ chuyên cần', attendanceTotals.pct ?? '', `Có mặt ${attendanceTotals.present} | Vắng ${attendanceTotals.absent} | Phép ${attendanceTotals.excused}`],
         ...classStudentRows.map(row => [
           `Sĩ số theo lớp T${filterMo}/${filterYr}`,
           row.className,
@@ -697,9 +675,9 @@ export default function ReportsTab({
             <p className="report-kpi-label">Chuyên cần T{filterMo}</p>
             <div
               className="report-kpi-val"
-              style={{ color: attendanceTotals.rate !== null && attendanceTotals.rate >= 85 ? '#047857' : '#b45309' }}
+              style={{ color: attendanceTotals.pct !== null && attendanceTotals.pct >= 85 ? '#047857' : '#b45309' }}
             >
-              {attendanceTotals.rate === null ? '—' : `${attendanceTotals.rate}%`}
+              {attendanceTotals.pct === null ? '—' : `${attendanceTotals.pct}%`}
             </div>
             <div className="report-kpi-sub">
               Có mặt {attendanceTotals.present} · Vắng {attendanceTotals.absent} · Phép {attendanceTotals.excused}

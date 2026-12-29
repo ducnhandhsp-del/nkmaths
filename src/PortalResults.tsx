@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CalendarCheck, CheckCircle2, WalletCards } from 'lucide-react';
 
-import { fmtVND, parseDMY } from './helpers';
-import { getPaymentTuitionPeriod, getTuitionAccountState, type Period } from './measures';
+import { fmtVND, parseDMY, isLessonOffLog } from './helpers';
+import { uniqueSnapshots } from './student360';
+import { checkedAttendanceStatus, attendanceSummary, isCashReceipt, getPaymentTuitionPeriod, getTuitionAccountState, type Period } from './measures';
 import type { ClassRecord, Payment, Student, TeachingLog } from './types';
 
 type PortalStudent = Pick<Student, 'id' | 'name' | 'classId' | 'grade' | 'school' | 'parentName' | 'status' | 'startDate' | 'endDate'>;
@@ -55,6 +56,19 @@ const statusTone = (status: string) => {
   return 'bad';
 };
 
+export function portalAttendance(input: PortalAttendance[]) {
+  const named = input.filter(row => row.lessonId);
+  const unique = uniqueSnapshots(named, row => row.lessonId, () => {});
+  const rows = sortByDateDesc([...unique.values(), ...input.filter(row => !row.lessonId)].flatMap(row => {
+    const status = checkedAttendanceStatus(row.status);
+    if (!status || isLessonOffLog(row) || row.type === 'extra') return [];
+    return [{ ...row, status: { present: 'Có mặt', absent: 'Vắng', excused: 'Có phép' }[status] }];
+  }));
+  const summary = attendanceSummary(rows.filter(r => r.status === 'Có mặt').length,
+    rows.filter(r => r.status === 'Vắng').length, rows.filter(r => r.status === 'Có phép').length);
+  return { rows, recent: rows.slice(0, 10), ...summary, rate: summary.pct ?? 0 };
+}
+
 export default function PortalResults({ result, period, baseTuition }: {
   result: PortalResult;
   period: Period;
@@ -92,17 +106,9 @@ export default function PortalResults({ result, period, baseTuition }: {
     return state;
   }, [baseTuition, period, result]);
 
-  const attendance = useMemo(() => {
-    const rows = sortByDateDesc(result?.attendance || []);
-    const total = rows.length;
-    const present = rows.filter(row => row.status === 'Có mặt').length;
-    const absent = rows.filter(row => row.status === 'Vắng').length;
-    const excused = rows.filter(row => row.status === 'Có phép').length;
-    const rate = total ? Math.round((present / total) * 100) : 0;
-    return { rows, recent: rows.slice(0, 10), total, present, absent, excused, rate };
-  }, [result]);
+  const attendance = useMemo(() => portalAttendance(result?.attendance || []), [result]);
 
-  const sortedPayments = useMemo(() => sortByDateDesc(result?.payments || []).slice(0, 8), [result]);
+  const sortedPayments = useMemo(() => sortByDateDesc((result?.payments || []).filter(p => isCashReceipt(p as Payment))).slice(0, 8), [result]);
   const tuitionMeta = tuition?.status === 'overdue'
     ? { label: 'Quá hạn', tone: 'bad', message: `Có ${tuition.unpaidCollectibleCycles.length} chu kỳ cần thanh toán. Vui lòng liên hệ trung tâm để đối soát học phí.` }
     : tuition?.status === 'due'

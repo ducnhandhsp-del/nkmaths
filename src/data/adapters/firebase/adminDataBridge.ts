@@ -397,6 +397,8 @@ export async function readAdminSnapshot(
       maHS: item.studentId || item.id,
       tenHS: studentNames.get(String(item.studentId || item.id)) || '',
       trangThai: attendanceLabel(item.status),
+      profileStatus: item.status || 'invalid',
+      profileType: item.attendanceType || 'regular',
       ghiChu: item.note || '',
       attendanceType: item.attendanceType || 'regular',
       version: Number(item.version || 0),

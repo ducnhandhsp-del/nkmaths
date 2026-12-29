@@ -89,7 +89,7 @@ export function StudentLearningHistory({ model: m, overview, open, run }: {
     id:r.month+'-'+r.classId,date:r.date,classId:r.classId,kind:'report',title:'Phiếu tháng '+r.month.split('-').reverse().join('/'),
     result:r.sent?'Đã gửi':'Đã duyệt',detail:'Phiên bản '+r.number,report:r,
   }))
-  const periodById = new Map((m.tuitionPeriods || []).map(p => [p.id, p]))
+  const periodById = new Map((m.tuitionPeriods || []).filter(p => p.studentId === m.student.id).map(p => [p.id, p]))
   const paymentItems: HistoryItem[] = (m.payments || [])
     .filter(p => p.studentId === m.student.id && isConfirmedPayment(p) && Number(p.amount) > 0)
     .flatMap(p => {
