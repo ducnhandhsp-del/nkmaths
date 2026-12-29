@@ -1,0 +1,56 @@
+name: Firebase CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm run lint
+      - run: npm run functions:build
+      - run: npm run test:offline
+      - run: npm run test:audit:health
+      - run: npm run build:admin
+      - run: npm run build:admin:dev
+        env:
+          VITE_BACKEND_PROFILE: firebase
+          VITE_FIREBASE_ENV: dev
+      - run: npm run build:admin:staging
+        env:
+          VITE_BACKEND_PROFILE: firebase
+          VITE_FIREBASE_ENV: staging
+      - run: npm run build:admin:production
+        env:
+          VITE_BACKEND_PROFILE: firebase
+          VITE_FIREBASE_ENV: prod
+      - run: npm run build:portal
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx --no-install firebase emulators:exec --only firestore --project demo-nk-local "npm run test:firebase:rules"

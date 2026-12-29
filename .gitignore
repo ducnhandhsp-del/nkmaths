@@ -4,6 +4,7 @@ build/
 dist/
 coverage/
 output/
+docs/audits/PHASE3_PRODUCTION_PROJECTION_DRY_RUN_2026_10_15.json
 test-results/
 playwright-report/
 .firebase/

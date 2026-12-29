@@ -86,12 +86,24 @@ function readCommand(command, args) {
 
 function inspectReleaseSource(environment) {
   const commitSha = readCommand('git', ['rev-parse', 'HEAD']);
-  const status = readCommand('git', ['status', '--porcelain']);
+  const status = readCommand('git', ['status', '--porcelain', '--untracked-files=normal']);
   return {
     commitSha,
     worktreeClean: !status,
     productionSourceGatePassed: environment !== 'production' || !status,
   };
+}
+
+function runReleaseChecks() {
+  for (const script of ['lint', 'functions:build', 'test:offline', 'test:audit:health']) {
+    const result = spawnSync('npm', ['run', script], {
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (result.error || result.status !== 0) {
+      fail(`npm run ${script} thất bại: ${result.error?.message ?? result.status ?? 'unknown'}.`);
+    }
+  }
 }
 
 function extractAdminBundle(html, source) {
@@ -319,15 +331,15 @@ function parseFlags(flags) {
 async function main() {
   const [environment, target = 'functions', ...rawFlags] = process.argv.slice(2);
   const { verifyOnly, preflightOnly, approval } = parseFlags(rawFlags);
+  if (!Object.hasOwn(PROJECTS, environment)) fail('Chỉ được dùng environment dev, staging hoặc production.');
   const projectId = PROJECTS[environment];
-  if (!projectId) fail('Chỉ được dùng environment dev, staging hoặc production.');
   if (!ALLOWED_TARGETS.has(target)) fail(`Target deploy không được phép: ${target}`);
 
   const hostingTarget = Object.keys(HOSTING_RELEASES).find(name => target.includes(name)) || null;
   if (hostingTarget && HOSTING_RELEASES[hostingTarget].environment !== environment) {
     fail(`${hostingTarget} chỉ được dùng với environment ${HOSTING_RELEASES[hostingTarget].environment}.`);
   }
-  if (environment === 'production' && !['firestore:indexes', 'firestore:rules', 'functions', 'functions:financeWrite', 'functions:trainingWrite', 'functions:financeWrite,functions:reportsWrite', 'functions:tuitionPeriodSweep', 'functions:financeWrite,functions:trainingWrite', 'functions:rentalEndSlot,functions:rentalReconcileMonth,functions:rentalIntegritySweep', STUDENT_360_CALLABLES, STUDENT_360_FUNCTIONS, 'hosting:production-admin'].includes(target)) {
+  if (environment === 'production' && !Object.hasOwn(PRODUCTION_APPROVAL, target)) {
     fail('Production chỉ cho phép Functions hoặc Hosting admin qua target tách biệt.');
   }
   const requiredApproval = environment === 'production' ? PRODUCTION_APPROVAL[target] : null;
@@ -340,6 +352,12 @@ async function main() {
 
   runNodeScript('scripts/firebase-ready/validate-environments.mjs');
   const releaseSource = inspectReleaseSource(environment);
+  if (!verifyOnly && releaseSource.worktreeClean) {
+    runReleaseChecks();
+    runNodeScript('scripts/firebase-ready/validate-environments.mjs');
+  } else if (!verifyOnly && !preflightOnly) {
+    fail('Chỉ được deploy từ worktree sạch và commit có thể truy vết.');
+  }
   const artifact = hostingTarget
     ? inspectHostingArtifact(hostingTarget, projectId)
       : target === 'functions' || target.startsWith('functions:')
@@ -356,10 +374,13 @@ async function main() {
     fail(`Không có artifact để chạy ${verifyOnly ? '--verify-only' : '--preflight-only'}.`);
   }
 
-  if (!verifyOnly && !preflightOnly) {
-    if (environment === 'production' && !releaseSource.productionSourceGatePassed) {
-      fail('Production chỉ được deploy từ worktree sạch và commit có thể truy vết.');
+  if (!verifyOnly && releaseSource.worktreeClean) {
+    const current = inspectReleaseSource(environment);
+    if (!current.worktreeClean || current.commitSha !== releaseSource.commitSha) {
+      fail('Source đã thay đổi trong khi kiểm tra deploy.');
     }
+  }
+  if (!verifyOnly && !preflightOnly) {
     const firebaseCli = resolve('node_modules/firebase-tools/lib/bin/firebase.js');
     if (!existsSync(firebaseCli)) fail(`Thiếu Firebase CLI Node entrypoint ${firebaseCli}.`);
     runNodeScript(firebaseCli, [
@@ -391,10 +412,10 @@ async function main() {
       })) : [],
     } : null,
     verification,
-    deploymentAllowed: releaseSource.productionSourceGatePassed,
+    deploymentAllowed: releaseSource.worktreeClean,
     manualFallbackAllowed: false,
   }, null, 2));
-  if (preflightOnly && !releaseSource.productionSourceGatePassed) process.exitCode = 3;
+  if (preflightOnly && !releaseSource.worktreeClean) process.exitCode = 3;
 }
 
 main().catch(error => {
