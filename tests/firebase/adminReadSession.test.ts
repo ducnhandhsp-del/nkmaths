@@ -43,9 +43,11 @@ async function verify(scale: number) {
   assert.equal(overview.deferred?.count, 557 * scale);
   // Only the requested history is filled. A later full load reuses it.
   const coldOverview = await sample(data, new AdminReadSession(), true, '2026-12');
-  const partial = await coldOverview.deferred!.load(new Set(['L11']));
-  assert.deepEqual(partial[11], baseline.result.logs[11]);
-  assert.equal(partial[12].deferredAttendance, true);
+  const firstDeferred = 11 * scale;
+  assert.equal(coldOverview.result.logs[firstDeferred].deferredAttendance, true);
+  const partial = await coldOverview.deferred!.load(new Set(['L' + firstDeferred]));
+  assert.deepEqual(partial[firstDeferred], baseline.result.logs[firstDeferred]);
+  assert.equal(partial[firstDeferred + 1].deferredAttendance, true);
   assert.deepEqual(await coldOverview.deferred!.load(), baseline.result.logs);
   let returned = 0, shared = 0;
   for (let i = 0; i < 6; i++) {
@@ -58,8 +60,8 @@ async function verify(scale: number) {
     overviewDocs: overview.documents, sixRefreshDocs: returned, shared, unshared: returned - shared });
   const detail = await sample(data, session, true, '', 'screen');
   assert.deepEqual(detail.result, baseline.result);
-  // A full cache may outlive the UI snapshot. Scoped boots must keep valid
-  // deferred entries without exposing attendance before the full screen.
+  // A full cache may outlive the UI snapshot. Student 360 can immediately
+  // show older rows whose revisions were verified against the new snapshot.
   let raw = '';
   const options = { cacheKey: 'test', storage: {
     getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; }, removeItem: () => { raw = ''; },
