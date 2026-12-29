@@ -19,7 +19,7 @@ import { payloadHash } from './shared/idempotency';
 import { buildSystemCapabilities } from './shared/capabilities';
 import { REGION, SYSTEM_CAPABILITIES_CONTRACT, successEnvelope } from './shared/contracts';
 import { logEvent, safeErrorMetadata } from './shared/logging';
-import { requireDomainWritesEnabled } from './shared/mutations';
+import { isUuid, requireDomainWritesEnabled } from './shared/mutations';
 import { executeOperationsWrite, OPERATIONS_WRITE_CONTRACT } from './operations/service';
 import { executeScoresWrite, SCORES_WRITE_CONTRACT } from './scores/service';
 import { executeFinanceWrite, FINANCE_WRITE_CONTRACT } from './finance/service';
@@ -207,7 +207,7 @@ export const financeWrite = onCall({ region: REGION, enforceAppCheck: !emulator 
     return successEnvelope(FINANCE_WRITE_CONTRACT, requestId, result);
   } catch (error) {
     logEvent('finance_write', { requestId, action, outcome: 'rejected', ...safeErrorMetadata(error) });
-    if (actor && ['updatePayment', 'updateExpense'].includes(action)) {
+    if (actor && isUuid(requestId) && ['updatePayment', 'updateExpense', 'saveTuitionRateChange'].includes(action)) {
       const errorCode = error instanceof HttpsError ? error.code : 'internal';
       const failureId = payloadHash({ uid: actor.uid, requestId, action, errorCode });
       try {
@@ -327,8 +327,8 @@ export const rentalReconcileMonth = onCall(rentalCallableOptions, async request 
 export const studentAttentionWeekly = onSchedule({
   region: REGION, schedule: '0 6 * * 1', timeZone: 'Asia/Ho_Chi_Minh', retryCount: 2, timeoutSeconds: 540, maxInstances: 1,
 }, async event => {
-  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(event.scheduleTime));
-  await closeAttentionWeek(db, shift(monday(day), -7));
+  const day = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(event.scheduleTime));
+  await closeAttentionWeek(db, shift(monday(day),-7));
 });
 
 export const studentMonthlyAutoDrafts = onSchedule({
@@ -372,7 +372,17 @@ export const rentalIntegritySweep = onSchedule({
     monthCount: result.monthCount,
     driftMonthCount: result.driftMonthCount,
   });
-  if (!result.ok) throw new Error(`RENTAL_INTEGRITY_DRIFT:${result.driftMonthCount}`);
+  if (!result.ok) {
+    const failed = result.months.filter(m => m.issues?.some(i => i.code === 'MONTH_CHECK_FAILED'));
+    // A completed check can report financial drift. Keep the health result red
+    // and emit a structured error, while reserving job failure for incomplete checks.
+    console.error(JSON.stringify({
+      severity: 'ERROR', message: 'RENTAL_INTEGRITY_DRIFT', ok: false,
+      driftMonths: result.months.filter(m => !m.ok).map(m => m.monthKey),
+      failedMonths: failed.map(m => m.monthKey),
+    }));
+    if (failed.length) throw new Error(`RENTAL_INTEGRITY_INCOMPLETE:${failed.length}`);
+  }
 });
 
 export const rentalShadowObservation = process.env.LTN_FIREBASE_ENV === 'staging' ? onSchedule({

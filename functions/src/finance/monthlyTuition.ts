@@ -3,9 +3,11 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
+import { businessDay as businessDate, numericInput, vnd as money } from '../shared/writeValidation';
 import { parseWriteCommand } from '../shared/mutations';
 import { requireCapability } from '../shared/permissions';
 import { collectionDecisionAmount } from './periodCollectionDecision';
+import { tuitionStatus } from './tuitionPeriodState';
 
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
@@ -14,19 +16,6 @@ const safeId = (value: unknown, label: string) => {
   const result = str(value).toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9_-]{0,127}$/.test(result)) throw new HttpsError('invalid-argument', `${label} không hợp lệ.`);
   return result;
-};
-const money = (value: unknown, allowZero = false) => {
-  const result = Number(value);
-  if (!Number.isSafeInteger(result) || (allowZero ? result < 0 : result <= 0)) throw new HttpsError('invalid-argument', 'Mức học phí phải là số nguyên VND hợp lệ.');
-  return result;
-};
-const businessDate = (value: unknown) => {
-  const raw = str(value);
-  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
-  const iso = dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '';
-  const millis = Date.parse(`${iso}T00:00:00Z`);
-  if (!iso || !Number.isFinite(millis) || new Date(millis).toISOString().slice(0, 10) !== iso) throw new HttpsError('invalid-argument', 'Ngày nghiệp vụ không hợp lệ.');
-  return iso;
 };
 const todayInBusinessTimezone = () => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -74,6 +63,13 @@ function versioned(transaction: Transaction, ref: FirebaseFirestore.DocumentRefe
   });
 }
 
+async function checkPeriodOverlap(db: Firestore, tx: Transaction, studentId: string, start: string, end: string) {
+  const existing = await tx.get(db.collection(`tuitionAccounts/${studentId}/periods`));
+  if (existing.docs.some(p => businessDate(p.get('periodStart')) < end && businessDate(p.get('periodEndExclusive')) > start)) {
+    throw new HttpsError('failed-precondition', 'Khoảng học phí trùng với một kỳ đã có. Hãy đối chiếu trước khi tạo.');
+  }
+}
+
 export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, raw: unknown) {
   const input = row(raw);
   const action = str(input.action);
@@ -93,7 +89,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const amount = money(payload.amount);
         const label = str(payload.label) || 'Theo thỏa thuận';
         const effectiveFrom = businessDate(payload.effectiveFrom);
-        let anchorDay = Number(payload.anchorDay || Number(effectiveFrom.slice(-2)));
+        let anchorDay = numericInput(payload.anchorDay ?? effectiveFrom.slice(-2), 'Ngày neo');
         if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) throw new HttpsError('invalid-argument', 'Ngày neo phải từ 1 đến 31.');
         const studentRef = db.doc(`students/${studentId}`);
         const agreementRef = db.doc(`tuitionAgreements/${agreementId}`);
@@ -105,7 +101,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const existingSnap = await transaction.get(agreementRef);
         if (existingSnap.exists) throw new HttpsError('already-exists', 'Mã thỏa thuận đã tồn tại.');
         const current = await transaction.get(db.collection('tuitionAgreements').where('studentId', '==', studentId).where('status', '==', 'active'));
-        const active = current.docs.filter(doc => !doc.get('effectiveUntil') || str(doc.get('effectiveUntil')) >= effectiveFrom);
+        const active = current.docs.filter(doc => !doc.get('effectiveUntil') || str(doc.get('effectiveUntil')) > effectiveFrom);
         if (active.length > 1) throw new HttpsError('failed-precondition', 'Học sinh đang có nhiều thỏa thuận học phí hiệu lực; cần đối soát trước khi đổi mức.');
         if (active.length === 1) {
           const previous = active[0].data();
@@ -122,10 +118,11 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
         const periodRef = db.doc(`tuitionAccounts/${studentId}/periods/${periodId}`);
         const existingPeriod = await transaction.get(periodRef);
         if (existingPeriod.exists) throw new HttpsError('already-exists', 'Kỳ học phí đã tồn tại cho ngày bắt đầu này.');
+        await checkPeriodOverlap(db, transaction, studentId, firstStart, firstEnd);
         const classId = str(student.get('currentClassId') || student.get('classId'));
         const classRef = classId ? db.doc(`classes/${classId}`) : null;
         const classSnap = classRef ? await transaction.get(classRef) : null;
-        const studentEndDate = str(student.get('endDate'));
+        const studentEndDate = student.get('endDate') ? businessDate(student.get('endDate')) : '';
         if (studentEndDate && studentEndDate <= firstStart) throw new HttpsError('failed-precondition', 'Ngày bắt đầu thỏa thuận nằm sau ngày nghỉ học.');
         const reviewRequired = Boolean(studentEndDate && studentEndDate < firstEnd);
         const businessMonth = tuitionPeriodBusinessMonth(firstEnd);
@@ -147,7 +144,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
           ...businessMonth,
           originalAmountDue: amount, adjustmentTotal: 0, amountDue: amount,
           amountPaid: 0, refundedAmount: 0, balance: amount,
-          status: reviewRequired ? 'reviewRequired' : firstStart > todayInBusinessTimezone() ? 'upcoming' : 'unpaid',
+          status: tuitionStatus({ periodStart: firstStart, periodEndExclusive: firstEnd }, todayInBusinessTimezone(), amount, 0, reviewRequired),
           classId, className: str(classSnap?.get('name') || classSnap?.get('classCode') || classId),
           agreementSnapshot: { id: agreementId, amount, label, anchorDay },
           classSnapshot: { classId, className: str(classSnap?.get('name') || classSnap?.get('classCode') || classId) },
@@ -161,23 +158,27 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
       const periodStart = businessDate(payload.periodStart);
       const periodId = `period-${periodStart}`;
       const periodRef = db.doc(`tuitionAccounts/${studentId}/periods/${periodId}`);
-      const periodState = await versioned(transaction, periodRef, command.expectedVersion);
+      // The create form holds the agreement version, not a version for the missing period.
+      const periodState = await versioned(transaction, periodRef, action === 'ensureTuitionPeriod' ? undefined : command.expectedVersion);
       if (action === 'ensureTuitionPeriod') {
         if (periodState.snap.exists) return { entityId: periodId, result: { id: periodId, exists: true, version: periodState.current } };
-        const agreementId = safeId(payload.agreementId, 'Mã thỏa thuận');
+        // RATE documents include a lower-case hash. Firestore keys are case-sensitive.
+        const agreementId = str(payload.agreementId);
+        safeId(agreementId, 'Mã thỏa thuận');
         const agreementRef = db.doc(`tuitionAgreements/${agreementId}`);
-        const agreementSnap = await transaction.get(agreementRef);
+        const { snap: agreementSnap } = await versioned(transaction, agreementRef, command.expectedVersion);
         if (!agreementSnap.exists || agreementSnap.get('studentId') !== studentId) throw new HttpsError('not-found', 'Không tìm thấy thỏa thuận học phí.');
         const agreement = agreementSnap.data() || {};
-        const effectiveFrom = str(agreement.effectiveFrom);
-        if (agreement.status !== 'active' || (agreement.effectiveUntil && str(agreement.effectiveUntil) <= periodStart)) throw new HttpsError('failed-precondition', 'Thỏa thuận không còn hiệu lực cho kỳ này.');
+        const effectiveFrom = businessDate(agreement.effectiveFrom);
         const bounds = getPeriodBounds(effectiveFrom, Number(agreement.anchorDay), periodStart);
+        if (agreement.status !== 'active' || periodStart < effectiveFrom || (agreement.effectiveUntil && businessDate(agreement.effectiveUntil) < bounds.periodEndExclusive)) throw new HttpsError('failed-precondition', 'Thỏa thuận không còn hiệu lực cho kỳ này.');
         const student = await transaction.get(db.doc(`students/${studentId}`));
         if (!student.exists) throw new HttpsError('not-found', 'Không tìm thấy học sinh.');
         const studentStartDate = str(student.get('startDate'));
         if (studentStartDate && bounds.periodStart < businessDate(studentStartDate)) throw new HttpsError('failed-precondition', 'Không tạo kỳ bắt đầu trước ngày học sinh bắt đầu học.');
-        const studentEndDate = str(student.get('endDate'));
+        const studentEndDate = student.get('endDate') ? businessDate(student.get('endDate')) : '';
         if (studentEndDate && studentEndDate <= periodStart) throw new HttpsError('failed-precondition', 'Không tạo kỳ bắt đầu từ hoặc sau ngày học sinh nghỉ.');
+        await checkPeriodOverlap(db, transaction, studentId, bounds.periodStart, bounds.periodEndExclusive);
         const reviewRequired = Boolean(studentEndDate && studentEndDate < bounds.periodEndExclusive);
         const businessMonth = tuitionPeriodBusinessMonth(bounds.periodEndExclusive);
         const classId = str(student.get('currentClassId') || student.get('classId'));
@@ -188,7 +189,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
           ...bounds, dueDate: bounds.periodEndExclusive,
           ...businessMonth,
           originalAmountDue: amount, adjustmentTotal: 0, amountDue: amount,
-          amountPaid: 0, refundedAmount: 0, balance: amount, status: reviewRequired ? 'reviewRequired' : 'upcoming',
+          amountPaid: 0, refundedAmount: 0, balance: amount, status: tuitionStatus(bounds, todayInBusinessTimezone(), amount, 0, reviewRequired),
           classId, className: str(classSnap?.get('name') || classSnap?.get('classCode') || classId),
           agreementSnapshot: { id: agreementId, amount, label: str(agreement.label), anchorDay: Number(agreement.anchorDay) },
           classSnapshot: { classId, className: str(classSnap?.get('name') || classSnap?.get('classCode') || classId) },
@@ -201,6 +202,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
       if (!periodState.snap.exists) throw new HttpsError('not-found', 'Không tìm thấy kỳ học phí.');
       if (!command.reason) throw new HttpsError('invalid-argument', 'Thay đổi khoản phải thu cần ghi lý do.');
       const before = periodState.snap.data() || {};
+      if (before.status === 'cancelled') throw new HttpsError('failed-precondition', 'Kỳ đã hủy không thể thay đổi khoản thu.');
       let nextAmount = money(payload.amountDue, true);
       const decision = action === 'setTuitionPeriodCollection' ? str(payload.collectionDecision) : '';
       if (action === 'setTuitionPeriodCollection' && !decision) throw new HttpsError('invalid-argument', 'Cần chọn Không thu hoặc Khôi phục thu.');
@@ -220,7 +222,7 @@ export async function executeMonthlyTuitionWrite(db: Firestore, actor: Actor, ra
       if (effectiveDate > todayInBusinessTimezone()) throw new HttpsError('failed-precondition', 'Ngày hiệu lực không được ở tương lai.');
       const paid = Number(before.amountPaid || 0);
       if (nextAmount === 0 && paid > Number(before.refundedAmount || 0)) throw new HttpsError('failed-precondition', 'Hoàn tiền các khoản đã thu trước khi miễn kỳ học phí.');
-      const status = nextAmount === 0 ? 'waived' : paid >= nextAmount ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+      const status = tuitionStatus(before, todayInBusinessTimezone(), nextAmount, paid - Number(before.refundedAmount || 0), false);
       const originalAmountDue = Number(before.originalAmountDue ?? before.amountDue ?? nextAmount);
       const adjustmentTotal = nextAmount - originalAmountDue;
       const after = { ...before, originalAmountDue, adjustmentTotal, amountDue: nextAmount, balance: Math.max(0, nextAmount - paid + Number(before.refundedAmount || 0)), status, reviewRequired: false, reviewReason: '', adjustmentReason: command.reason, version: periodState.next, updatedAt: now, updatedBy: actor.uid };

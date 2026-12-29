@@ -137,8 +137,12 @@ export function rulesConflict(left: RentalScheduleRule, right: RentalScheduleRul
   if (left.weekday !== right.weekday) return false;
   const leftTo = left.activeTo || '9999-12-31';
   const rightTo = right.activeTo || '9999-12-31';
-  return left.activeFrom <= rightTo && right.activeFrom <= leftTo
-    && left.startTime < right.endTime && right.startTime < left.endTime;
+  if (left.startTime >= right.endTime || right.startTime >= left.endTime) return false;
+  const first = maxDate(left.activeFrom, right.activeFrom);
+  const last = minDate(leftTo, rightTo);
+  if (first > last) return false;
+  const daysToOccurrence = (left.weekday - isoWeekday(first) + 7) % 7;
+  return addDays(first, daysToOccurrence) <= last;
 }
 
 export function findRuleConflict(

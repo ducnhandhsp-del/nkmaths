@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { buildTuitionAsOfReport } from '../src/monthlyTuitionReporting';
+import { agreementPeriodAt, getTuitionPeriodStatus, normalizeBusinessDate } from '../src/monthlyTuition';
+import { getPaymentTuitionPeriod } from '../src/measures';
+import { receiptHistoryTitle } from '../src/receiptHistory';
 
 const result = buildTuitionAsOfReport({
   asOfDate: '2026-07-15',
@@ -123,3 +126,44 @@ assert.equal(waived.rows[0].status,'waived');
 assert.equal(waived.rows[0].requiresReview,false);
 assert.equal(waived.totalBalance,0);
 assert.equal(noCollection('2026-08-01').rows[0].amountDue,500000,'waiver must not rewrite report before its effective date');
+
+const december = {
+  id: 'period-2025-12-01', studentId: 'A', agreementId: 'CLASS', periodStart: '2025-12-01',
+  periodEndExclusive: '2026-01-01', dueDate: '2025-12-01', amountDue: 600000, amountPaid: 300000,
+  refundedAmount: 300000, balance: 600000, version: 1, status: 'unpaid' as const, classId: 'OLD',
+};
+const january = { ...december, id: 'period-2026-01-01', periodStart: '2026-01-01', periodEndExclusive: '2026-02-01',
+  dueDate: '2026-02-01', amountDue: 700000, classId: 'NEW', amountPaid: 800000, refundedAmount: 0, balance: 0 };
+const receipt = { id: 'D', studentId: 'A', tuitionPeriodId: december.id, date: '03/01/2026',
+  thangHP: 12, namHP: 2025, amount: 300000, status: 'confirmed' } as any;
+const refund = { id: 'R', date: '2026-01-04', amount: 300000, sourceType: 'tuition_refund', linkedPaymentId: 'D', status: 'confirmed' } as any;
+const ledger = {
+  students: [{ id: 'A', status: 'active', startDate: '2025-12-01', classId: 'NEW' }] as any, agreements: [],
+  periods: [december, january],
+  payments: [receipt, { ...receipt, id: 'void', status: 'voided' }, { ...receipt, id: 'draft', status: 'draft' },
+    { ...receipt, id: 'J1', tuitionPeriodId: january.id, thangHP: 1, namHP: 2026, amount: 500000 },
+    { ...receipt, id: 'J2', tuitionPeriodId: january.id, thangHP: 1, namHP: 2026 }],
+  expenses: [refund, { ...refund, id: 'RR', date: '2026-01-05', sourceType: 'tuition_refund_reversal', amount: -300000 }],
+};
+assert.deepEqual(getPaymentTuitionPeriod(receipt), { m: 12, y: 2025 });
+assert.equal(receiptHistoryTitle(receipt, december), 'Học phí kỳ 01/12/2025–31/12/2025');
+assert.equal(buildTuitionAsOfReport({ ...ledger, asOfDate: '2025-12-31' }).overdueBalance, 0);
+const reversed = buildTuitionAsOfReport({ ...ledger, asOfDate: '2026-01-05' });
+assert.deepEqual(reversed.rows.map(r => [r.className, r.tuitionMonth, r.tuitionYear, r.balance, r.overpayment]),
+  [['OLD', 12, 2025, 300000, 0], ['NEW', 1, 2026, 0, 100000]]);
+assert.equal(reversed.actualReceived, 1100000);
+assert.equal(reversed.totalCollected, 1100000);
+assert.equal(reversed.totalBalance, 300000, 'excess in January cannot close December');
+assert.equal(reversed.totalOverpayment, 100000);
+assert.equal(buildTuitionAsOfReport({ ...ledger, asOfDate: '2026-01-04' }).totalBalance, 600000);
+assert.equal(getTuitionPeriodStatus(december, new Date('2025-12-20T05:00:00Z')), 'unpaid');
+assert.equal(getTuitionPeriodStatus(december, new Date('2025-12-31T17:00:00Z')), 'overdue');
+assert.equal(normalizeBusinessDate('31/02/2026'), '');
+const oldRate = { id: 'OLD', studentId: 'A', effectiveFrom: '2024-01-31', effectiveUntil: '2024-03-31',
+  amount: 600000, anchorDay: 31, status: 'active' as const, version: 1, label: 'Theo lớp' };
+assert.deepEqual(agreementPeriodAt(oldRate, '2024-02-29'), { start: '2024-02-29', endExclusive: '2024-03-31', ordinal: 2 });
+assert.equal(agreementPeriodAt(oldRate, '2024-03-31'), null, 'old rate stops at the next agreement boundary');
+const missingHistory = buildTuitionAsOfReport({ ...ledger, asOfDate: '2026-01-05',
+  periods: [{ ...january, originalAmountDue: 900000, amountDue: 700000, adjustments: [] }] });
+assert.equal(missingHistory.reviewPeriodCount, 1, 'missing rate adjustment must not recreate 100k of confirmed debt');
+assert.equal(missingHistory.totalBalance, 0);

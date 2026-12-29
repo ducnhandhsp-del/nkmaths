@@ -1,5 +1,6 @@
 import type { FirebaseClientConfig } from '../../../firebase/config';
 import { invokeAdminCallable } from '../../../firebase/callable';
+import { getAdminFirestore } from '../../../firebase/firestore';
 import { classifyEntityReadBack } from '../../../writeVerification';
 
 type Row=Record<string,any>;
@@ -36,7 +37,6 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
    saveAppSettings:'settings',
   } as Record<string,string>)[action] || '';
   if(entityCollection) {
-   const {getAdminFirestore}=await import('../../../firebase/firestore');
    const {doc,getDocFromServer}=await import('firebase/firestore');
    const db=await getAdminFirestore(config);
    const snap=await getDocFromServer(doc(db,entityCollection,result.id));
@@ -48,17 +48,18 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
    acknowledged.readBackVerified=true;
   }
   if(action==='saveTuitionRateChange' || action==='saveStudent' && result.readBack?.length) {
-   const {getAdminFirestore}=await import('../../../firebase/firestore');
    const {doc,getDocFromServer}=await import('firebase/firestore');
    const db=await getAdminFirestore(config);
-   for(const item of result.readBack || []) {
-    const snap=await getDocFromServer(doc(db,item.path));
-    if(!snap.exists() || Object.entries(item.fields).some(([key,value])=>canonical(snap.get(key))!==canonical(value)))throw Object.assign(new Error('Chưa xác minh được mức học phí. Hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
+   const checks: Row[] = result.readBack || [];
+   for(let i=0; i<checks.length; i+=8) {
+    await Promise.all(checks.slice(i,i+8).map(async item => {
+     const snap=await getDocFromServer(doc(db,item.path));
+     if(!snap.exists() || Object.entries(item.fields).some(([key,value])=>canonical(snap.get(key))!==canonical(value)))throw Object.assign(new Error('Chưa xác minh được mức học phí. Hãy tải lại trước khi thao tác tiếp.'),{code:'functions/unavailable'});
+    }));
    }
    acknowledged.readBackVerified=true;
   }
   if(action==='setTuitionPeriodCollection') {
-   const {getAdminFirestore}=await import('../../../firebase/firestore');
    const {doc,getDocFromServer,collection,getDocsFromServer,query,limit,orderBy,documentId,startAfter}=await import('firebase/firestore');
    const db=await getAdminFirestore(config);
    const snap=await getDocFromServer(doc(db,'tuitionAccounts',payload.studentId,'periods',result.id));
@@ -75,7 +76,6 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
    acknowledged.period={...snap.data(),id:snap.id,adjustments};
   }
   if(action==='setTuitionAccountReview') {
-   const {getAdminFirestore}=await import('../../../firebase/firestore');
    const {doc,getDocFromServer}=await import('firebase/firestore');
    const db=await getAdminFirestore(config);
    const snap=await getDocFromServer(doc(db,'tuitionAccounts',payload.studentId));
@@ -95,7 +95,6 @@ const callable=async(config:FirebaseClientConfig,name:string,action:string,input
 };
 const expected=(body:Row)=>{const value=Number(body.expectedVersion??body.version);return Number.isInteger(value)&&value>=0?value:undefined;};
 const financeWriteReadBack = async (config:FirebaseClientConfig, collection:string, result:Row) => {
- const {getAdminFirestore} = await import('../../../firebase/firestore');
  const {doc,getDocFromServer} = await import('firebase/firestore');
  const db=await getAdminFirestore(config);
  const snapshot=await getDocFromServer(doc(db,collection,result.id));
@@ -128,13 +127,13 @@ const schedules=(body:Row)=>[body.Buoi1,body.Buoi2,body.Buoi3].filter(Boolean).m
 
 export function createAdminWriteBridge(config:FirebaseClientConfig){return async(body:Row)=>{const send=(...args:Parameters<typeof callable>)=>{args[6]=body.requestId;return callable(...args);};const action=String(body.action||'');
  if(['saveHS','updateHS'].includes(action))return send(config,'trainingWrite','saveStudent',{...body,id:body.id||body.studentCode},expected(body));
- if(action==='deleteHS')return send(config,'trainingWrite','deactivateStudent',{id:body.id},body.expectedVersion,'Ngừng học từ giao diện Admin');
+ if(action==='deleteHS')return send(config,'trainingWrite','deactivateStudent',{id:body.id,endDate:body.endDate},body.expectedVersion,String(body.reason||'').trim()||'Ngừng học từ giao diện Admin');
  if(['saveTeacher','updateTeacher'].includes(action))return send(config,'trainingWrite','saveTeacher',{...body,id:body.id||body.MaGV,name:body.name||body.HoTen},expected(body));
  if(action==='deleteTeacher')return send(config,'trainingWrite','deactivateTeacher',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
  if(['saveClass','updateClass'].includes(action))return send(config,'trainingWrite','saveClass',{...body,id:body.MaLop,name:body.TenLop,grade:body.Khoi,teacherId:body.MaGV,branch:body.CoSo,defaultTuition:body.HocPhiMacDinh,schedule:Array.isArray(body.schedule)?body.schedule:schedules(body)},expected(body));
  if(['previewTuitionRateChange','saveTuitionRateChange'].includes(action))return send(config,'financeWrite',action,{scope:body.scope,targetId:body.targetId,mode:body.mode,amount:body.amount,notBefore:body.notBefore,...(body.previewToken?{previewToken:body.previewToken}:{})},expected(body));
  if(action==='deleteClass')return send(config,'trainingWrite','deactivateClass',{id:body.id},body.expectedVersion,'Ngừng hoạt động từ giao diện Admin');
- if(action==='transferStudents')return send(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate},undefined,'Chuyển lớp từ giao diện Admin');
+ if(action==='transferStudents')return send(config,'trainingWrite','transferStudents',{studentIds:(body.students||[]).map((s:Row)=>s.id),targetClassId:body.targetClassId,transferDate:body.transferDate,transferOpenTuition:body.transferOpenTuition !== false},undefined,'Chuyển lớp từ giao diện Admin');
  if(['saveDiary','updateDiary'].includes(action))return send(config,'operationsWrite','saveLesson',{...body,id:body.originalId,classId:body.classId,teacherId:body.teacherId||body.maGV,startTime:normalizeAdminTime(body.caDay),businessDate:body.date,scheduleOccurrenceId:body.scheduleOccurrenceId,shiftId:body.shiftId,attendanceState:body.attendanceState,attendanceStateReason:body.attendanceStateReason,attendanceList:body.attendanceList},expected(body));
  if(action==='savePayment')return send(config,'financeWrite','savePayment',{...body,id:body.soCT,receiptNumber:body.soCT,studentId:body.maHS,classId:body.maLop,tuitionCycleId:body.tuitionCycleId,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,tuitionMonth:body.thangHP,tuitionYear:body.namHP,amount:body.soTien,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description||body.dienGiai,note:body.note||body.ghiChu},expected(body));
  if(action==='updatePayment')return send(config,'financeWrite','updatePayment',{id:body.soCT,receiptNumber:body.soCT,tuitionPeriodId:body.tuitionPeriodId,paidDate:body.date,amount:body.soTien,method:body.method,payerName:body.nguoiNop,collectorName:body.nguoiThu,description:body.description??body.dienGiai,note:body.note??body.ghiChu},expected(body));

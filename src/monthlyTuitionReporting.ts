@@ -1,5 +1,6 @@
 import type { Expense, Payment, Student, TuitionAgreementRecord, TuitionPeriodRecord } from './types';
 import { getTuitionPeriodMonth } from './monthlyTuition';
+import periodState from '../functions/src/finance/tuitionPeriodState';
 
 export type TuitionAsOfAdjustment = { amountDelta?: number; effectiveDate?: string; status?: string; type?: string };
 export type TuitionAsOfPeriod = TuitionPeriodRecord & {
@@ -43,15 +44,7 @@ export type TuitionAsOfReport = {
   periodsNeedingHistoryReview: number;
 };
 
-const isoDate = (value: unknown): string => {
-  const raw = String(value ?? '').trim();
-  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(raw)?.[1];
-  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
-  const date = iso || (dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : '');
-  if (!date) return '';
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : '';
-};
+const { tuitionDate: isoDate, tuitionWindow, tuitionStatus } = periodState;
 
 const confirmed = (status: unknown) => !status || ['confirmed', 'active', 'paid', 'đã thu', 'đã chi'].includes(String(status).trim().toLocaleLowerCase('vi'));
 
@@ -103,6 +96,7 @@ export function buildTuitionAsOfReport(args: {
 }): TuitionAsOfReport {
   const asOf = isoDate(args.asOfDate);
   const studentById = new Map(args.students.map(student => [student.id, student]));
+  const agreementById = new Map(args.agreements.map(item => [item.id, item]));
   const periodKey = (studentId: unknown, periodId: unknown) => `${String(studentId ?? '')}/${String(periodId ?? '')}`;
   const paymentById = new Map(args.payments.map(payment => [payment.id, payment]));
   const paidByPeriod = new Map<string, number>();
@@ -130,8 +124,8 @@ export function buildTuitionAsOfReport(args: {
       const start = isoDate(period.periodStart);
       const businessMonth = getTuitionPeriodMonth(period);
       const student = studentById.get(period.studentId);
-      const enrollmentStart = isoDate(student?.startDate);
-      const enrollmentEnd = isoDate(student?.endDate);
+      const agreement = agreementById.get(period.agreementId);
+      const window = tuitionWindow(period, student, agreement?.studentId === period.studentId ? agreement : undefined);
       // Frozen monthly billing wins over compatibility metadata from old cycles.
       const initialDue = Number(period.originalAmountDue ?? period.amountDue ?? 0);
       const periodAdjustments = period.adjustments || [];
@@ -142,19 +136,16 @@ export function buildTuitionAsOfReport(args: {
       const refunded = Math.max(0, refundedByPeriod.get(key) || 0);
       const className = period.className || period.classId || '';
       const confirmedNoCollection = amountDue <= 0;
-      const outsideEnrollment = !confirmedNoCollection && Boolean((enrollmentStart && start < enrollmentStart) || (enrollmentEnd && start > enrollmentEnd));
-      const historyNeedsReview = Boolean((period.adjustmentReason && !periodAdjustments.length) || periodAdjustments.some(item => confirmed(item.status) && !isoDate(item.effectiveDate)));
-      const requiresReview = !confirmedNoCollection && (historyNeedsReview || period.status === 'reviewRequired' || outsideEnrollment || Boolean(enrollmentStart && start < enrollmentStart)
-        || Boolean(enrollmentEnd && enrollmentEnd < isoDate(period.periodEndExclusive)));
+      const outsideEnrollment = !confirmedNoCollection && window.outsideEnrollment;
+      const currentDue = initialDue + periodAdjustments.filter(item => confirmed(item.status))
+        .reduce((sum, item) => sum + Number(item.amountDelta || 0), 0);
+      const historyNeedsReview = Boolean((period.adjustmentReason && !periodAdjustments.length)
+        || (period.originalAmountDue != null && currentDue !== Number(period.amountDue))
+        || periodAdjustments.some(item => confirmed(item.status) && !isoDate(item.effectiveDate)));
+      const requiresReview = !confirmedNoCollection && (historyNeedsReview || period.status === 'reviewRequired' || window.needsReview);
       const balance = Math.max(0, amountDue - paid + refunded);
       const overpayment = Math.max(0, paid - refunded - amountDue);
-      const status: TuitionAsOfRow['status'] = period.status === 'cancelled' ? 'cancelled'
-        : amountDue <= 0 ? 'waived'
-          : requiresReview ? 'reviewRequired'
-            : asOf < start ? 'upcoming'
-              : balance <= 0 ? 'paid'
-                : isoDate(period.dueDate || period.periodEndExclusive) <= asOf ? 'overdue'
-                  : paid - refunded > 0 ? 'partial' : 'unpaid';
+      const status = tuitionStatus(period, asOf, amountDue, paid - refunded, requiresReview);
       return {
         studentId: period.studentId,
         periodId: period.id,
@@ -178,7 +169,7 @@ export function buildTuitionAsOfReport(args: {
     });
 
   const studentsWithoutAgreement = args.students.filter(student => {
-    if (student.status !== 'active' || (isoDate(student.startDate) && isoDate(student.startDate) > asOf) || (isoDate(student.endDate) && isoDate(student.endDate) < asOf)) return false;
+    if (student.status !== 'active' || (isoDate(student.startDate) && isoDate(student.startDate) > asOf) || (isoDate(student.endDate) && isoDate(student.endDate) <= asOf)) return false;
     return !args.agreements.some(agreement => agreement.studentId === student.id
       && Boolean(isoDate(agreement.effectiveFrom)) && isoDate(agreement.effectiveFrom) <= asOf
       && (!isoDate(agreement.effectiveUntil) || isoDate(agreement.effectiveUntil) > asOf));

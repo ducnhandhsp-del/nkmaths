@@ -1,3 +1,5 @@
+import periodState from '../functions/src/finance/tuitionPeriodState';
+
 export type TuitionAgreement = {
   rateScope?: 'class' | 'student';
   rateSource?: string;
@@ -34,11 +36,7 @@ export type TuitionPeriod = {
 };
 
 export function normalizeBusinessDate(value: unknown): string {
-  const raw = String(value ?? '').trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (iso) return raw;
-  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
-  return dmy ? `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}` : '';
+  return periodState.tuitionDate(value);
 }
 
 export function addMonthsAtAnchor(anchorDate: string, monthOffset: number): string {
@@ -59,8 +57,10 @@ export function periodIdFromStart(periodStart: string): string {
 export function agreementPeriodAt(agreement: TuitionAgreement, date: string): { start: string; endExclusive: string; ordinal: number } | null {
   const effective = normalizeBusinessDate(agreement.effectiveFrom);
   const target = normalizeBusinessDate(date);
-  if (!effective || !target || target < effective) return null;
+  const until = normalizeBusinessDate(agreement.effectiveUntil);
+  if (!effective || !target || target < effective || (until && target >= until)) return null;
   const anchorDay = Number(agreement.anchorDay) || Number(effective.slice(-2));
+  if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) return null;
   const [startYear, startMonth] = effective.split('-').map(Number);
   const [targetYear, targetMonth] = target.split('-').map(Number);
   let monthOffset = (targetYear - startYear) * 12 + targetMonth - startMonth;
@@ -73,7 +73,7 @@ export function agreementPeriodAt(agreement: TuitionAgreement, date: string): { 
   while (monthOffset > 0 && anchoredDate(monthOffset) > target) monthOffset -= 1;
   const start = monthOffset === 0 ? effective : anchoredDate(monthOffset);
   const endExclusive = anchoredDate(monthOffset + 1);
-  if (target < start || target >= endExclusive) return null;
+  if (target < start || target >= endExclusive || (until && endExclusive > until)) return null;
   return { start, endExclusive, ordinal: monthOffset + 1 };
 }
 
@@ -107,13 +107,8 @@ export function getTuitionPeriodMonth(period: Pick<TuitionPeriod, 'periodEndExcl
 
 export function getTuitionPeriodStatus(period: TuitionPeriod, asOf = new Date()): TuitionPeriod['status'] {
   if (period.status === 'cancelled' || period.status === 'waived' || period.status === 'reviewRequired') return period.status;
-  const balance = Math.max(0, Number(period.amountDue || 0) - Number(period.amountPaid || 0) + Number(period.refundedAmount || 0));
-  const today = `${asOf.getFullYear()}-${String(asOf.getMonth() + 1).padStart(2, '0')}-${String(asOf.getDate()).padStart(2, '0')}`;
-  if (Number(period.amountDue) <= 0) return 'waived';
-  if (balance <= 0) return 'paid';
-  if (today < normalizeBusinessDate(period.periodStart)) return 'upcoming';
-  if (today >= normalizeBusinessDate(period.periodEndExclusive)) return 'overdue';
-  return Number(period.amountPaid || 0) > 0 ? 'partial' : 'unpaid';
+  return periodState.tuitionStatus(period, periodState.tuitionDay(asOf), Number(period.amountDue || 0),
+    Number(period.amountPaid || 0) - Number(period.refundedAmount || 0));
 }
 
 export function referenceAttendanceCount(

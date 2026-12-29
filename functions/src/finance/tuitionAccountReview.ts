@@ -29,7 +29,7 @@ export async function executeTuitionAccountReview(db: Firestore, actor: Actor, r
       const before = account.get('review') || {};
       if (Number(before.version || 1) !== command.expectedVersion || currentKey !== snapshotKey) throw new HttpsError('aborted', 'Hồ sơ đã thay đổi. Tải lại để kiểm tra.');
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-      if (decision === 'checked' && hasConfirmedTuitionDebt(rows(periods.docs), today)) throw new HttpsError('failed-precondition', 'Vẫn có khoản cần thu. Hãy xử lý từng kỳ trước.');
+      if (decision === 'checked' && hasConfirmedTuitionDebt(rows(periods.docs), today, student.data(), rows(agreements.docs))) throw new HttpsError('failed-precondition', 'Vẫn có khoản cần thu. Hãy xử lý từng kỳ trước.');
       const review = { status: decision, snapshotKey: currentKey, version: Number(before.version || 1) + 1, checkedBy: actor.uid,
         checkedByName: String(checker.get('displayName') || checker.get('name') || checker.get('email') || 'Quản trị viên'), checkedAt: Timestamp.now() };
       transaction.set(ref, { ...(!account.exists ? { studentId } : {}), review }, { merge: true });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { endRentalSlot, reconcileRentalMonth } from './service';
+import { endRentalSlot, rebuildRentalPeriods, reconcileRentalMonth } from './service';
 import type { Actor } from '../shared/contracts';
 
 async function main() {
@@ -21,7 +21,13 @@ async function main() {
     await db.doc(`rentalPeriods/${id}_2026-07`).set({ ...base, monthKey: '2026-07', startDate: '2026-07-01', endDate: '2026-07-31', dueDate: '2026-07-30', frozen: true, amountPaid: 480000, balance: 0, status: 'paid', paymentId: 'old-payment' });
     await db.doc(`rentalPeriods/${id}_2026-08`).set({ ...base, monthKey: '2026-08', startDate: '2026-08-01', endDate: '2026-08-31', dueDate: '2026-08-27' });
     await db.doc(`rentalPeriods/${id}_2026-09`).set({ ...base, monthKey: '2026-09', startDate: '2026-09-01', endDate: '2026-09-30', dueDate: '2026-09-29' });
-    await db.doc(`rentalPeriods/${id}-other_2026-09`).set({ ...base, slotId: `${id}-other`, monthKey: '2026-09', startDate: '2026-09-01', endDate: '2026-09-30', dueDate: '2026-09-29', amountDue: 120000, balance: 120000, plannedSessions: 2 });
+    // The second period needs a real parent and two billable sessions for reconciliation.
+    const other = db.doc(`rentalSlots/${id}-other`);
+    await other.set({ ...slot, id: other.id, startDate: '2026-09-01', endDate: '2026-09-03' });
+    for (const weekday of [2, 4]) await other.collection('scheduleRules').doc('r-' + weekday).set({
+      version: 1, slotId: other.id, weekday, startTime: '11:00', endTime: '12:30', activeFrom: '2026-09-01',
+    });
+    await rebuildRentalPeriods(db, actor, { requestId: randomUUID(), monthKey: '2026-09', slotId: other.id });
     const input = { requestId: randomUUID(), slotId: id, expectedVersion: 1, endDate: '2026-08-15', reason: 'Ngừng thuê' };
     await assert.rejects(endRentalSlot(db, actor, { ...input, requestId: randomUUID(), expectedVersion: 9 }));
     assert.equal((await db.doc(`rentalPeriods/${id}_2026-09`).get()).get('amountDue'), 480000);
@@ -44,4 +50,3 @@ async function main() {
   } finally { await deleteApp(app); }
 }
 void main().catch(error => { console.error(error); process.exitCode = 1; });
-

@@ -19,3 +19,16 @@ assert.equal(hasConfirmedTuitionDebt([{ ...future, status: 'paid', amountPaid: 0
 const periods = [{ ...future, id: 'b' }, { ...future, id: 'a' }];
 assert.equal(tuitionReviewSnapshot(student, periods, [], []), tuitionReviewSnapshot(student, periods.slice().reverse(), [], []));
 console.log('tuition account review state tests passed');
+
+const enrollment = { ...student, startDate: '2026-09-01', endDate: '2026-10-10' };
+const open = { ...future, periodStart: '2026-09-01', periodEndExclusive: '2026-10-01', status: 'unpaid' };
+assert.equal(hasConfirmedTuitionDebt([open], '2026-11-01', enrollment), true);
+for (const change of [{ periodStart: '2026-08-01' }, { periodStart: '2026-10-10' },
+  { periodEndExclusive: '2026-11-01' }, { periodStart: '' }, { reviewRequired: true }]) {
+  const items = [{ ...open, ...change }];
+  assert.equal(hasConfirmedTuitionDebt(items, '2026-11-01', enrollment), false, JSON.stringify(change));
+  assert.equal(tuitionReviewIsValid(review, key, items, '2026-11-01', enrollment), true);
+}
+const closed = { id: 'A', effectiveFrom: '2026-09-01', effectiveUntil: '2026-09-15' };
+assert.notEqual(tuitionReviewSnapshot(student, [], [closed], []),
+  tuitionReviewSnapshot(student, [], [{ ...closed, effectiveUntil: '2026-10-01' }], []));

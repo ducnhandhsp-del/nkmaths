@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
 import toast from 'react-hot-toast';
 import { receiptHistoryTitle } from './receiptHistory';
-import html2canvas from 'html2canvas';
 import { Save, DollarSign, Download, TrendingDown, Pencil, ReceiptText, Trash2 } from 'lucide-react';
 import { fmtVND, formatDate, toInputDate, localDateStr, normalizePaymentMethod, fixVietnameseText, compareClassCode, digitsOnlyPhone, normalizeClassCode, parseDMY } from './helpers';
 import { getClassTuition, getPaymentCollectorName, getPaymentTuitionPeriod, getTuitionAccountState, isConfirmedPayment, tuitionCycleIdFromOrdinal, tuitionCycleOrdinal } from './measures';
@@ -69,6 +68,7 @@ export const saveDocumentPng = async (node: HTMLElement | null, filename: string
     node.style.width = `${exportWidth}px`;
     node.style.maxWidth = 'none';
     await waitForDocumentAssets(node);
+    const { default: html2canvas } = await import('html2canvas');
     const canvas = await html2canvas(node, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false, width: node.scrollWidth, height: node.scrollHeight, windowWidth: node.scrollWidth, windowHeight: node.scrollHeight });
     if (!canvas.width || !canvas.height) throw new Error('Ảnh chứng từ tạo ra không có nội dung.');
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png', 1));
@@ -554,7 +554,7 @@ export function PaymentFormModal({
     const maLop = String(form.maLop || selectedStudent?.classId || '').trim();
     const nguoiThu = editingPayment?.status === 'confirmed' ? String(form.nguoiThu ?? '').trim() : String(form.nguoiThu || selectedStudent?.teacher || teacherOf(selectedClass) || '').trim();
     try {
-      await onSave({ ...form, maHS, maLop, MaLop: maLop, classId: maLop, ...(monthlyPeriod || editingPayment?.status === 'confirmed' ? {} : { tuitionCycleId: intendedCycle!.cycleId }), nguoiThu, collector: nguoiThu });
+      await onSave({ ...form, expectedPeriodVersion: studentPeriods.find(period => period.id === form.tuitionPeriodId)?.version, maHS, maLop, MaLop: maLop, classId: maLop, ...(monthlyPeriod || editingPayment?.status === 'confirmed' ? {} : { tuitionCycleId: intendedCycle!.cycleId }), nguoiThu, collector: nguoiThu });
       onClose();
     } catch {
       // Domain layer đã hiển thị lỗi; giữ modal và dữ liệu để người dùng thử lại.

@@ -1,15 +1,8 @@
-import { localDateStr } from './helpers';
+import periodState from '../functions/src/finance/tuitionPeriodState';
 import { buildTuitionAsOfReport, type TuitionAsOfRow } from './monthlyTuitionReporting';
 import type { Expense, Payment, Student, TuitionAgreementRecord } from './types';
 const businessDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Saigon', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-
-/** Debt UI only: missing setup alone is not evidence of a financial obligation. */
-export const hasActionableFinanceReview = (rows: TuitionAsOfRow[]) => rows.some(row =>
-  row.status !== 'cancelled' && (
-    row.overpayment > 0
-    || (row.requiresReview && !row.outsideEnrollment && row.balance > 0 && row.amountDue > 0)
-  ));
 /** One scope for table, counts, KPIs and exports. Monthly periods only. */
 export function buildFinanceDebtScope(args: {
   month: string;
@@ -20,7 +13,7 @@ export function buildFinanceDebtScope(args: {
   payments: Payment[];
   expenses: Expense[];
 }) {
-  const today = args.today || localDateStr();
+  const today = args.today || periodState.tuitionDay();
   const [month, year] = args.month.split('/').map(Number);
   const lastDay = month && year ? new Date(year, month, 0).getDate() : 0;
   const endOfMonth = month && year ? `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` : today;
@@ -49,17 +42,19 @@ export function buildFinanceDebtScope(args: {
   }
   const historicalPeriods = args.periods.map(period => historicalReview.has(`${period.studentId}/${period.id}`)
     ? { ...period, status: 'reviewRequired' as const } : period);
-  const report = buildTuitionAsOfReport({ ...args, periods: historicalPeriods, asOfDate });
-  const rows = report.rows.filter(row => !args.month || (
-    Number(row.periodStart.slice(5, 7)) === month && Number(row.periodStart.slice(0, 4)) === year
-  ));
+  const selectedPeriods = !args.month ? historicalPeriods : historicalPeriods.filter(period => {
+    const start = periodState.tuitionDate(period.periodStart);
+    return Number(start.slice(5, 7)) === month && Number(start.slice(0, 4)) === year;
+  });
+  const report = buildTuitionAsOfReport({ ...args, periods: selectedPeriods, asOfDate });
+  const { rows } = report;
   const rowsByStudent = new Map<string, TuitionAsOfRow[]>();
   for (const row of rows) {
     const group = rowsByStudent.get(row.studentId) || [];
     group.push(row);
     rowsByStudent.set(row.studentId, group);
   }
-  const liveReport = asOfDate === today ? report : buildTuitionAsOfReport({ ...args, asOfDate: today });
+  const liveReport = !args.month && asOfDate === today ? report : buildTuitionAsOfReport({ ...args, asOfDate: today });
   const liveByPeriod = new Map(liveReport.rows.map(row => [`${row.studentId}/${row.periodId}`, row]));
   return { asOfDate, rows, rowsByStudent, liveByPeriod, report };
 }
@@ -67,3 +62,10 @@ export function buildFinanceDebtScope(args: {
 export const isCollectibleDebt = (row: TuitionAsOfRow) => !row.requiresReview
   && !row.outsideEnrollment && row.balance > 0
   && ['unpaid', 'partial', 'overdue'].includes(row.status);
+
+/** Debt UI only: missing setup alone is not evidence of a financial obligation. */
+export const hasActionableFinanceReview = (rows: TuitionAsOfRow[]) => rows.some(row =>
+  row.status !== 'cancelled' && (
+    row.overpayment > 0
+    || (row.requiresReview && !row.outsideEnrollment && row.balance > 0 && row.amountDue > 0)
+  ));

@@ -40,6 +40,10 @@ const overlapping: RentalScheduleRule = { ...tuesdayMorning, id: 'overlap', star
 const adjacent: RentalScheduleRule = { ...tuesdayMorning, id: 'adjacent', startTime: '10:45', endTime: '12:00' };
 assert.equal(rulesConflict(tuesdayMorning, overlapping), true);
 assert.equal(rulesConflict(tuesdayMorning, adjacent), false);
+const shortWindow = { ...overlapping, activeFrom: '2026-06-03', activeTo: '2026-06-08' };
+assert.equal(rulesConflict(tuesdayMorning, shortWindow), false, 'Wed–Mon contains no Tuesday');
+assert.equal(rulesConflict(tuesdayMorning, { ...shortWindow, activeTo: '2026-06-09' }), true, 'last service date counts');
+assert.equal(rulesConflict(tuesdayMorning, { ...adjacent, startTime: '10:44' }), true, 'one minute overlap');
 assert.deepEqual(findRuleConflict([overlapping], [{ slotId: 'other', slotName: 'Other', status: 'active', rules: [tuesdayMorning] }]), {
   slotId: 'other', slotName: 'Other', candidateRuleId: 'overlap', existingRuleId: 'rule-1',
 });

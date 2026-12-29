@@ -5,6 +5,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor } from '../shared/contracts';
 import { runIdempotentCommand } from '../shared/idempotency';
+import { documentKey, invalidInput, numericInput } from '../shared/writeValidation';
 import { requireDomainWritesEnabled } from '../shared/mutations';
 import {
   RENTAL_CALCULATION_VERSION,
@@ -15,8 +16,10 @@ import {
   assertMonthKey,
   calculateRentalPeriod,
   findRuleConflict,
+  monthBounds,
   normalizePhone,
   normalizedText,
+  rulesConflict,
   type FrozenRentalPeriod,
   type RentalPeriodCalculation,
   type RentalScheduleRule,
@@ -80,7 +83,16 @@ const todayInVietnam = (): string => new Intl.DateTimeFormat('en-CA', {
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : {};
 
+function versionInput(value: unknown): number {
+  if (!Number.isSafeInteger(value) || Number(value) < 1) invalidInput('expectedVersion');
+  return Number(value);
+}
+
 function knownKeys(value: Record<string, unknown>, allowed: string[]): void {
+  for (const key of allowed) {
+    if (['expectedVersion', 'schedules', 'payload', 'weekday'].includes(key)) continue;
+    if (value[key] != null && typeof value[key] !== 'string') invalidInput(key);
+  }
   const unknown = Object.keys(value).filter(key => !allowed.includes(key));
   if (unknown.length) throw new HttpsError('invalid-argument', `Trường không hỗ trợ: ${unknown.join(', ')}.`);
 }
@@ -89,8 +101,6 @@ function errorCode(error: unknown): never {
   if (error instanceof HttpsError) throw error;
   const message = error instanceof Error ? error.message : 'Lỗi Thuê phòng.';
   if (message === 'VERSION_CONFLICT') throw new HttpsError('aborted', 'Dữ liệu đã thay đổi, vui lòng tải lại.');
-  if (message === 'IDEMPOTENCY_CONFLICT') throw new HttpsError('already-exists', 'requestId đã được dùng cho payload khác.');
-  if (message === 'COMMAND_IN_PROGRESS') throw new HttpsError('aborted', 'Yêu cầu đang được xử lý.');
   throw new HttpsError('failed-precondition', message);
 }
 
@@ -102,7 +112,7 @@ function parseSchedules(raw: unknown, activeFrom: string): RentalScheduleRule[] 
     return {
       id: randomUUID(),
       version: 1,
-      weekday: Number(source.weekday) as RentalScheduleRule['weekday'],
+      weekday: numericInput(source.weekday, 'Thứ') as RentalScheduleRule['weekday'],
       startTime: String(source.startTime || '').trim(),
       endTime: String(source.endTime || '').trim(),
       activeFrom,
@@ -135,7 +145,7 @@ function normalizePayload(raw: unknown): {
     phone: normalizePhone(payload.renterPhone),
     startDate,
     endDate,
-    pricePlanId: normalizedText(payload.pricePlanId, 'Bảng giá', 80, true),
+    pricePlanId: documentKey(normalizedText(payload.pricePlanId, 'Bảng giá', 80, true), 'Bảng giá'),
     note: normalizedText(payload.note, 'Ghi chú', 500),
     schedules: rules.map(({ weekday, startTime, endTime }) => ({ weekday, startTime, endTime })),
   };
@@ -174,7 +184,19 @@ async function readPricePlan(transaction: Transaction, db: Firestore, id: string
   return { id: snapshot.id, name: String(data.name), unitPrice, airConditioning: data.airConditioning === true, durationMinutes: Number(data.durationMinutes), status: 'active', order: Number(data.order || 0) };
 }
 
+// Rule versions can be open-ended even though the rental itself is finite.
+// Clip only the comparison, never the stored schedule history.
+function boundedRules(rules: RentalScheduleRule[], start: string, end: string): RentalScheduleRule[] {
+  return rules.map(rule => ({
+    ...rule, activeFrom: rule.activeFrom < start ? start : rule.activeFrom,
+    activeTo: !rule.activeTo || rule.activeTo > end ? end : rule.activeTo,
+  })).filter(rule => rule.activeFrom <= rule.activeTo);
+}
+
 async function conflictCandidates(transaction: Transaction, db: Firestore, weekdays: number[]): Promise<Array<{ slotId: string; slotName: string; status: RentalSlotStatus; rules: RentalScheduleRule[] }>> {
+  // All writers adding intervals for this room must contend on the same
+  // document, even when the query initially returns no matching rules.
+  await transaction.get(db.doc('uniqueKeys/rentalSchedule'));
   const unique = [...new Set(weekdays)];
   const snapshot = await transaction.get(db.collectionGroup('scheduleRules').where('weekday', 'in', unique));
   const bySlot = new Map<string, { slotId: string; slotName: string; status: RentalSlotStatus; rules: RentalScheduleRule[] }>();
@@ -186,7 +208,19 @@ async function conflictCandidates(transaction: Transaction, db: Firestore, weekd
     item.rules.push(ruleFromData(document.id, data));
     bySlot.set(slotId, item);
   }
+  const parents = bySlot.size ? await transaction.getAll(...[...bySlot.keys()].map(id => db.collection('rentalSlots').doc(id))) : [];
+  for (const parent of parents) {
+    if (!parent.exists) continue;
+    const item = bySlot.get(parent.id)!;
+    // An ended slot still occupied the room through its inclusive last day.
+    item.status = parent.get('status') === 'inactive' ? 'inactive' : 'active';
+    item.rules = boundedRules(item.rules, parent.get('startDate'), parent.get('endDate'));
+  }
   return [...bySlot.values()];
+}
+
+function markScheduleChange(transaction: Transaction, db: Firestore, now: Timestamp): void {
+  transaction.set(db.doc('uniqueKeys/rentalSchedule'), { entityId: RENTAL_ROOM_NAME, createdAt: now });
 }
 
 function ruleDocument(slot: RentalSlotDocument, rule: RentalScheduleRule): Record<string, unknown> {
@@ -233,7 +267,7 @@ export async function createRentalSlot(db: Firestore, actor: Actor, raw: unknown
         const pricePlan = await readPricePlan(transaction, db, payload.pricePlanId);
         const rules = parseSchedules(payload.schedules, payload.startDate);
         const candidates = await conflictCandidates(transaction, db, rules.map(rule => rule.weekday));
-        const conflict = findRuleConflict(rules, candidates);
+        const conflict = findRuleConflict(boundedRules(rules, payload.startDate, payload.endDate), candidates);
         if (conflict) throw new Error(`Trùng lịch phòng với ${conflict.slotName}.`);
         const id = randomUUID();
         const now = Timestamp.now();
@@ -244,6 +278,7 @@ export async function createRentalSlot(db: Firestore, actor: Actor, raw: unknown
           unitPrice: pricePlan.unitPrice, airConditioning: pricePlan.airConditioning, status: 'active', note: payload.note,
           scheduleRuleCount: rules.length as 2 | 3, createdAt: now, createdBy: actor.uid, updatedAt: now, updatedBy: actor.uid,
         };
+        markScheduleChange(transaction, db, now);
         transaction.create(db.doc(`rentalSlots/${id}`), slot);
         for (const rule of rules) transaction.create(db.doc(`rentalSlots/${id}/scheduleRules/${rule.id}`), ruleDocument(slot, rule));
         return { entityId: id, result: publicSlot(slot, rules), audit: { changedFields: ['slot', 'scheduleRules'] } };
@@ -257,8 +292,8 @@ export async function updateRentalSlot(db: Firestore, actor: Actor, raw: unknown
     const request = record(raw);
     knownKeys(request, ['requestId', 'slotId', 'expectedVersion', 'effectiveFrom', 'payload']);
     const requestId = String(request.requestId || '');
-    const id = String(request.slotId || '');
-    const expectedVersion = Number(request.expectedVersion);
+    const id = documentKey(request.slotId, 'Mã suất thuê');
+    const expectedVersion = versionInput(request.expectedVersion);
     const effectiveFrom = assertBusinessDate(String(request.effectiveFrom || ''), 'effectiveFrom');
     const payload = normalizePayload(request.payload);
     return await runIdempotentCommand({
@@ -269,12 +304,19 @@ export async function updateRentalSlot(db: Firestore, actor: Actor, raw: unknown
         if (!slotSnapshot.exists) throw new Error('Không tìm thấy suất thuê.');
         const old = slotSnapshot.data() as RentalSlotDocument;
         if (old.version !== expectedVersion) throw new Error('VERSION_CONFLICT');
+        if (old.status !== 'active') throw new Error('Chỉ sửa lịch của suất đang hoạt động.');
+        if (effectiveFrom < payload.startDate) throw new Error('Ngày áp dụng trước ngày bắt đầu mới.');
         if (effectiveFrom < old.startDate || effectiveFrom > payload.endDate) throw new Error('Ngày hiệu lực không nằm trong thời hạn suất thuê.');
         const rulesSnapshot = await transaction.get(slotRef.collection('scheduleRules'));
+        const currentRules = rulesSnapshot.docs.map(d => ruleFromData(d.id, d.data()));
+        validateScheduleRules(currentRules, old.scheduleRuleCount);
+        if (currentRules.some(rule => rule.activeFrom > effectiveFrom || (rule.activeTo && rule.activeTo >= effectiveFrom))) {
+          throw new Error('Đã có phiên bản lịch sau ngày áp dụng. Cần rà lịch trước khi sửa.');
+        }
         const pricePlan = await readPricePlan(transaction, db, payload.pricePlanId);
         const newRules = parseSchedules(payload.schedules, effectiveFrom);
         const candidates = await conflictCandidates(transaction, db, newRules.map(rule => rule.weekday));
-        const conflict = findRuleConflict(newRules, candidates, id);
+        const conflict = findRuleConflict(boundedRules(newRules, effectiveFrom, payload.endDate), candidates, id);
         if (conflict) throw new Error(`Trùng lịch phòng với ${conflict.slotName}.`);
         const now = Timestamp.now();
         const next: RentalSlotDocument = {
@@ -283,9 +325,25 @@ export async function updateRentalSlot(db: Firestore, actor: Actor, raw: unknown
           pricePlanId: pricePlan.id, unitPrice: pricePlan.unitPrice, airConditioning: pricePlan.airConditioning,
           note: payload.note, scheduleRuleCount: newRules.length as 2 | 3, updatedAt: now, updatedBy: actor.uid,
         };
+        markScheduleChange(transaction, db, now);
         transaction.update(slotRef, next);
-        for (const document of rulesSnapshot.docs) {
-          if (!document.get('activeTo')) transaction.update(document.ref, { activeTo: addDays(effectiveFrom, -1), updatedAt: now, updatedBy: actor.uid });
+        const replaced = rulesSnapshot.docs.filter(d => !d.get('activeTo') && d.get('activeFrom') === effectiveFrom);
+        if (replaced.length) {
+          // There is no day on which this superseded version was effective.
+          // Keep the original documents outside the scheduleRules collection group.
+          transaction.create(db.collection('auditLogs').doc(), {
+            action: 'rental.supersedeRules', entityType: 'rentalSlots', entityId: id,
+            actorUid: actor.uid, requestId, occurredAt: now, resultCode: 'SUCCESS',
+            previousVersion: old.version, nextVersion: next.version,
+            before: replaced.map(d => ({ path: d.ref.path, data: d.data() })),
+            replacementIds: newRules.map(rule => rule.id),
+          });
+          for (const d of replaced) transaction.delete(d.ref);
+        }
+        for (const d of rulesSnapshot.docs) {
+          if (!d.get('activeTo') && d.get('activeFrom') < effectiveFrom) {
+            transaction.update(d.ref, { activeTo: addDays(effectiveFrom, -1), version: Number(d.get('version') || 0) + 1, updatedAt: now, updatedBy: actor.uid });
+          }
         }
         for (const rule of newRules) transaction.create(slotRef.collection('scheduleRules').doc(rule.id), ruleDocument(next, rule));
         return { entityId: id, result: publicSlot(next, newRules), audit: { changedFields: ['slot', 'scheduleRules'], previousVersion: old.version } };
@@ -299,8 +357,8 @@ export async function endRentalSlot(db: Firestore, actor: Actor, raw: unknown): 
     const request = record(raw);
     knownKeys(request, ['requestId', 'slotId', 'expectedVersion', 'endDate', 'reason']);
     const requestId = String(request.requestId || '');
-    const id = String(request.slotId || '');
-    const expectedVersion = Number(request.expectedVersion);
+    const id = documentKey(request.slotId, 'Mã suất thuê');
+    const expectedVersion = versionInput(request.expectedVersion);
     const endDate = assertBusinessDate(String(request.endDate || ''), 'endDate');
     const reason = normalizedText(request.reason, 'Lý do', 300, true);
     return await runIdempotentCommand({
@@ -326,14 +384,12 @@ export async function endRentalSlot(db: Firestore, actor: Actor, raw: unknown): 
           if (Number(data.amountPaid || 0) !== 0 || data.paymentId) throw new Error('Kỳ đã thu chưa được đóng băng; cần đối chiếu trước khi hủy.');
           const monthKey = assertMonthKey(String(data.monthKey));
           const calculation = calculateRentalPeriod({ slot: { ...slotCore(id, old), endDate, status: 'ended' }, rules, monthKey, today: todayInVietnam() });
-          changed.set(period.id, calculation ? periodDocument(calculation, data) : {
-            ...data, version: Number(data.version || 0) + 1, plannedSessions: 0, billableSessions: 0,
-            amountDue: 0, amountPaid: 0, balance: 0, status: 'paid', updatedAt: Timestamp.now(), computedAt: Timestamp.now(),
-          });
+          changed.set(period.id, calculation ? periodDocument(calculation, data) : clearedPeriod(data as RentalPeriodDocument));
           months.add(monthKey);
         }
         const summaries = new Map<string, ReturnType<typeof periodTotals>>();
         for (const monthKey of months) {
+          await transaction.get(db.doc('monthlySummaries/rental_' + monthKey));
           const monthPeriods = await transaction.get(db.collection('rentalPeriods').where('monthKey', '==', monthKey).limit(101));
           if (monthPeriods.size > 100) throw new Error('Tháng thuê có quá nhiều kỳ; cần đối chiếu riêng.');
           summaries.set(monthKey, periodTotals(monthPeriods.docs.map(item => changed.get(item.id) || item.data())));
@@ -359,31 +415,42 @@ function frozenFromPeriod(data: DocumentData): FrozenRentalPeriod | undefined {
   };
 }
 
+function clearedPeriod(data: RentalPeriodDocument): RentalPeriodDocument {
+  const now = Timestamp.now();
+  return { ...data, version: Number(data.version || 0) + 1, plannedSessions: 0, billableSessions: 0,
+    amountDue: 0, amountPaid: 0, balance: 0, status: 'paid', updatedAt: now, computedAt: now };
+}
+
 function periodDocument(calculation: RentalPeriodCalculation, existing?: DocumentData): RentalPeriodDocument {
   const now = Timestamp.now();
   const { occurrences: _occurrences, ...data } = calculation;
   return { schemaVersion: 1, version: Number(existing?.version || 0) + 1, ...data, computedAt: now, createdAt: existing?.createdAt || now, updatedAt: now };
 }
 
-async function rebuildInTransaction(transaction: Transaction, db: Firestore, monthKey: string, onlySlotId?: string): Promise<RentalPeriodDocument[]> {
-  const slotsQuery = onlySlotId ? db.collection('rentalSlots').where('id', '==', onlySlotId) : db.collection('rentalSlots').limit(20);
+async function rebuildInTransaction(transaction: Transaction, db: Firestore, monthKey: string, onlySlotId?: string): Promise<Array<{ ref: DocumentReference; document: RentalPeriodDocument }>> {
+  const slotsQuery = onlySlotId ? db.collection('rentalSlots').where('id', '==', onlySlotId) : db.collection('rentalSlots').limit(21);
   const slotsSnapshot = await transaction.get(slotsQuery);
+  if (onlySlotId && slotsSnapshot.empty) throw new Error('Không tìm thấy suất thuê cần tính lại.');
+  if (!onlySlotId && slotsSnapshot.size > 20) throw new Error('Có quá nhiều suất thuê; cần tính lại theo từng suất.');
   const pending: Array<{ ref: DocumentReference; document: RentalPeriodDocument }> = [];
   for (const slotSnapshot of slotsSnapshot.docs) {
     const rulesSnapshot = await transaction.get(slotSnapshot.ref.collection('scheduleRules'));
     const existingRef = db.doc(`rentalPeriods/${slotSnapshot.id}_${monthKey}`);
     const existing = await transaction.get(existingRef);
+    if (existing.get('frozen') === true) continue;
+    if (existing.get('paymentId') || Number(existing.get('amountPaid') || 0) !== 0) {
+      throw new Error('Kỳ đã thu chưa được đóng băng. Cần đối chiếu trước khi tính lại.');
+    }
     const calculation = calculateRentalPeriod({
       slot: slotCore(slotSnapshot.id, slotSnapshot.data()),
       rules: rulesSnapshot.docs.map(item => ruleFromData(item.id, item.data())),
-      monthKey, today: todayInVietnam(), frozen: existing.exists ? frozenFromPeriod(existing.data()!) : undefined,
+      monthKey, today: todayInVietnam(),
     });
-    if (!calculation) continue;
-    const document = periodDocument(calculation, existing.data());
+    if (!calculation && !existing.exists) continue;
+    const document = calculation ? periodDocument(calculation, existing.data()) : clearedPeriod(existing.data() as RentalPeriodDocument);
     pending.push({ ref: existingRef, document });
   }
-  for (const item of pending) transaction.set(item.ref, item.document);
-  return pending.map(item => item.document);
+  return pending;
 }
 
 export async function rebuildRentalPeriods(db: Firestore, actor: Actor, raw: unknown): Promise<unknown> {
@@ -396,10 +463,16 @@ export async function rebuildRentalPeriods(db: Firestore, actor: Actor, raw: unk
     return await runIdempotentCommand({
       db, actor, requestId, action: 'rental.rebuildPeriods', payload: { monthKey, slotId }, entityType: 'rentalPeriods',
       execute: async transaction => {
-        const periods = await rebuildInTransaction(transaction, db, monthKey, slotId || undefined);
-        const totals = periodTotals(periods);
+        await transaction.get(db.doc('monthlySummaries/rental_' + monthKey));
+        const pending = await rebuildInTransaction(transaction, db, monthKey, slotId || undefined);
+        const existing = await transaction.get(db.collection('rentalPeriods').where('monthKey', '==', monthKey).limit(101));
+        if (existing.size > 100) throw new Error('Tháng thuê có quá nhiều kỳ; cần đối chiếu riêng.');
+        const allPeriods = new Map(existing.docs.map(item => [item.id, item.data()]));
+        for (const item of pending) allPeriods.set(item.ref.id, item.document);
+        const totals = periodTotals([...allPeriods.values()]);
+        for (const item of pending) transaction.set(item.ref, item.document);
         transaction.set(db.doc(`monthlySummaries/rental_${monthKey}`), { schemaVersion: 1, domain: 'rental', monthKey, ...totals, calculationVersion: RENTAL_CALCULATION_VERSION, updatedAt: Timestamp.now() });
-        return { entityId: monthKey, result: { monthKey, rebuilt: periods.length, totals } };
+        return { entityId: monthKey, result: { monthKey, rebuilt: pending.length, totals } };
       },
     });
   } catch (error) { return errorCode(error); }
@@ -410,8 +483,8 @@ export async function collectRentalPeriod(db: Firestore, actor: Actor, raw: unkn
     const request = record(raw);
     knownKeys(request, ['requestId', 'periodId', 'expectedVersion', 'paidDate', 'method', 'note']);
     const requestId = String(request.requestId || '');
-    const periodId = String(request.periodId || '');
-    const expectedVersion = Number(request.expectedVersion);
+    const periodId = documentKey(request.periodId, 'Mã kỳ thuê');
+    const expectedVersion = versionInput(request.expectedVersion);
     const paidDate = assertBusinessDate(String(request.paidDate || ''), 'paidDate');
     const method = request.method === 'bank' ? 'bank' : request.method === 'cash' ? 'cash' : '';
     if (!method) throw new Error('Phương thức thanh toán không hợp lệ.');
@@ -424,7 +497,21 @@ export async function collectRentalPeriod(db: Firestore, actor: Actor, raw: unkn
         if (!periodSnapshot.exists) throw new Error('Không tìm thấy kỳ thuê.');
         const period = periodSnapshot.data()!;
         if (Number(period.version) !== expectedVersion) throw new Error('VERSION_CONFLICT');
-        if (Number(period.amountDue) <= 0 || Number(period.balance) <= 0 || period.paymentId) throw new Error('Kỳ thuê không còn số tiền cần thu.');
+        if (!Number.isSafeInteger(period.amountDue) || !Number.isSafeInteger(period.balance) || period.amountDue <= 0 || period.balance <= 0 || period.paymentId) throw new Error('Kỳ thuê không còn số tiền cần thu.');
+        if (period.amountPaid !== 0 || period.balance !== period.amountDue) throw new Error('Số dư kỳ thuê chưa khớp. Cần đối chiếu trước khi thu.');
+        if (period.frozen !== true) {
+          const slotRef = db.collection('rentalSlots').doc(period.slotId);
+          const slot = await transaction.get(slotRef);
+          const rules = await transaction.get(slotRef.collection('scheduleRules'));
+          const current = slot.exists && calculateRentalPeriod({
+            slot: slotCore(slot.id, slot.data()!), rules: rules.docs.map(d => ruleFromData(d.id, d.data())),
+            monthKey: period.monthKey, today: todayInVietnam(),
+          });
+          if (!current || current.amountDue !== period.amountDue || current.dueDate !== period.dueDate
+            || current.billableSessions !== period.billableSessions || current.unitPrice !== period.unitPrice) {
+            throw new Error('Lịch thuê đã thay đổi. Tính lại kỳ trước khi thu.');
+          }
+        }
         const paymentId = randomUUID();
         const now = Timestamp.now();
         const amount = Number(period.balance);
@@ -448,8 +535,8 @@ export async function voidRentalPayment(db: Firestore, actor: Actor, raw: unknow
     const request = record(raw);
     knownKeys(request, ['requestId', 'paymentId', 'expectedVersion', 'reason']);
     const requestId = String(request.requestId || '');
-    const paymentId = String(request.paymentId || '');
-    const expectedVersion = Number(request.expectedVersion);
+    const paymentId = documentKey(request.paymentId, 'Mã phiếu');
+    const expectedVersion = versionInput(request.expectedVersion);
     const reason = normalizedText(request.reason, 'Lý do', 500, true);
     if (reason.length < 5) throw new Error('Lý do hủy cần ít nhất 5 ký tự.');
     return await runIdempotentCommand({
@@ -467,6 +554,7 @@ export async function voidRentalPayment(db: Firestore, actor: Actor, raw: unknow
         const period = periodSnapshot.data()!;
         const now = Timestamp.now();
         const amount = Number(payment.amount);
+        if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số tiền phiếu thuê không hợp lệ.');
         const status = todayInVietnam() > String(period.dueDate) ? 'overdue' : 'unpaid';
         transaction.update(paymentRef, { version: expectedVersion + 1, status: 'voided', voidedAt: now, voidedBy: actor.uid, voidReason: reason });
         transaction.update(periodRef, { version: Number(period.version) + 1, amountPaid: 0, balance: Number(period.amountDue), status, paymentId: FieldValue.delete(), frozen: true, updatedAt: now });
@@ -545,34 +633,78 @@ export async function reconcileRentalMonth(db: Firestore, raw: unknown): Promise
     const request = record(raw);
     knownKeys(request, ['requestId', 'monthKey']);
     const monthKey = assertMonthKey(String(request.monthKey || ''));
-    const [slotsSnapshot, periodsSnapshot, paymentsSnapshot] = await Promise.all([
-      db.collection('rentalSlots').limit(20).get(),
-      db.collection('rentalPeriods').where('monthKey', '==', monthKey).limit(20).get(),
-      db.collection('rentalPayments').where('monthKey', '==', monthKey).limit(100).get(),
+    const [slotsSnapshot, periodsSnapshot, paymentsSnapshot, summary] = await Promise.all([
+      db.collection('rentalSlots').get(),
+      db.collection('rentalPeriods').where('monthKey', '==', monthKey).get(),
+      db.collection('rentalPayments').where('monthKey', '==', monthKey).get(),
+      db.doc('monthlySummaries/rental_' + monthKey).get(),
     ]);
     const actualPeriods = new Map(periodsSnapshot.docs.map(document => [document.id, document.data()]));
     const issues: Array<Record<string, unknown>> = [];
+    const month = monthBounds(monthKey);
+    const occupied: RentalScheduleRule[] = [];
     for (const slotSnapshot of slotsSnapshot.docs) {
-      const rulesSnapshot = await slotSnapshot.ref.collection('scheduleRules').limit(20).get();
+      const rulesSnapshot = await slotSnapshot.ref.collection('scheduleRules').get();
       const id = `${slotSnapshot.id}_${monthKey}`;
       const actual = actualPeriods.get(id);
-      const expected = calculateRentalPeriod({
-        slot: slotCore(slotSnapshot.id, slotSnapshot.data()), rules: rulesSnapshot.docs.map(item => ruleFromData(item.id, item.data())),
-        monthKey, today: todayInVietnam(), frozen: actual ? frozenFromPeriod(actual) : undefined,
-      });
-      const clearedEndedPeriod = actual && slotSnapshot.get('status') === 'ended'
+      actualPeriods.delete(id);
+      const rules = rulesSnapshot.docs.map(item => ruleFromData(item.id, item.data()));
+      let invalid = false;
+      for (const rule of rules) {
+        try { validateScheduleRules([rule]); }
+        catch {
+          invalid = true;
+          issues.push({ code: 'INVALID_SCHEDULE_RULE', slotId: slotSnapshot.id, ruleId: rule.id, periodId: id });
+        }
+      }
+      if (invalid) continue;
+      let expected: RentalPeriodCalculation | null;
+      try {
+        expected = calculateRentalPeriod({
+          slot: slotCore(slotSnapshot.id, slotSnapshot.data()), rules,
+          monthKey, today: todayInVietnam(), frozen: actual ? frozenFromPeriod(actual) : undefined,
+        });
+      } catch {
+        issues.push({ code: 'INVALID_SLOT_CALCULATION', slotId: slotSnapshot.id, periodId: id });
+        continue;
+      }
+      if (slotSnapshot.get('status') !== 'inactive') {
+        const slotRules = boundedRules(rules, slotSnapshot.get('startDate'), slotSnapshot.get('endDate'));
+        for (const rule of boundedRules(slotRules, month.start, month.end)) {
+          if (occupied.some(other => rulesConflict(rule, other))) {
+            issues.push({ code: 'SCHEDULE_CONFLICT', slotId: slotSnapshot.id, ruleId: rule.id, periodId: id });
+          }
+          occupied.push(rule);
+        }
+      }
+      const cleared = actual && actual.status === 'paid'
         && actual.frozen !== true && !actual.paymentId
         && ['plannedSessions', 'billableSessions', 'amountDue', 'amountPaid', 'balance'].every(field => Number(actual[field]) === 0);
-      if (!expected && actual && !clearedEndedPeriod) issues.push({ code: 'UNEXPECTED_PERIOD', periodId: id });
+      if (!expected && actual && !cleared) issues.push({ code: 'UNEXPECTED_PERIOD', periodId: id });
       if (expected && !actual) issues.push({ code: 'MISSING_PERIOD', periodId: id });
       if (expected && actual) {
-        for (const field of ['plannedSessions', 'unitPrice', 'amountDue', 'amountPaid', 'balance', 'status'] as const) {
+        for (const field of ['plannedSessions', 'billableSessions', 'dueDate', 'unitPrice', 'amountDue', 'amountPaid', 'balance', 'status'] as const) {
           if (expected[field] !== actual[field]) issues.push({ code: 'PERIOD_MISMATCH', periodId: id, field, expected: expected[field], actual: actual[field] });
         }
       }
     }
+    for (const periodId of actualPeriods.keys()) issues.push({ code: 'ORPHAN_PERIOD', periodId });
     const confirmed = paymentsSnapshot.docs.filter(document => document.get('status') === 'confirmed');
+    const paidByPeriod = new Map<string, number>();
+    for (const payment of confirmed) {
+      const key = String(payment.get('periodId') || '');
+      paidByPeriod.set(key, (paidByPeriod.get(key) || 0) + Number(payment.get('amount') || 0));
+    }
+    for (const period of periodsSnapshot.docs) {
+      if ((paidByPeriod.get(period.id) || 0) !== period.get('amountPaid')) issues.push({ code: 'PAYMENT_PERIOD_MISMATCH', periodId: period.id });
+      paidByPeriod.delete(period.id);
+    }
+    for (const periodId of paidByPeriod.keys()) issues.push({ code: 'ORPHAN_PAYMENT', periodId });
     const periodTotalsValue = periodTotals(periodsSnapshot.docs.map(document => document.data()));
+    if (!summary.exists) issues.push({ code: 'MISSING_SUMMARY' });
+    else for (const [field, expected] of Object.entries(periodTotalsValue)) {
+      if (summary.get(field) !== expected) issues.push({ code: 'SUMMARY_MISMATCH', field, expected, actual: summary.get(field) ?? null });
+    }
     const paymentTotal = confirmed.reduce((sum, document) => sum + Number(document.get('amount') || 0), 0);
     if (paymentTotal !== periodTotalsValue.amountPaid) issues.push({ code: 'PAYMENT_TOTAL_MISMATCH', expected: periodTotalsValue.amountPaid, actual: paymentTotal });
     return {
