@@ -1,15 +1,26 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import type { User } from 'firebase/auth';
 import '../index.css';
-import App from '../App';
 import { ensureAdminFirebaseAccess } from './access';
 import { getAdminFirebaseAuth, signInAdminWithGoogle, signOutAdmin } from './auth';
 import { assertStandaloneAdminConfig, readFirebaseClientConfig } from './config';
 
+const App = lazy(() => import('../App'));
+
 const config = readFirebaseClientConfig();
 assertStandaloneAdminConfig(config);
+
+const verifyingSession = (
+  <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 20, background: '#f1f5f9', color: '#0f172a' }}>
+    <section aria-live="polite" style={{ width: 'min(100%, 360px)', display: 'grid', justifyItems: 'center', gap: 12, padding: 22, border: '1px solid #e2e8f0', borderRadius: 16, background: '#fff', boxShadow: '0 18px 50px rgba(15,23,42,0.08)' }}>
+      <div style={{ width: 34, height: 34, borderRadius: 999, border: '3px solid #c7d2fe', borderTopColor: '#4f46e5', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ fontSize: 15, fontWeight: 900 }}>Đang xác minh phiên Google</div>
+      <div style={{ color: '#64748b', fontSize: 12, fontWeight: 650, textAlign: 'center', lineHeight: 1.5 }}>Phiên đăng nhập được khôi phục tự động. Bạn không cần nhập mã admin.</div>
+    </section>
+  </div>
+);
 
 function FirebaseAdminGate() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -19,8 +30,11 @@ function FirebaseAdminGate() {
   useEffect(() => {
     let active = true;
     let unsubscribe = () => {};
-    void Promise.all([getAdminFirebaseAuth(config), import('firebase/auth')])
-      .then(([auth, { onAuthStateChanged }]) => {
+    void Promise.all([
+      getAdminFirebaseAuth(config),
+      import('firebase/auth').then(({ onAuthStateChanged }) => onAuthStateChanged),
+    ])
+      .then(([auth, onAuthStateChanged]) => {
         if (!active) return;
         unsubscribe = onAuthStateChanged(auth, next => {
           if (!next) {
@@ -51,15 +65,7 @@ function FirebaseAdminGate() {
     return () => { active = false; unsubscribe(); };
   }, []);
 
-  if (user === undefined) return (
-    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 20, background: '#f1f5f9', color: '#0f172a' }}>
-      <section aria-live="polite" style={{ width: 'min(100%, 360px)', display: 'grid', justifyItems: 'center', gap: 12, padding: 22, border: '1px solid #e2e8f0', borderRadius: 16, background: '#fff', boxShadow: '0 18px 50px rgba(15,23,42,0.08)' }}>
-        <div style={{ width: 34, height: 34, borderRadius: 999, border: '3px solid #c7d2fe', borderTopColor: '#4f46e5', animation: 'spin 0.8s linear infinite' }} />
-        <div style={{ fontSize: 15, fontWeight: 900 }}>Đang xác minh phiên Google</div>
-        <div style={{ color: '#64748b', fontSize: 12, fontWeight: 650, textAlign: 'center', lineHeight: 1.5 }}>Phiên đăng nhập được khôi phục tự động. Bạn không cần nhập mã admin.</div>
-      </section>
-    </div>
-  );
+  if (user === undefined) return verifyingSession;
 
   if (!user) return (
     <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 20, background: '#f1f5f9' }}>
@@ -72,7 +78,11 @@ function FirebaseAdminGate() {
     </div>
   );
 
-  return <App firebaseAccount={{ uid: user.uid, role, displayName: user.displayName, email: user.email, photoURL: user.photoURL }} onFirebaseSignOut={() => signOutAdmin(config)} />;
+  return (
+    <Suspense fallback={verifyingSession}>
+      <App key={user.uid} firebaseAccount={{ uid: user.uid, role, displayName: user.displayName, email: user.email, photoURL: user.photoURL }} onFirebaseSignOut={() => signOutAdmin(config)} />
+    </Suspense>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Toaster position="top-center" /><FirebaseAdminGate /></StrictMode>);

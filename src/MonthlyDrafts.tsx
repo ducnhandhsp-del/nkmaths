@@ -5,8 +5,6 @@ import {DataTable, MobileCard, StatusBadge, type DataTableColumn} from './uiSyst
 import {Button} from './dsComponents'
 import {formatDate} from './helpers'
 import {businessDay360} from './student360'
-import type {FirebaseClientConfig} from './firebase/config'
-import {invokeAdminCallable} from './firebase/callable'
 import {createRequestId} from './data/contracts/common'
 import './monthlyDrafts.css'
 import {ClassPdf,ReportActions,type Run,type Edits} from './ReportActions'
@@ -14,12 +12,6 @@ import {ClassPdf,ReportActions,type Run,type Edits} from './ReportActions'
 export type MonthlyReader=((month:string,studentId?:string)=>Promise<MonthlyResult>) & {
   run?:Run
   automate?:(p:MonthlyRunRequest)=>Promise<RunSummary|PeriodRunState>
-}
-export const createMonthlyReader=(config:FirebaseClientConfig):MonthlyReader=>{
-  const read:MonthlyReader=(month,studentId='')=>invokeAdminCallable(config,'studentMonthlyDrafts',{month,studentId},180000)
-  read.run=input=>invokeAdminCallable(config,'studentReportAction',input,180000)
-  read.automate=input=>invokeAdminCallable(config,'studentMonthlyRun',input,300000)
-  return read
 }
 const title=(m:string)=>m.split('-').reverse().join('/')
 const prevMonthOf=(m:string)=>{

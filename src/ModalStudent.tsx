@@ -184,4 +184,6 @@ export function StudentModal({
   );
 }
 
-export { StudentProfileDetail as StudentDetailModal } from './StudentProfileDetail';
+export const StudentDetailModal = React.lazy(() =>
+  import('./StudentProfileDetail').then(m => ({ default: m.StudentProfileDetail }))
+);

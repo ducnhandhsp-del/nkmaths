@@ -29,7 +29,7 @@ import {
 } from './measures';
 import { buildFinanceDebtScope, hasActionableFinanceReview, isCollectibleDebt } from './financeDebtScope';
 import { Button } from './dsComponents';
-import type { MonthlyReader } from './MonthlyDrafts';
+import type { MonthlyReader } from './MonthlyDraftsSection';
 import {
   EmptyState,
   MoneyText,

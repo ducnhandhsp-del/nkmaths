@@ -12,7 +12,7 @@
  * Aggregations   → aggregations.ts
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, School, UserPlus } from 'lucide-react';
 
@@ -29,9 +29,10 @@ import { useDomains } from './useDomains';
 import { useRoomRental } from './useRoomRental';
 import { useScores } from './useScores';
 import { createJournalApi } from './studentJournal';
-import { createMonthlyReader } from './MonthlyDrafts';
-import { MonthlyNoticeModal } from './MonthlyNoticeModal';
-import { useAttention, AttentionList, AttentionSettings } from './Attention';
+import { createMonthlyReader } from './monthlyReader';
+import { MonthlyNoticeModal } from './MonthlyDraftsSection';
+import { useAttention } from './useAttention';
+import './attention.css';
 import { normalizeClassCode } from './helpers';
 
 import { StudentModal, StudentDetailModal } from './ModalStudent';
@@ -42,18 +43,29 @@ import { DeleteModal } from './UIComponents';
 import LoadingScreen from './LoadingScreen';
 
 import OverviewTab    from './OverviewTab';
-import OperationsTab  from './OperationsTab';
-import LearningTab    from './LearningTab';
-import FinanceTab     from './FinanceTab';
-import ReportsTab     from './ReportsTab';
-import SettingsTab    from './SettingsTab';
-import RoomRentalTab  from './RoomRentalTab';
-import ScoresTab      from './ScoresTab';
 import { readFirebaseClientConfig } from './firebase/config';
 import { createRentalStagingBridge } from './firebase/rentalStagingBridge';
 import { createAdminWriteBridge, createReportsWriteBridge, createScoresWriteBridge } from './data/adapters/firebase/adminWriteBridge';
 import { createRepositoryContext } from './data/repositories/repositoryFactory';
 import { hasActionCapability, type SystemCapabilities } from './data/contracts/capabilities';
+
+const OperationsTab = lazy(() => import('./OperationsTab'));
+const LearningTab = lazy(() => import('./LearningTab'));
+const FinanceTab = lazy(() => import('./FinanceTab'));
+const ReportsTab = lazy(() => import('./ReportsTab'));
+const SettingsTab = lazy(() => import('./SettingsTab'));
+const RoomRentalTab = lazy(() => import('./RoomRentalTab'));
+const ScoresTab = lazy(() => import('./ScoresTab'));
+const AttentionList = lazy(() => import('./Attention').then(m => ({ default: m.AttentionList })));
+const AttentionSettings = lazy(() => import('./Attention').then(m => ({ default: m.AttentionSettings })));
+
+function TabBoundary({ fallbackLabel, children }: { fallbackLabel: string; children: React.ReactNode }) {
+  return (
+    <ErrorBoundary fallbackLabel={fallbackLabel}>
+      <Suspense fallback={<div role="status">Đang tải…</div>}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
 
 const ADMIN_SESSION_TOKEN_KEY = 'ltn-admin-token';
 
@@ -753,7 +765,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab
                   attention={attentionError && backendConfig.profile === 'firebase' ? retryAttention :
-                    tracking?.snapshot.version ? <AttentionList {...tracking} open={setVStudent}
+                    tracking?.snapshot.version ? <Suspense fallback={<div role="status">Đang tải…</div>}><AttentionList {...tracking} open={setVStudent}
                       updated={cacheMeta?.cachedAt ? new Date(cacheMeta.cachedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''}
                       showSource={(student, code, id) => {
                         const log = code === 'CC01' ? tlogs.find(l => (l.id || l.maBuoi) === id && l.classId === student.classId) : null;
@@ -762,7 +774,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                           setFinanceSource(code === 'HP01' ? student.id : '');
                           setVStudent(student);
                         }
-                      }} /> : null}
+                      }} /></Suspense> : null}
                   students={students} payments={payments} expenses={expenses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods}
                   tlogs={tlogs} uClasses={uClasses}
                   curMo={d.curMo} curYr={d.curYr} baseTuition={baseTuition}
@@ -775,7 +787,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
             )}
 
             {screen === 'operations' && (
-              <ErrorBoundary fallbackLabel="Vận hành">
+              <TabBoundary fallbackLabel="Vận hành">
                 {operationsSubtab === 'rental' ? (
                   <RoomRentalTab
                     centerName={centerName}
@@ -814,11 +826,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                     onViewStudent={s => setVStudent(s)}
                   />
                 )}
-              </ErrorBoundary>
+              </TabBoundary>
             )}
 
             {screen === 'scores' && (
-              <ErrorBoundary fallbackLabel="Điểm số">
+              <TabBoundary fallbackLabel="Điểm số">
                 {vStudent && studentProfileHidden && <button type="button" onClick={()=>{goTraining('students');setStudentProfileHidden(false);}}>← Quay lại hồ sơ học sinh</button>}
                 <ScoresTab
                   assessments={scoreDomain.assessments}
@@ -840,11 +852,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   initialStudentId={scoreInitialStudent}
                   onInitialTargetConsumed={clearScoreInitialTarget}
                 />
-              </ErrorBoundary>
+              </TabBoundary>
             )}
 
             {screen === 'training' && (
-              <ErrorBoundary fallbackLabel="Đào tạo">
+              <TabBoundary fallbackLabel="Đào tạo">
                 <LearningTab
                   key={trainingSubtab}
                   trainingSubtab={trainingSubtab}
@@ -878,11 +890,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   studentInitialFilter={studentInitialFilter}
                   onStudentInitialFilterConsumed={() => setStudentInitialFilter(undefined)}
                 />
-              </ErrorBoundary>
+              </TabBoundary>
             )}
 
             {screen === 'finance' && (
-              <ErrorBoundary fallbackLabel="Tài chính">
+              <TabBoundary fallbackLabel="Tài chính">
                 <FinanceTab
                   financeSubtab={financeSubtab}
                   setFinanceSubtab={setFinanceSubtab}
@@ -918,11 +930,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   }}
                    onViewExpense={(e, view = 'detail') => { setExpenseInitialView(view); setVExpense(e); }}
                 />
-              </ErrorBoundary>
+              </TabBoundary>
             )}
 
             {screen === 'reports' && (
-              <ErrorBoundary fallbackLabel="Báo cáo">
+              <TabBoundary fallbackLabel="Báo cáo">
                 <ReportsTab
                   key={reportsSubtab}
                   monthlyReader={monthlyReader}
@@ -949,11 +961,11 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   rentalLoading={rental.loading}
                   onRentalMonthChange={rental.setMonth}
                 />
-              </ErrorBoundary>
+              </TabBoundary>
             )}
 
             {screen === 'settings' && (
-              <ErrorBoundary fallbackLabel="Cài đặt">
+              <TabBoundary fallbackLabel="Cài đặt">
                 <SettingsTab
                   attention={attentionError && backendConfig.profile === 'firebase' ? retryAttention :
                     tracking ? <AttentionSettings {...tracking} classIds={uClasses.map(c => normalizeClassCode(c))}
@@ -982,7 +994,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   monthlySummaries={monthlySummaries}
                   onTechnicalIssueTarget={openTechnicalIssueTarget}
                 />
-              </ErrorBoundary>
+              </TabBoundary>
             )}
           </main>
 
@@ -1067,7 +1079,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         isSaving={d.isSaving('student')} onConfirm={d.handleConfirmBulkTransfer}
       />
 
-      {vStudent && <StudentDetailModal initialSection={financeSource === vStudent.id ? 'finance' : 'overview'} hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s => s.id === vStudent.id) || vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={() => void loadData()} onClose={() => { setVStudent(null); setFinanceSource(''); setStudentProfileHidden(false); }} tlogs={tlogs} payments={payments}
+      {vStudent && <TabBoundary fallbackLabel="Hồ sơ học sinh"><StudentDetailModal initialSection={financeSource === vStudent.id ? 'finance' : 'overview'} hidden={studentProfileHidden || showStudent || showPayment || showBulkXfer || Boolean(d.vInvoice) || Boolean(delTarget)} dataPending={!liveReady} student={students.find(s => s.id === vStudent.id) || vStudent} classes={uClasses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods} expenses={expenses} dataError={initialLoadError} onRetry={() => void loadData()} onClose={() => { setVStudent(null); setFinanceSource(''); setStudentProfileHidden(false); }} tlogs={tlogs} payments={payments}
         onToggleStatus={domainWriteReady('training') ? d.handleToggleStudentStatus : undefined} onSaveNote={domainWriteReady('training') ? d.handleSaveNote : undefined} onSaveFacebook={domainWriteReady('training') ? d.handleSaveFacebook : undefined}
         onEdit={(s) => { d.setEditStudent(s); setShowStudent(true); }}
         onTransfer={domainWriteReady('enrollment') ? s => { d.setBulkStudents([s]); setShowBulkXfer(true); } : undefined}
@@ -1076,7 +1088,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
         schoolYear={schoolYear} scoreDomain={scoreDomain} historyOffline={gsOk === false}
         centerName={centerName} bankId={bankId} accountNo={accountNo} accountName={accountName}
         key={vStudent.id} journalApi={journalApi} journalWritable={domainWriteReady('training')} monthlyReader={monthlyReader}
-        onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setStudentProfileHidden(true); setScreen('scores'); }} />}
+        onViewScores={s => { setScoreInitialClass(s.classId || ''); setScoreInitialStudent(s.id); setStudentProfileHidden(true); setScreen('scores'); }} /></TabBoundary>}
       {noticeStudent && <MonthlyNoticeModal
         open={Boolean(noticeStudent)}
         onClose={() => setNoticeStudent(null)}

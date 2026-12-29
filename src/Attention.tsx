@@ -1,57 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Button } from './dsComponents'
 import { formatDate } from './helpers'
-import { invokeAdminCallable } from './firebase/callable'
-import type { FirebaseClientConfig } from './firebase/config'
 import type { Student } from './types'
-import { businessDay360 } from './student360'
-import { prepare, list, changes, rules, type Code, type Settings, type Prepared, type Data, type Row } from './attentionData'
+import { list, changes, rules, type Code, type Settings, type Prepared, type Row } from './attentionData'
 import type { Rule, Rules } from '../functions/src/shared/attention'
 import './attention.css'
 import flow,{type Episode} from '../functions/src/shared/attentionFlow'
-import {createWorkflow,useBoard,canHandle,SupportForm,Status,type Target,type Workflow} from './AttentionSupport'
+import {useBoard,canHandle,SupportForm,Status,type Target,type Workflow} from './AttentionSupport'
 
-type Save = (version:number, classId:string, patch:Partial<Rules>)=>Promise<void>
+import type { Save } from './useAttention'
 type Props = { snapshot:Settings; info:Prepared; today:string; ready:boolean }
-const clock = () => businessDay360(new Date().toISOString())
-export function useAttention(config: FirebaseClientConfig, active: string, finance:boolean, data:Data, ready:boolean) {
-  const [stored,setSnapshot] = useState<Settings>()
-  const snapshot = useMemo(()=>stored && stored.finance && !finance ? {...stored,finance:false} : stored,[stored,finance])
-  const [error,setError] = useState(false)
-  const [today,setToday] = useState(clock)
-  const generation = useRef(0)
-  const load = useCallback(async ()=>{
-    const token = ++generation.current
-    if (config.profile !== 'firebase' || !active) return
-    try {
-      const value = await invokeAdminCallable<{action:string},Settings>(config,'studentAttentionSettings',{action:'read'})
-      if (token===generation.current) {
-        setSnapshot({...value,finance:value.finance && finance})
-        setError(false)
-      }
-    } catch {
-      if (token===generation.current) {setSnapshot(undefined);setError(true)}
-    }
-  },[config,active,finance])
-  useEffect(()=>{
-    if (!active || config.profile !== 'firebase') return
-    void load()
-    const timer = window.setInterval(()=>setToday(clock()),60000)
-    const focus = ()=>{setToday(clock());void load()}
-    window.addEventListener('focus',focus)
-    return ()=>{generation.current++;window.clearInterval(timer);window.removeEventListener('focus',focus)}
-  },[load,active,config])
-  const save: Save = async(version,classId,patch)=>{
-    await invokeAdminCallable(config,'studentAttentionSettings',{action:'save',version,classId,rules:patch})
-    await load()
-  }
-  const info = useMemo(()=>snapshot && active && (snapshot.version || active==='settings') && ready ? prepare(data,snapshot,today) :
-    {cases:[],incomplete:0,deferred:false,supported:[]}, [snapshot,active,ready,data,today])
-  const workflow=useMemo(()=>createWorkflow(config),[config])
-  const props = snapshot && (snapshot.scope===null || snapshot.scope.length>0) ? {snapshot,info,today,ready,workflow} : null
-  return {props,error,load,save}
-}
-
 function week(today:string) {
   const d = new Date(today+'T00:00:00Z')
   d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7)

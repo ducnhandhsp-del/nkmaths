@@ -6,8 +6,7 @@ import { StudentLearningHistory, useStudentHistory } from './StudentLearningHist
 import type { ProfileSource } from './studentProfileHistory';
 import { useStudentJournal } from './StudentJournalForm';
 import type { JournalApi } from './studentJournal';
-import type { MonthlyReader } from './MonthlyDrafts';
-import { MonthlyNoticeModal } from './MonthlyNoticeModal';
+import { MonthlyNoticeModal, type MonthlyReader } from './MonthlyDraftsSection';
 import { capitalizeName, fmtVND, formatDate, localDateStr, normalizeClassCode, parseDMY, resolveTeacher } from './helpers';
 import { isConfirmedPayment } from './measures';
 import { periodLabel } from './monthlyTuition';

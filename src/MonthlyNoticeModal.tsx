@@ -1,5 +1,4 @@
 import React, { useMemo, useRef, useState } from 'react';
-import html2canvas from 'html2canvas';
 import { Copy, Download, Check, QrCode, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from './dsComponents';
@@ -150,7 +149,9 @@ export function MonthlyNoticeModal({
     if (!sheetRef.current || savingPng) return;
     setSavingPng(true);
     try {
-      const canvas = await html2canvas(sheetRef.current, {
+      const sheet = sheetRef.current;
+      const { default: html2canvas } = await import('html2canvas');
+      const canvas = await html2canvas(sheet, {
         backgroundColor: '#ffffff',
         scale: 2,
         useCORS: true,

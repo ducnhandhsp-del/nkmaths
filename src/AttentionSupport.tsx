@@ -2,8 +2,6 @@ import React,{useEffect,useRef,useState} from 'react'
 import flow,{type Board,type Episode,type Action,type Command} from '../functions/src/shared/attentionFlow'
 import {Button} from './dsComponents'
 import {formatDate} from './helpers'
-import type {FirebaseClientConfig} from './firebase/config'
-import {invokeAdminCallable} from './firebase/callable'
 import {rules,type Row} from './attentionData'
 
 type Candidate={studentId:string;classId:string}
@@ -11,11 +9,6 @@ export type Workflow={
   read:(week:string,candidates:Candidate[])=>Promise<Board>
   save:(command:Command)=>Promise<unknown>
   close:(week:string)=>Promise<unknown>
-}
-export function createWorkflow(config:FirebaseClientConfig):Workflow {
-  const call=<T,>(input:object)=>invokeAdminCallable<object,T>(config,'studentAttentionWorkflow',input,180000)
-  return {read:(week,candidates)=>call<Board>({action:'read',week,candidates}),
-    save:command=>call({action:'save',command}),close:week=>call({action:'close',week})}
 }
 export function useBoard(api:Workflow|undefined,rows:Row[],today:string,version:number) {
   const [week,setWeek]=useState('')

@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
+import { manualChunks } from './vite.chunks';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
@@ -14,7 +15,10 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { '@': path.resolve(__dirname, '.') } },
     build: {
       outDir: `dist/firebase-${outputEnvironment}-admin`, emptyOutDir: true,
-      rollupOptions: { input: { smoke: path.resolve(__dirname, 'firebase-appcheck-smoke.html'), app: path.resolve(__dirname, 'firebase-admin-app.html') } },
+      rollupOptions: {
+        input: { smoke: path.resolve(__dirname, 'firebase-appcheck-smoke.html'), app: path.resolve(__dirname, 'firebase-admin-app.html') },
+        output: { manualChunks },
+      },
     },
   };
 });
