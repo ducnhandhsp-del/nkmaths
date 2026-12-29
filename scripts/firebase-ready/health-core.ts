@@ -59,6 +59,14 @@ export function normalizeData(input: Data, emit: Emit) {
 export const enrolledOn = (e: Row, date: string) => e.startDate && e.startDate <= date
   && (e.status === 'active' || (e.status === 'closed' && e.endDate)) && (!e.endDate || date <= e.endDate);
 
+// The importer attached an enrollmentId to a regular mark only for a unique student/class/day match.
+// A later edit can invalidate that historical link for Student 360. Keep it visible for review.
+function historicalClassDrift(entry: Row, lesson: Row, mark: Row) {
+  return mark.attendanceType === 'regular' && mark.enrollmentId === entry.id && entry.source === 'migration'
+    && mark.migrationBatchId && mark.migrationBatchId === lesson.migrationBatchId
+    && Date.parse(entry.updatedAt) > Math.max(Date.parse(mark.updatedAt), Date.parse(lesson.updatedAt));
+}
+
 export function auditCore(data: Data, today: string, emit: Emit) {
   const students = new Map(data.students.map(s => [s.id, s]));
   const classes = new Set(data.classes.map(c => c.id));
@@ -94,11 +102,30 @@ export function auditCore(data: Data, today: string, emit: Emit) {
     if (seen.has(key)) emit('CORE', 'DUPLICATE_LESSON', lesson.path, { related: seen.get(key) });
     else seen.set(key, lesson.path);
   }
-  function check360(path: string, studentId: string, classId: string, date: string) {
-    const matches = (roster.get(studentId) || []).filter(e => enrolledOn(e, date));
-    if (!students.has(studentId) || matches.length !== 1 || matches[0].classId !== classId) {
-      emit('CORE', 'STUDENT_360_ROSTER_MISMATCH', path, { related: matches[0]?.path });
+  function check360(path: string, studentId: string, classId: string, date: string, mark?: Row, lesson?: Row) {
+    const entries = roster.get(studentId) || [];
+    const matches = entries.filter(e => enrolledOn(e, date));
+    const current = matches[0];
+    if (!students.has(studentId)) {
+      emit('CORE', 'STUDENT_360_ROSTER_MISMATCH', path, { field: 'studentId' });
+      return;
     }
+    if (matches.length !== 1) {
+      emit('CORE', 'STUDENT_360_ROSTER_MISMATCH', path, { related: current?.path, field: 'enrollments', expected: 1, actual: matches.length });
+      return;
+    }
+    if (current.classId === classId) return;
+    const details = { related: current.path, field: 'classId', expected: current.classId, actual: classId };
+    if (mark && lesson && classes.has(classId) && classes.has(current.classId) && historicalClassDrift(current, lesson, mark)) {
+      emit('CORE', 'STUDENT_360_HISTORICAL_CLASS_DRIFT', path, details, 'WARNING');
+      return;
+    }
+    // A transfer explains the other class, but does not extend either enrollment.
+    const transfer = mark && entries.some(e => e.classId === classId && (
+      (e.source === 'transfer' && e.previousEnrollmentId === current.id && e.startDate > date)
+      || (current.source === 'transfer' && current.previousEnrollmentId === e.id && e.endDate && e.endDate < date)
+    ));
+    emit('CORE', transfer ? 'STUDENT_360_TRANSFER_DATE_MISMATCH' : 'STUDENT_360_ROSTER_MISMATCH', path, details);
   }
   for (const event of data.events) check360(event.path, event.path.split('/')[1], event.classId, event.date);
   for (const mark of data.attendance) {
@@ -106,7 +133,7 @@ export function auditCore(data: Data, today: string, emit: Emit) {
     if (!lesson || mark.studentId !== mark.id || !students.has(mark.studentId)) {
       emit('CORE', 'INVALID_ATTENDANCE_LINK', mark.path);
     } else if (!['planned', 'voided'].includes(lesson.status) && mark.attendanceType !== 'extra') {
-      check360(mark.path, mark.studentId, lesson.classId, lesson.businessDate);
+      check360(mark.path, mark.studentId, lesson.classId, lesson.businessDate, mark, lesson);
     }
   }
 }

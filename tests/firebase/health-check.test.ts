@@ -140,6 +140,26 @@ test('A08-3 exclusive period end in Vietnam, reviewRequired and cancellation tak
   }
 });
 
+test('A08-3 only accept a stored pre-expiry status that was correct at the last write (VN)', async () => {
+  const before = { ...period, updatedAt: '2026-11-14T16:59:59Z' };
+  const day = '2026-11-15';
+  const live = await run({ ...base, [path]: before }, day);
+  ok(live);
+  assert.equal(live.monthlyDebt[0].liveBalance, 500000);
+  for (const updatedAt of ['2026-11-14T17:00:00Z', 'invalid', '2026-10-14T00:00:00Z']) {
+    const r = await run({ ...base, [path]: { ...period, updatedAt } }, day);
+    assert.deepEqual(r.issues.map(i => [i.severity, i.expected]), [['WARNING', 'overdue']]);
+  }
+  const partial = { ...base, 'payments/P1': { ...payment, amount: 100000 },
+    'monthlySummaries/2026-10-finance': { ...cash, paymentTotal: 100000 },
+    [path]: { ...before, status: 'partial', balance: 400000, amountPaid: 100000 } };
+  ok(await run(partial, day));
+  for (const status of ['unpaid', 'paid']) {
+    const r = await run({ ...partial, [path]: { ...partial[path], status } }, day);
+    assert.deepEqual(r.issues.map(i => [i.severity, i.code]), [['CRITICAL', 'PERIOD_STATUS_MISMATCH']]);
+  }
+});
+
 test('A09-1 a full refund restores unpaid, only a matching reversal can remove it', async () => {
   const docs = { ...base, 'payments/P1': payment, 'financeAdjustments/R': refund,
     'monthlySummaries/2026-10-finance': { ...cash, refundTotal: 500000, expenseTotal: 500000, expenseCount: 1, refundCount: 1 },
@@ -197,6 +217,35 @@ test('A09-2 scope by start, missing adjustment history, snapshot and cash totals
   assert.deepEqual(codes(r).sort(), ['CASH_SUMMARY_MISMATCH', 'FEE_HISTORY_MISMATCH', 'MONTHLY_DEBT_MISMATCH']);
   assert.equal(r.monthlyDebt[1].totalBalance, 0);
   assert.equal(r.monthlyDebt[1].reviewCount, 1);
+});
+
+test('A09-2 distinguish a settled reason-only period from missing or inconsistent adjustments', async () => {
+  const paid = { ...period, status: 'paid', amountPaid: 500000, balance: 0, adjustmentTotal: 0, adjustmentReason: 'private' };
+  const docs = { ...base, [path]: paid, 'payments/P1': payment, 'monthlySummaries/2026-10-finance': cash };
+  const r = await run(docs);
+  assert.deepEqual(r.issues.map(i => [i.severity, i.code, i.field, i.actual]),
+    [['WARNING', 'MISSING_FEE_HISTORY', 'adjustments', 0]]);
+  assert.doesNotMatch(JSON.stringify(r), /private/);
+  for (const change of [{ adjustmentTotal: 1 }, { originalAmountDue: 400000 }, { originalAmountDue: undefined },
+    { adjustmentTotal: undefined }, { balance: 100000 }]) {
+    const bad = await run({ ...docs, [path]: { ...paid, ...change } });
+    assert.ok(bad.issues.some(i => i.group === 'A09-2' && i.severity === 'CRITICAL' && i.expected !== i.actual));
+  }
+  const adjustment = { status: 'confirmed', amountDelta: 0, effectiveDate: today };
+  ok(await run({ ...docs, [path + '/adjustments/A']: adjustment }));
+  const invalid = await run({ ...docs, [path + '/adjustments/A']: { ...adjustment, effectiveDate: '' } });
+  assert.ok(invalid.issues.some(i => i.group === 'A09-2' && i.field === 'effectiveDate' && i.severity === 'CRITICAL'));
+});
+
+test('A09-2 live cash summary wins in either order, a historical snapshot cannot replace or mask it', async () => {
+  const docs = { ...base, [path]: { ...period, status: 'paid', balance: 0, amountPaid: 500000 }, 'payments/P1': payment };
+  const legacy = { 'monthlySummaries/finance_2026-10': { domain: 'finance', monthKey: '2026-10', metrics: { revenue: 1 } } };
+  const live = { 'monthlySummaries/2026-10-finance': cash };
+  ok(await run({ ...docs, ...live, ...legacy }));
+  ok(await run({ ...docs, ...legacy, ...live }));
+  assert.deepEqual(codes(await run({ ...docs, ...legacy })), ['MISSING_CASH_SUMMARY']);
+  const bad = await run({ ...docs, 'monthlySummaries/2026-10-finance': { ...cash, paymentTotal: null }, ...legacy });
+  assert.deepEqual(bad.issues.map(i => [i.code, i.field, i.severity]), [['CASH_SUMMARY_MISMATCH', 'paymentTotal', 'CRITICAL']]);
 });
 
 test('Default audit skips rental reads, checks and groups, including shared summaries and slot phones', async () => {
@@ -273,6 +322,44 @@ test('CORE checks daily enrollments, inactive opens, duplicates and Student 360 
   assert.deepEqual(codes(r).sort(), ['DUPLICATE_LESSON', 'ROSTER_MISMATCH', 'STUDENT_360_ROSTER_MISMATCH', 'STUDENT_360_ROSTER_MISMATCH']);
   assert.deepEqual(codes(await run({ ...base, 'students/S': { ...student, status: 'inactive' }, 'enrollments/dup': entry })).sort(),
     ['INACTIVE_OPEN_ENROLLMENT', 'INACTIVE_OPEN_ENROLLMENT', 'OVERLAPPING_ENROLLMENTS']);
+});
+
+test('CORE distinguishes imported enrollment edits from regular wrong-class marks and genuine extras', async () => {
+  const markPath = 'lessonSessions/L/attendance/S';
+  const imported = { migrationBatchId: 'batch', updatedAt: '2026-08-01T00:00:00Z' };
+  const lesson = { ...imported, classId: 'D', status: 'recorded', businessDate: '2026-07-01' };
+  const mark = { ...imported, studentId: 'S', attendanceType: 'regular', enrollmentId: 'E' };
+  const enrollment = { ...entry, source: 'migration', updatedAt: '2026-09-01T00:00:00Z' };
+  const docs = { ...base, 'classes/D': {}, 'lessonSessions/L': lesson, [markPath]: mark, 'enrollments/E': enrollment };
+  const r = await run(docs);
+  assert.deepEqual(r.issues.map(i => [i.code, i.severity]), [['STUDENT_360_HISTORICAL_CLASS_DRIFT', 'WARNING']]);
+  for (const change of [{ enrollmentId: 'other' }, { migrationBatchId: 'other' }, { updatedAt: enrollment.updatedAt }]) {
+    const bad = await run({ ...docs, [markPath]: { ...mark, ...change } });
+    assert.deepEqual(bad.issues.map(i => [i.code, i.severity]), [['STUDENT_360_ROSTER_MISMATCH', 'CRITICAL']]);
+  }
+  ok(await run({ ...docs, [markPath]: { ...mark, attendanceType: 'extra' } }));
+  assert.deepEqual(codes(await run({ ...docs, [markPath]: { ...mark, attendanceType: 'extra', studentId: 'X' } })),
+    ['INVALID_ATTENDANCE_LINK']);
+});
+
+test('CORE a transfer link explains the class but cannot move its effective date or bridge a resume gap', async () => {
+  const lesson = { classId: 'C', status: 'recorded', businessDate: '2026-09-29' };
+  const docs = { 'students/S': student, 'classes/C': {}, 'classes/D': {}, 'lessonSessions/L': lesson,
+    'lessonSessions/L/attendance/S': { studentId: 'S', attendanceType: 'regular' },
+    'enrollments/old': { ...entry, classId: 'D', status: 'closed', endDate: '2026-09-30' },
+    'enrollments/E': { ...entry, startDate: '2026-10-01', previousEnrollmentId: 'old', source: 'transfer' } };
+  for (const session of [lesson, { ...lesson, classId: 'D', businessDate: '2026-10-01' }]) {
+    const r = await run({ ...docs, 'lessonSessions/L': session });
+    assert.deepEqual(r.issues.map(i => [i.code, i.severity]), [['STUDENT_360_TRANSFER_DATE_MISMATCH', 'CRITICAL']]);
+  }
+  const gap = { ...docs, 'students/S': { ...student, status: 'inactive', endDate: '2026-10-10' },
+    'enrollments/old': { ...entry, status: 'closed', endDate: '2026-08-08' },
+    'enrollments/E': { ...docs['enrollments/E'], source: 'resume', status: 'closed', endDate: '2026-10-10' } };
+  for (const businessDate of ['2026-08-10', '2026-10-11']) {
+    const r = await run({ ...gap, 'lessonSessions/L': { ...lesson, businessDate } });
+    assert.deepEqual(r.issues.map(i => [i.code, i.severity]), [['STUDENT_360_ROSTER_MISMATCH', 'CRITICAL']]);
+  }
+  ok(await run({ ...gap, 'lessonSessions/L': { ...lesson, businessDate: '2026-08-08' } }));
 });
 
 test('CLI guard, local JSON, terminal levels and exit codes', async () => {

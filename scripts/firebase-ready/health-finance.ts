@@ -4,7 +4,7 @@ import { agreementPeriodAt, type TuitionAgreement } from '../../src/monthlyTuiti
 import { compare, groupBy, type Data, type Emit, type Row } from './health-data';
 import { enrolledOn } from './health-core';
 
-const { tuitionStatus, tuitionWindow } = periodState;
+const { tuitionDay, tuitionStatus, tuitionWindow } = periodState;
 const confirmed = (row: Row) => !row.status || row.status === 'confirmed';
 const periodPath = (student: string, period: string) => 'tuitionAccounts/' + student + '/periods/' + period;
 const sum = (rows: Row[], field: string) => rows.reduce((total, row) => total + Number(row[field] ?? 0), 0);
@@ -93,6 +93,36 @@ function auditWindow(p: Row, student: Row | undefined, agreements: Row[], enroll
   }
 }
 
+function auditFeeHistory(p: Row, entries: Row[], original: number, delta: number, net: number, emit: Emit) {
+  if (original + delta !== p.amountDue) {
+    emit('A09-2', 'FEE_HISTORY_MISMATCH', p.path, { field: 'amountDue', expected: original + delta, actual: p.amountDue });
+  } else if (p.adjustmentTotal != null && p.adjustmentTotal !== delta) {
+    emit('A09-2', 'FEE_HISTORY_MISMATCH', p.path, { field: 'adjustmentTotal', expected: delta, actual: p.adjustmentTotal });
+  } else if (p.adjustmentReason && !entries.length) {
+    // A reason alone cannot prove a fee change. Keep the missing evidence visible even at zero net delta.
+    const settled = !p.adjustments.length && p.adjustmentTotal === 0 && p.originalAmountDue === p.amountDue
+      && p.amountDue > 0 && p.status === 'paid' && p.balance === 0 && net === p.amountDue;
+    emit('A09-2', 'MISSING_FEE_HISTORY', p.path, { field: 'adjustments', actual: 0 }, settled ? 'WARNING' : 'CRITICAL');
+  }
+  for (const entry of entries) {
+    if (!entry.effectiveDate) emit('A09-2', 'FEE_HISTORY_MISMATCH', entry.path, { field: 'effectiveDate', actual: null });
+  }
+}
+
+function auditStatus(p: Row, today: string, due: number, net: number, emit: Emit) {
+  const expected = tuitionStatus(p, today, due, net);
+  if (p.status === expected) return;
+  // The sweep creates current periods only. Crossing the end date is not a Firestore write.
+  const aged = expected === 'overdue' && p.status === (net > 0 ? 'partial' : 'unpaid');
+  if (aged && typeof p.updatedAt === 'string' && Number.isFinite(Date.parse(p.updatedAt))) {
+    const written = tuitionDay(new Date(p.updatedAt));
+    if (written >= p.periodStart && written < p.periodEndExclusive && p.balance === due - net
+      && p.amountDue === due && tuitionStatus(p, written, due, net) === p.status) return;
+  }
+  emit('A08-3', 'PERIOD_STATUS_MISMATCH', p.path,
+    { field: 'status', expected, actual: p.status }, aged ? 'WARNING' : 'CRITICAL');
+}
+
 function auditPeriods(data: Data, today: string, totals: ReturnType<typeof auditReceipts>['totals'], emit: Emit) {
   const students = new Map(data.students.map(s => [s.id, s]));
   const agreements = groupBy(data.tuitionAgreements, a => a.studentId);
@@ -112,16 +142,13 @@ function auditPeriods(data: Data, today: string, totals: ReturnType<typeof audit
     const entries = p.adjustments.filter(confirmed) as Row[];
     const delta = sum(entries, 'amountDelta');
     const original = Number(p.originalAmountDue ?? p.amountDue);
-    if (original + delta !== p.amountDue || (p.adjustmentTotal != null && p.adjustmentTotal !== delta)
-      || (p.adjustmentReason && !entries.length) || entries.some(a => !a.effectiveDate)) {
-      emit('A09-2', 'FEE_HISTORY_MISMATCH', p.path, { field: 'amountDue', expected: original + delta, actual: p.amountDue });
-    }
+    const paid = totals.get(p.path) || { amountPaid: 0, refundedAmount: 0 };
+    const net = paid.amountPaid - paid.refundedAmount;
+    auditFeeHistory(p, entries, original, delta, net, emit);
     if (!p.periodStart || !p.periodEndExclusive || p.periodEndExclusive <= p.periodStart) {
       emit('A08-2', 'INVALID_PERIOD_RANGE', p.path);
       continue;
     }
-    const paid = totals.get(p.path) || { amountPaid: 0, refundedAmount: 0 };
-    const net = paid.amountPaid - paid.refundedAmount;
     const due = Math.max(0, original + sum(entries.filter(a => a.effectiveDate && a.effectiveDate <= today), 'amountDelta'));
     const balance = Math.max(0, due - net);
     compare(emit, 'A09-1', 'RECEIPT_TOTAL_MISMATCH', p, paid);
@@ -129,9 +156,7 @@ function auditPeriods(data: Data, today: string, totals: ReturnType<typeof audit
     if (p.periodStart <= today && original + delta === p.amountDue) {
       compare(emit, 'A09-1', 'PERIOD_BALANCE_MISMATCH', p, { balance });
     }
-    const status = tuitionStatus(p, today, p.periodStart > today ? p.amountDue : due, net);
-    if (p.status !== status) emit('A08-3', 'PERIOD_STATUS_MISMATCH', p.path,
-      { field: 'status', expected: status, actual: p.status }, status === 'overdue' && ['partial', 'unpaid'].includes(p.status) ? 'WARNING' : 'CRITICAL');
+    auditStatus(p, today, p.periodStart > today ? p.amountDue : due, net, emit);
     if (p.amountDue > 0) {
       auditWindow(p, students.get(owner), agreements.get(owner) || [], roster.get(owner) || [], today, balance, emit);
     }
@@ -152,7 +177,15 @@ function auditCash(data: Data, refunds: Row[], emit: Emit) {
   const payments = groupBy(data.payments.filter(confirmed), p => p.paidDate.slice(0, 7));
   const expenses = groupBy(data.expenses.filter(confirmed), e => e.expenseDate.slice(0, 7));
   const changes = groupBy(refunds, a => a.effectiveDate.slice(0, 7));
-  const summaries = new Map(data.monthlySummaries.filter(s => s.domain === 'finance').map(s => [s.monthKey, s]));
+  // reports/migration writes finance_YYYY-MM snapshots with nested metrics. Only the live
+  // YYYY-MM-finance document tracks receipts, expenses and reversals by transaction date.
+  const summaries = new Map<string, Row>();
+  for (const s of data.monthlySummaries) {
+    if (s.domain !== 'finance' || s.id === 'finance_' + s.monthKey) continue;
+    if (s.id !== s.monthKey + '-finance') {
+      emit('A09-2', 'CASH_SUMMARY_KEY_MISMATCH', s.path, { field: 'monthKey' });
+    } else summaries.set(s.monthKey, s);
+  }
   for (const month of new Set([...payments.keys(), ...expenses.keys(), ...changes.keys(), ...summaries.keys()])) {
     if (!month) continue;
     const summary = summaries.get(month);
