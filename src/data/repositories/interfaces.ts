@@ -19,5 +19,4 @@ export interface RentalRepository {
 export type RepositoryContext = {
   source: 'gas' | 'firebase';
   system: SystemRepository;
-  rental?: RentalRepository;
 };

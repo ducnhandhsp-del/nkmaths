@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
-import { createRentalSlotWorkflow } from '../src/rentalSlotWorkflow';
+import { createRentalSlotWorkflow } from '../legacy/room-rental/rentalSlotWorkflow';
 import { classifyEntityReadBack } from '../src/writeVerification';
 import { createRequestId } from '../src/data/contracts/common';
 
@@ -17,8 +17,8 @@ assert.equal(requestIds.size, 100);
 const domainSource = readFileSync(new URL('../src/useDomains.ts', import.meta.url), 'utf8');
 assert.match(domainSource, /const makeWriteRequestId[\s\S]*?return createRequestId\(\)/);
 assert.doesNotMatch(domainSource, /return `REQ_/);
-for (const file of ['useScores.ts', 'useRoomRental.ts']) {
-  const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+for (const file of ['../src/useScores.ts', '../legacy/room-rental/useRoomRental.ts']) {
+  const source = readFileSync(new URL(file, import.meta.url), 'utf8');
   assert.match(source, /createRequestId/);
   assert.doesNotMatch(source, /return `REQ_|\|\| `rr-/);
 }

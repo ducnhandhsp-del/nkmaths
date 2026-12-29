@@ -40,13 +40,6 @@ export type FirebaseAdminScoresSnapshot = {
   versions: Record<string, string>;
 };
 
-const PAGE_SIZES: Record<string, number> = {
-  rentalSlots: 20,
-  rentalRules: 20,
-  rentalPeriods: 50,
-  rentalMonthlySummaries: 50,
-  rentalPricePlans: 10,
-};
 const DEFAULT_PAGE_SIZE = 100;
 
 export const toPlain = (value: any): any => {
@@ -99,7 +92,7 @@ export function measureCoreIntegrity(students: Row[], lessons: Row[], enrollment
 export async function readCollectionPages(
   db: Firestore,
   collectionPath: string,
-  requestedPageSize = PAGE_SIZES[collectionPath.split('/').at(-1) || ''] || DEFAULT_PAGE_SIZE,
+  requestedPageSize = DEFAULT_PAGE_SIZE,
   run?: Pick<AdminReadRun, 'page'> & Partial<Pick<AdminReadRun, 'pin'>>,
 ): Promise<Row[]> {
   const { collection, documentId, getDocs, getDocsFromServer, onSnapshot, limit, orderBy, query, startAfter } = await import('firebase/firestore');
@@ -318,13 +311,12 @@ export async function readAdminSnapshot(
     read('financeReconciliations', 20),
     read('tuitionMonthlySnapshots', 50),
     read('leaveRequests'),
-    read('monthlySummaries', 50),
     settings(),
     read('tuitionAgreements'),
     read('tuitionAccounts'),
     read('enrollments'),
   ] as const);
-  const [[studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs, enrollmentDocs], tuitionPeriodGroups, initialAttendance] =
+  const [[studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, appSettings, agreementDocs, accountDocs, enrollmentDocs], tuitionPeriodGroups, initialAttendance] =
     await Promise.all([
       roots.then(value => { run?.phase('root', performance.now() - start); return value; }),
       periodsRead.then(value => { run?.phase('tuition', performance.now() - start); return value; }),
@@ -618,7 +610,8 @@ export async function readAdminSnapshot(
       updatedAt: item.updatedAt,
     })),
     leaveRequests,
-    monthlySummaries: [...monthlySummaries, ...tuitionSnapshots],
+    // Settings checks tuition debt snapshots only. Reports compute totals from the ledger.
+    monthlySummaries: tuitionSnapshots,
     appSettings,
     integrity: {
       counts: measureCoreIntegrity(studentDocs, lessonDocs, enrollmentDocs),
@@ -634,7 +627,7 @@ export async function readAdminSnapshot(
         payments: paymentDocs.length,
         expenses: expenseDocs.length,
         financeAdjustments: adjustmentDocs.length,
-        monthlySummaries: monthlySummaries.length,
+        tuitionMonthlySnapshots: tuitionSnapshots.length,
       },
     },
   };

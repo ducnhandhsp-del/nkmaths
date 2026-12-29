@@ -148,7 +148,7 @@ export type Screen =
   | 'settings';
 
 export type TrainingSub = 'students' | 'classes' | 'teachers';
-export type OperationsSub = 'schedule' | 'lessons' | 'attendance' | 'rental';
+export type OperationsSub = 'schedule' | 'lessons' | 'attendance';
 export type FinanceSub = 'ledger' | 'debt' | 'expense';
 export type ReportsSub = 'training' | 'operations' | 'finance';
 export type ScoresSub = 'assessments' | 'gradebook' | 'insights';
@@ -168,7 +168,6 @@ src/
   ClassesTab.tsx
   TeachersTab.tsx
   OperationsTab.tsx
-  RoomRentalTab.tsx
   ScoresTab.tsx
   FinanceTab.tsx
   ReportsTab.tsx
@@ -302,7 +301,7 @@ No nen bao gom:
 - Ghi buoi hoc.
 - Buoi hoc gan day.
 - Canh bao chuyen can.
-- Quan ly thue phong qua `RoomRentalTab` khi sub key la `rental`.
+- Da go Thue phong khoi app. Giu nguyen du lieu lich su, quyen admin va Cloud Functions.
 
 Giu dung 3 trang thai diem danh:
 

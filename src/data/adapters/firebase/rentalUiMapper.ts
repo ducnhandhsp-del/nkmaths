@@ -1,5 +1,5 @@
 import { formatDate } from '../../../helpers';
-import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from '../../../types';
+import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from '../../../../legacy/room-rental/types';
 import type { FirebaseRentalMonth } from '../../contracts/rental';
 
 export type RentalUiSnapshot = {

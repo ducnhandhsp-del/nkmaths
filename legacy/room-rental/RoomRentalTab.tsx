@@ -2,12 +2,14 @@ import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Banknote, CalendarDays, DollarSign, Download, Pencil, Plus, ReceiptText, Save, Wallet } from 'lucide-react';
 
-import { Button, Input, Select } from './dsComponents';
-import { fmtVND, formatDate, normalizePhoneWithLeadingZero } from './helpers';
-import type { OperationsSub, RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
+import { Button, Input, Select } from '../../src/dsComponents';
+import { fmtVND, formatDate, normalizePhoneWithLeadingZero } from '../../src/helpers';
+import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 import type { RentalMonthlyPaymentInput, RentalSlotInput, RentalVoidPaymentInput, RentalEndSlotInput } from './useRoomRental';
-import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from './uiSystem';
-import { FinanceDocumentTemplate, safeFilePart, saveDocumentPng } from './ModalFinance';
+import { ActionableKpi, ActionableKpiGrid, DataTable, DetailMetric, DetailModal, FormModalBoundary, MobileCard, ModalForm, MoneyText, PageToolbar, ResponsiveDataViews, StatusBadge, ToolbarTabs, ZaloMark } from '../../src/uiSystem';
+import { FinanceDocumentTemplate, safeFilePart, saveDocumentPng } from '../../src/ModalFinance';
+
+type OperationsSub = 'schedule' | 'lessons' | 'rental';
 
 type Props = {
   centerName: string;

@@ -241,6 +241,13 @@ async function verifyStudentReads(scale: number) {
   assert.equal(queries.length, 0);
 }
 async function main() {
+  const tuitionSnapshot = { domain: 'tuition_debt', monthKey: '2026-12', quality: 'best_effort' };
+  const boot = await readAdminSnapshot(async path => {
+    assert.doesNotMatch(path, /rental|scheduleRules|monthlySummaries/i);
+    return path === 'tuitionMonthlySnapshots' ? [tuitionSnapshot] : [];
+  }, async () => null);
+  assert.deepEqual(boot.monthlySummaries, [tuitionSnapshot]);
+
   const session = new AdminReadSession();
   let stops = 0;
   const run = session.begin('boot', undefined, true);

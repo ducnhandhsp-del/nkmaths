@@ -44,8 +44,15 @@ function mockFirestore(docs: Docs, failAt = '') {
       return Reflect.get(target, key);
     },
   });
+  const projected = (name: string, group: boolean, domains?: string[]) => ({
+    select: (...mask: string[]) => guard({ name, group, mask, domains }),
+  });
   const query = (name: string, group: boolean) => guard({
-    select: (...mask: string[]) => guard({ name, group, mask }),
+    ...projected(name, group),
+    where(field: string, op: string, domains: string[]) {
+      assert.deepEqual([name, field, op], ['monthlySummaries', 'domain', 'in']);
+      return guard(projected(name, group, domains));
+    },
   });
   const db: HealthReader = guard({
     collection: name => query(name, false),
@@ -57,7 +64,8 @@ function mockFirestore(docs: Docs, failAt = '') {
           assert.ok(q.mask.length);
           reads.push(q.name);
           if (q.name === failAt) throw new Error('simulated read failure');
-          const items = Object.entries(docs).filter(([key]) => {
+          const items = Object.entries(docs).filter(([key, value]) => {
+            if (q.domains && !q.domains.includes(value.domain)) return false;
             const parts = key.split('/');
             return (q.group || parts.length === 2) && parts.at(-2) === q.name;
           }).map(([key, value]) => guard({
@@ -74,6 +82,7 @@ function mockFirestore(docs: Docs, failAt = '') {
 }
 
 const run = (docs: Docs, day = today) => runHealthCheck(mockFirestore(docs).db, day);
+const withRental = (docs: Docs) => runHealthCheck(mockFirestore(docs).db, today, { includeRental: true });
 const codes = (report: Awaited<ReturnType<typeof run>>) => report.issues.map(i => i.code);
 const ok = (report: Awaited<ReturnType<typeof run>>) => assert.deepEqual(report.issues, []);
 
@@ -82,8 +91,8 @@ test('Read-only guard on clean, corrupt and failed reads, with no mutation or ot
     const docs = { ...base, ...rental, 'unrelated/U/periods/P': period, 'users/private/events/E': {} };
     const copy = structuredClone(docs);
     const { db, refused, reads } = mockFirestore(docs, failAt);
-    if (failAt) await assert.rejects(runHealthCheck(db, today), /simulated read failure/);
-    else ok(await runHealthCheck(db, today));
+    if (failAt) await assert.rejects(runHealthCheck(db, today, { includeRental: true }), /simulated read failure/);
+    else ok(await runHealthCheck(db, today, { includeRental: true }));
     assert.deepEqual(refused, []);
     assert.equal(new Set(reads).size, reads.length);
     assert.ok(['periods', 'adjustments', 'scheduleRules', 'enrollments', 'rentalPayments'].every(name => reads.includes(name)));
@@ -190,32 +199,55 @@ test('A09-2 scope by start, missing adjustment history, snapshot and cash totals
   assert.equal(r.monthlyDebt[1].reviewCount, 1);
 });
 
+test('Default audit skips rental reads, checks and groups, including shared summaries and slot phones', async () => {
+  const docs = { ...base, ...rental, 'rentalSlots/A': { ...slot, phone: 912345678 },
+    'rentalSlots/A/scheduleRules/duplicate': rule, 'rentalPeriods/A_2026-05': mayPeriod,
+    'monthlySummaries/rental_2026-05': { ...maySummary, monthKey: 'invalid' } };
+  const { db, reads, refused } = mockFirestore(docs);
+  const report = await runHealthCheck(db, today);
+  ok(report);
+  assert.deepEqual(refused, []);
+  assert.deepEqual(reads.filter(name => /rental|scheduleRules/i.test(name)), []);
+  assert.equal(report.counts.monthlySummaries, 0);
+  assert.doesNotMatch(JSON.stringify(report.counts), /rental|scheduleRules/i);
+  assert.deepEqual(report.groups.map(g => g.group), ['A08-1', 'A08-2', 'A08-3', 'A09-1', 'A09-2', 'CORE']);
+  const options = parseOptions(['--emulator', '--include-rental'], {})!;
+  assert.equal(options.includeRental, true);
+  const full = await runHealthCheck(db, today, options);
+  assert.equal(full.groups.length, 8);
+  assert.equal(full.counts.monthlySummaries, 1);
+  for (const code of ['PHONE_TYPE', 'SCHEDULE_CONFLICT', 'STALE_RENTAL_RECEIVABLE', 'INVALID_MONTH']) {
+    assert.ok(codes(full).includes(code), code);
+  }
+  assert.doesNotMatch(JSON.stringify(full), /912345678/);
+});
+
 test('A10-1 exact weekday inside bounded intersection, touching times, same and different slots, no period required', async () => {
   const other = 'rentalSlots/B/scheduleRules/r';
   const docs = { ...rental, 'rentalSlots/B': { ...slot, startDate: '2026-04-22', endDate: '2026-04-27' }, [other]: rule };
-  ok(await run(docs)); // Wed–Mon, no Tuesday.
-  ok(await run({ ...docs, 'rentalSlots/B': slot, [other]: { ...rule, startTime: '10:00', endTime: '11:00' } }));
-  ok(await run({ ...docs, 'rentalSlots/B': { ...slot, startDate: '2026-05-01', endDate: '2026-06-30' } }));
-  assert.deepEqual(codes(await run({ ...docs, 'rentalSlots/B': { ...docs['rentalSlots/B'], endDate: '2026-04-28' } })), ['SCHEDULE_CONFLICT']);
-  assert.deepEqual(codes(await run({ ...rental, 'rentalSlots/A/scheduleRules/x': rule })), ['SCHEDULE_CONFLICT']);
+  ok(await withRental(docs)); // Wed–Mon, no Tuesday.
+  ok(await withRental({ ...docs, 'rentalSlots/B': slot, [other]: { ...rule, startTime: '10:00', endTime: '11:00' } }));
+  ok(await withRental({ ...docs, 'rentalSlots/B': { ...slot, startDate: '2026-05-01', endDate: '2026-06-30' } }));
+  assert.deepEqual(codes(await withRental({ ...docs, 'rentalSlots/B': { ...docs['rentalSlots/B'], endDate: '2026-04-28' } })), ['SCHEDULE_CONFLICT']);
+  assert.deepEqual(codes(await withRental({ ...rental, 'rentalSlots/A/scheduleRules/x': rule })), ['SCHEDULE_CONFLICT']);
 });
 
 test('A10-2 shorten to April, detect dangling May and wrong summary, preserve frozen or correctly cleared periods', async () => {
   const docs = { ...rental, 'rentalPeriods/A_2026-05': mayPeriod, 'monthlySummaries/rental_2026-05': maySummary };
-  assert.deepEqual(codes(await run(docs)), ['STALE_RENTAL_RECEIVABLE']);
-  assert.ok(codes(await run({ ...docs, 'monthlySummaries/rental_2026-05': { ...maySummary, totalSessions: 8 } })).includes('SUMMARY_MISMATCH'));
-  assert.ok(codes(await run({ ...rental, 'rentalPeriods/A_2026-05': mayPeriod })).includes('MISSING_SUMMARY'));
-  ok(await run({ ...docs, 'rentalPeriods/A_2026-05': { ...mayPeriod, frozen: true, amountPaid: 540000, balance: 0, status: 'paid' },
+  assert.deepEqual(codes(await withRental(docs)), ['STALE_RENTAL_RECEIVABLE']);
+  assert.ok(codes(await withRental({ ...docs, 'monthlySummaries/rental_2026-05': { ...maySummary, totalSessions: 8 } })).includes('SUMMARY_MISMATCH'));
+  assert.ok(codes(await withRental({ ...rental, 'rentalPeriods/A_2026-05': mayPeriod })).includes('MISSING_SUMMARY'));
+  ok(await withRental({ ...docs, 'rentalPeriods/A_2026-05': { ...mayPeriod, frozen: true, amountPaid: 540000, balance: 0, status: 'paid' },
     'rentalPayments/P': { ...may, amount: 540000, status: 'confirmed', periodId: 'A_2026-05' },
     'monthlySummaries/rental_2026-05': { ...maySummary, amountPaid: 540000, balance: 0 } }));
-  ok(await run({ ...docs, 'rentalPeriods/A_2026-05': { ...mayPeriod, plannedSessions: 0, billableSessions: 0, amountDue: 0, balance: 0, status: 'paid' },
+  ok(await withRental({ ...docs, 'rentalPeriods/A_2026-05': { ...mayPeriod, plannedSessions: 0, billableSessions: 0, amountDue: 0, balance: 0, status: 'paid' },
     'monthlySummaries/rental_2026-05': { ...maySummary, totalSessions: 0, amountDue: 0, balance: 0 } }));
 });
 
 test('A10-2 shortening within the month changes occurrences and amount due', async () => {
   const partial = { ...rental, 'rentalSlots/A': { ...slot, endDate: '2026-04-14' },
     'rentalPeriods/A_2026-04': { ...mayPeriod, monthKey: '2026-04', unitPrice: 60000, dueDate: '2026-04-28' } };
-  const r = await run(partial);
+  const r = await withRental(partial);
   assert.equal(r.issues.find(i => i.field === 'plannedSessions')?.expected, 2);
   assert.equal(r.issues.find(i => i.field === 'amountDue')?.expected, 120000);
 });
@@ -262,7 +294,9 @@ test('CLI guard, local JSON, terminal levels and exit codes', async () => {
       const saved = JSON.parse(readFileSync(out, 'utf8'));
       assert.equal(saved.status, ['OK', 'WARNING', 'CRITICAL'][index]);
       assert.equal(saved.readOnly, true);
-      assert.equal(saved.groups.length, 8);
+      assert.equal(saved.groups.length, 6);
+      assert.equal(saved.includeRental, false);
+      assert.equal(options.includeRental, false);
       assert.ok(lines.some(line => line.startsWith('[' + saved.status + '] Firestore')));
     }
     assert.doesNotMatch(lines.join('\n'), /912345678/);

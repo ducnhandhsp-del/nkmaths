@@ -15,12 +15,14 @@ const fields = {
   financeAdjustments: 'studentId sourcePeriodId paymentId type originalType reversesAdjustmentId effectiveDate amount status version createdAt updatedAt',
   tuitionMonthlySnapshots: 'monthKey rows metrics',
   monthlySummaries: 'domain monthKey paymentCount paymentTotal expenseCount expenseTotal refundCount refundReversalCount refundTotal totalSessions amountDue amountPaid balance',
+};
+export const rentalFields = {
   rentalSlots: 'startDate endDate status unitPrice version phone',
   scheduleRules: 'slotId weekday startTime endTime activeFrom activeTo version',
   rentalPeriods: 'slotId monthKey startDate endDate dueDate plannedSessions billableSessions amountDue amountPaid balance unitPrice status frozen paymentId',
   rentalPayments: 'monthKey periodId status amount paidDate',
 };
-type Source = keyof typeof fields;
+type Source = keyof typeof fields | keyof typeof rentalFields;
 const groups: Partial<Record<Source, RegExp>> = {
   periods: /^tuitionAccounts\/[^/]+\/periods\/[^/]+$/,
   adjustments: /^tuitionAccounts\/[^/]+\/periods\/[^/]+\/adjustments\/[^/]+$/,
@@ -38,22 +40,28 @@ export type Data = Record<Source, Row[]>;
 // Restrict the adapter to queries and a server-enforced read-only snapshot.
 // Never pass a Firestore handle, transaction or DocumentReference to the checks.
 type Projection = { select(...mask: string[]): unknown };
+type Collection = Projection & { where(field: 'domain', op: 'in', domains: string[]): Projection };
 type ReadTransaction = {
   get(query: unknown): Promise<{ docs: { id: string; ref: { path: string }; data(): Record<string, unknown> }[] }>;
 };
 export interface HealthReader {
-  collection(name: string): Projection;
+  collection(name: string): Collection;
   collectionGroup(name: string): Projection;
   runTransaction<T>(read: (tx: ReadTransaction) => Promise<T>, options: { readOnly: true }): Promise<T>;
 }
 
-export function readHealthData(db: HealthReader): Promise<Data> {
+export function readHealthData(db: HealthReader, includeRental = false): Promise<Data> {
   return db.runTransaction(async tx => {
-    const data = {} as Data;
-    for (const name of Object.keys(fields) as Source[]) {
+    const data = { rentalSlots: [], scheduleRules: [], rentalPeriods: [], rentalPayments: [] } as Data;
+    const sources = includeRental ? { ...fields, ...rentalFields } : fields;
+    for (const [source, mask] of Object.entries(sources)) {
+      const name = source as Source;
       const group = groups[name];
-      const query = group ? db.collectionGroup(name) : db.collection(name);
-      const snapshot = await tx.get(query.select(...fields[name].split(' ')));
+      // Filter on the server so historical summaries never reach CORE date checks by default.
+      const query = name === 'monthlySummaries' && !includeRental
+        ? db.collection(name).where('domain', 'in', ['finance', 'training', 'operations', 'scores'])
+        : group ? db.collectionGroup(name) : db.collection(name);
+      const snapshot = await tx.get(query.select(...mask.split(' ')));
       data[name] = snapshot.docs
         .filter(doc => !group || group.test(doc.ref.path))
         .map(doc => ({ ...doc.data(), id: doc.id, path: doc.ref.path }));

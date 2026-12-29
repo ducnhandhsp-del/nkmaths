@@ -2,9 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 
-import '../index.css';
-import RoomRentalTab from '../RoomRentalTab';
-import { useRoomRental } from '../useRoomRental';
+import '../../src/index.css';
+import RoomRentalTab from './RoomRentalTab';
+import { useRoomRental } from './useRoomRental';
 import { createRentalStagingBridge } from './rentalStagingBridge';
 
 const firebaseBridge = createRentalStagingBridge();

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
-import { fetchWithTimeout, formatDate, normalizePaymentMethod, normalizeScriptUrl } from './helpers';
-import { RULES } from './rules';
-import { createRequestId } from './data/contracts/common';
+import { fetchWithTimeout, formatDate, normalizePaymentMethod, normalizeScriptUrl } from '../../src/helpers';
+import { RULES } from '../../src/rules';
+import { createRequestId } from '../../src/data/contracts/common';
 import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
-import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from './data/standaloneAuthority';
+import { authorityCacheKey, requireAuthorityAdapter, type DataAuthority } from '../../src/data/standaloneAuthority';
 import {
   currentRentalMonthKey,
   readRentalCache,
@@ -14,7 +14,7 @@ import {
   type RentalSnapshot,
   writeRentalCache,
   invalidateRentalCache,
-} from './data/cache/rentalCache';
+} from './rentalCache';
 
 export type RentalMonthlyPaymentInput = {
   periodId: string;
@@ -39,7 +39,7 @@ export type RentalSlotInput = {
   note: string;
 };
 
-export type { RentalSnapshot } from './data/cache/rentalCache';
+export type { RentalSnapshot } from './rentalCache';
 
 export type RentalVoidPaymentInput = {
   paymentId: string;

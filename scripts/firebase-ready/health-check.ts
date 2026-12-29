@@ -4,22 +4,23 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import periodState from '../../functions/src/finance/tuitionPeriodState';
-import { checks, readHealthData, type Emit, type Group, type HealthReader, type Issue } from './health-data';
+import { checks, readHealthData, rentalFields, type Emit, type Group, type HealthReader, type Issue } from './health-data';
 import { auditCore, normalizeData } from './health-core';
 import { auditFinance } from './health-finance';
-import { auditRental } from './health-rental';
 
 const help = [
-  'npm run audit:health -- --emulator [--project demo-nk-local] [--out report.json]',
-  'npm run audit:health -- --project <ID|dev|staging|production> [--out report.json]',
+  'npm run audit:health -- --emulator [--project demo-nk-local] [--include-rental] [--out report.json]',
+  'npm run audit:health -- --project <ID|dev|staging|production> [--include-rental] [--out report.json]',
   'Firestore chỉ đọc. Dự án thật dùng Application Default Credentials, nên dùng quyền Viewer.',
-  'Emulator dùng FIRESTORE_EMULATOR_HOST hoặc 127.0.0.1:8080. Quét toàn bộ các nguồn liên quan.',
+  'Emulator dùng FIRESTORE_EMULATOR_HOST hoặc 127.0.0.1:8080. Mặc định bỏ qua thuê phòng.',
+  'Thêm --include-rental để kiểm tra cả lịch, công nợ, tổng tháng và SĐT thuê phòng.',
   'Mã thoát 0 OK, 1 WARNING, 2 CRITICAL, 3 lỗi chạy hoặc không đọc đủ dữ liệu.',
 ].join('\n');
 
 export function parseOptions(args: string[], env = process.env) {
   const { values } = parseArgs({ args, options: {
     emulator: { type: 'boolean', default: false }, project: { type: 'string' },
+    'include-rental': { type: 'boolean', default: false },
     out: { type: 'string' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return;
@@ -38,28 +39,34 @@ export function parseOptions(args: string[], env = process.env) {
   } else if (env.FIRESTORE_EMULATOR_HOST || projectId.startsWith('demo-')) {
     throw new Error('Phát hiện cấu hình Emulator. Hãy dùng --emulator hoặc kiểm tra lại môi trường.');
   }
-  return { projectId, emulator, host, out };
+  return { projectId, emulator, host, out, includeRental: values['include-rental'] };
 }
 
-export async function runHealthCheck(db: HealthReader, today = periodState.tuitionDay()) {
+export async function runHealthCheck(db: HealthReader, today = periodState.tuitionDay(), { includeRental = false } = {}) {
   const issues: Issue[] = [];
   const emit: Emit = (group, code, path, details, severity = 'CRITICAL') =>
     issues.push({ group, severity, code, path, ...details });
-  const data = normalizeData(await readHealthData(db), emit);
-  const counts = Object.fromEntries(Object.entries(data).map(([name, rows]) => [name, rows.length]));
+  const data = normalizeData(await readHealthData(db, includeRental), emit);
+  const counts = Object.fromEntries(Object.entries(data)
+    .filter(([name]) => includeRental || !Object.hasOwn(rentalFields, name))
+    .map(([name, rows]) => [name, rows.length]));
   if (!Object.values(counts).some(Boolean)) emit('CORE', 'EMPTY_DATABASE', '/', {}, 'WARNING');
   auditCore(data, today, emit);
   const monthlyDebt = auditFinance(data, today, emit);
-  auditRental(data, today, emit);
+  if (includeRental) {
+    const { auditRental } = await import('./health-rental');
+    auditRental(data, today, emit);
+  }
   function summarize(items: Issue[]) {
     const critical = items.filter(item => item.severity === 'CRITICAL').length;
     const warnings = items.length - critical;
     return { status: critical ? 'CRITICAL' : warnings ? 'WARNING' : 'OK', critical, warnings };
   }
-  const groups = (Object.keys(checks) as Group[]).map(group => ({
+  const activeGroups = (Object.keys(checks) as Group[]).filter(group => includeRental || !group.startsWith('A10-'));
+  const groups = activeGroups.map(group => ({
     group, label: checks[group], ...summarize(issues.filter(item => item.group === group)),
   }));
-  return { readOnly: true, today, ...summarize(issues), counts, groups, monthlyDebt, issues };
+  return { readOnly: true, includeRental, today, ...summarize(issues), counts, groups, monthlyDebt, issues };
 }
 
 export function outputReport(report: Awaited<ReturnType<typeof runHealthCheck>>,
@@ -92,7 +99,7 @@ async function main() {
   const { getFirestore } = require('firebase-admin/firestore');
   const app = initializeApp(host ? { projectId } : { projectId, credential: applicationDefault() }, 'health-check');
   try {
-    const report = await runHealthCheck(getFirestore(app));
+    const report = await runHealthCheck(getFirestore(app), undefined, options);
     process.exitCode = outputReport(report, options);
   } finally {
     await deleteApp(app); // Close local SDK resources only.

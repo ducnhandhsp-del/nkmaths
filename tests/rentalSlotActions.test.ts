@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const ui = read('../src/RoomRentalTab.tsx');
-const bridge = read('../src/firebase/rentalStagingBridge.ts');
-const hook = read('../src/useRoomRental.ts');
+const ui = read('../legacy/room-rental/RoomRentalTab.tsx');
+const bridge = read('../legacy/room-rental/rentalStagingBridge.ts');
+const hook = read('../legacy/room-rental/useRoomRental.ts');
 assert.match(ui, /expectedVersion: editing\?\.version/);
 assert.match(ui, /expectedVersion: slot\.version/);
 assert.match(ui, /setSelected\(null\); setEndingSlot\(slot\)/);

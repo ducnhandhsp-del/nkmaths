@@ -40,6 +40,7 @@ try {
     await setDoc(doc(db, 'tuitionMonthlySnapshots/2026-07'), { domain: 'tuition_debt', monthKey: '2026-07', quality: 'exact' });
     await setDoc(doc(db, 'monthlySummaries/finance_2026-07'), { domain: 'finance', monthKey: '2026-07' });
     await setDoc(doc(db, 'settings/backendRouting'), { globalWriteLocked: true });
+    await setDoc(doc(db, 'monthlySummaries/rental_2026-07'), { domain: 'rental', monthKey: '2026-07' });
     await setDoc(doc(db, 'rentalSlots/SLOT-1'), { name: 'Fixture Slot' });
     await setDoc(doc(db, 'rentalSlots/SLOT-1/scheduleRules/RULE-1'), { weekday: 2 });
     await setDoc(doc(db, 'rentalPeriods/SLOT-1_2026-07'), { monthKey: '2026-07' });
@@ -57,6 +58,14 @@ try {
   const anonymousDb = testEnv.unauthenticatedContext().firestore();
 
   await assertSucceeds(getDoc(doc(ownerDb, 'students/HS001')));
+  for (const path of ['rentalSlots/SLOT-1', 'rentalSlots/SLOT-1/scheduleRules/RULE-1', 'rentalPeriods/SLOT-1_2026-07',
+    'rentalPayments/PAYMENT-1', 'monthlySummaries/rental_2026-07']) {
+    for (const client of [anonymousDb, disabledDb, missingClaimsDb, mismatchedClaimsDb]) {
+      await assertFails(getDoc(doc(client, path)));
+    }
+    await assertFails(deleteDoc(doc(adminDb, path)));
+    assert.equal((await assertSucceeds(getDoc(doc(ownerDb, path)))).exists(), true);
+  }
   await assertSucceeds(getDoc(doc(adminDb, 'rentalSlots/SLOT-1')));
   await assertSucceeds(getDocs(query(collection(adminDb, 'rentalSlots'), limit(20))));
   await assertFails(getDocs(query(collection(adminDb, 'rentalSlots'), limit(21))));

@@ -90,12 +90,12 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 - `LearningTab` la wrapper cho `StudentsTab`, `ClassesTab`, `TeachersTab`.
 - `ScoresTab` la man chinh cho diem so.
 - `OperationsTab` la mot man gop: `Lich day & Van hanh`.
-- `RoomRentalTab` nam trong `OperationsTab` qua sub key `rental`.
+- Thue phong da tach vao legacy/room-rental. Giu du lieu lich su, Firestore Rules va Cloud Functions cu. Chi audit khi them --include-rental.
 - `FinanceTab` la mot man gop: `Hoc phi & Thu chi`.
 - `ReportsTab` la mot man gop: `Bao cao & Thong ke`.
 - Cac key noi bo van duoc giu de tranh doi rong:
   - `TrainingSub = students | classes | teachers`
-  - `OperationsSub = schedule | lessons | attendance | rental`
+  - `OperationsSub = schedule | lessons | attendance`
   - `ScoresSub = assessments | gradebook | insights`
   - `FinanceSub = ledger | debt | expense`
   - `ReportsSub = training | operations | finance`

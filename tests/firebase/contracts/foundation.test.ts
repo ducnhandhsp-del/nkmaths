@@ -20,6 +20,7 @@ const local = readFirebaseClientConfig({
   VITE_BACKEND_PROFILE: 'hybrid',
   VITE_FIREBASE_ENV: 'local',
 });
+assert.equal('rental' in createRepositoryContext(local), false);
 assert.equal(local.projectId, 'demo-nk-local');
 assert.equal(local.useEmulators, true);
 assert.equal(local.functionsRegion, 'asia-southeast1');

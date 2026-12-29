@@ -26,7 +26,6 @@ import CommandPalette from './CommandPalette';
 import { useCommands } from './useCommands';
 import { useAppData } from './useAppData';
 import { useDomains } from './useDomains';
-import { useRoomRental } from './useRoomRental';
 import { useScores } from './useScores';
 import { createJournalApi } from './studentJournal';
 import { createMonthlyReader } from './monthlyReader';
@@ -44,7 +43,6 @@ import LoadingScreen from './LoadingScreen';
 
 import OverviewTab    from './OverviewTab';
 import { readFirebaseClientConfig } from './firebase/config';
-import { createRentalStagingBridge } from './firebase/rentalStagingBridge';
 import { createAdminWriteBridge, createReportsWriteBridge, createScoresWriteBridge } from './data/adapters/firebase/adminWriteBridge';
 import { createRepositoryContext } from './data/repositories/repositoryFactory';
 import { hasActionCapability, type SystemCapabilities } from './data/contracts/capabilities';
@@ -54,7 +52,6 @@ const LearningTab = lazy(() => import('./LearningTab'));
 const FinanceTab = lazy(() => import('./FinanceTab'));
 const ReportsTab = lazy(() => import('./ReportsTab'));
 const SettingsTab = lazy(() => import('./SettingsTab'));
-const RoomRentalTab = lazy(() => import('./RoomRentalTab'));
 const ScoresTab = lazy(() => import('./ScoresTab'));
 const AttentionList = lazy(() => import('./Attention').then(m => ({ default: m.AttentionList })));
 const AttentionSettings = lazy(() => import('./Attention').then(m => ({ default: m.AttentionSettings })));
@@ -227,7 +224,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const repositoryContext = useMemo(() => createRepositoryContext(backendConfig), [backendConfig]);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
   const [capabilitiesError, setCapabilitiesError] = useState('');
-  const firebaseRentalBridge = useMemo(() => backendConfig.enabled ? createRentalStagingBridge() : undefined, [backendConfig]);
   const firebaseAdminWrite = useMemo(() => backendConfig.enabled ? createAdminWriteBridge(backendConfig) : undefined, [backendConfig]);
   const firebaseScoresWrite = useMemo(() => backendConfig.enabled ? createScoresWriteBridge(backendConfig) : undefined, [backendConfig]);
   const journalApi = useMemo(() => backendConfig.profile === 'firebase' && firebaseAccount?.uid
@@ -417,14 +413,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
     }
     return d.handleSaveFee(nextForm);
   }, [d, tuitionPeriods]);
-  const rental = useRoomRental({
-    dataAuthority: backendConfig.profile === 'firebase' ? 'firebase' : 'legacy',
-    firebaseProjectId: [backendConfig.projectId, backendConfig.environment, firebaseAccount?.uid].join(':'),
-    scriptUrl,
-    adminToken,
-    enabled: (screen === 'operations' && operationsSubtab === 'rental') || screen === 'reports',
-    firebaseBridge: firebaseRentalBridge,
-  });
   // Prefetch in parallel with the app shell so opening Điểm số is cache-first like Tài chính.
   const scoreDomain = useScores({ scriptUrl, adminToken, firebaseUid: firebaseAccount?.uid, writesLocked: scoresWritesLocked, firebaseWrite: firebaseScoresWrite, students });
   const [historyNeeded, setHistoryNeeded] = useState(false);
@@ -690,7 +678,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
   const { history } = appData;
   const summaryScreen = screen === 'reports' || (screen === 'training' && trainingSubtab === 'students');
   const fullHistory = !!history && (
-    (screen === 'operations' && operationsSubtab !== 'rental')
+    screen === 'operations'
     || historyNeeded
     || history.month !== new Date(d.curYr, d.curMo - 1, 1).getTime()
     || !!(vStudent || vDiary || showDiary)
@@ -788,44 +776,20 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
 
             {screen === 'operations' && (
               <TabBoundary fallbackLabel="Vận hành">
-                {operationsSubtab === 'rental' ? (
-                  <RoomRentalTab
-                    centerName={centerName}
-                    sub={operationsSubtab}
-                    setSub={setOperationsSubtab}
-                    month={rental.month}
-                    setMonth={rental.setMonth}
-                    payments={rental.payments}
-                    slots={rental.slots}
-                    monthlyPeriods={rental.monthlyPeriods}
-                    pricePlans={rental.pricePlans}
-                    loading={rental.loading}
-                    loadError={rental.loadError}
-                    saving={rental.saving}
-                    readOnly={rental.readOnly}
-                    source={rental.source}
-                    onReload={rental.reload}
-                    onSaveMonthlyPayment={rental.saveMonthlyPayment}
-                    onSaveSlot={rental.saveSlot}
-                    onEndSlot={rental.source === 'firebase' ? rental.endSlot : undefined}
-                    onVoidPayment={rental.source === 'firebase' ? rental.voidPayment : undefined}
-                  />
-                ) : (
-                  <OperationsTab
-                    key={operationsSubtab}
-                    sub={operationsSubtab} setSub={setOperationsSubtab}
-                    filtD={d.filtD} pgD={d.pgD} setPgD={d.setPgD} qD={d.qD} setQD={d.setQD}
-                    dCls={d.dCls} setDCls={d.setDCls} uClasses={uClasses}
-                    IPP={RULES.pagination.defaultIPP}
-                    students={students} tlogs={tlogs} leaveRequests={leaveRequests}
-                    onViewDiary={log => setVDiary(log)}
-                    onEditDiary={log => { d.setEditDiary(log); setShowDiary(true); }}
-                    onAddDiary={handleAddDiary}
-                    onMarkLessonOff={handleMarkLessonOff}
-                    onApproveLeave={d.handleApproveLeave} onRejectLeave={d.handleRejectLeave}
-                    onViewStudent={s => setVStudent(s)}
-                  />
-                )}
+                <OperationsTab
+                  key={operationsSubtab}
+                  sub={operationsSubtab} setSub={setOperationsSubtab}
+                  filtD={d.filtD} pgD={d.pgD} setPgD={d.setPgD} qD={d.qD} setQD={d.setQD}
+                  dCls={d.dCls} setDCls={d.setDCls} uClasses={uClasses}
+                  IPP={RULES.pagination.defaultIPP}
+                  students={students} tlogs={tlogs} leaveRequests={leaveRequests}
+                  onViewDiary={log => setVDiary(log)}
+                  onEditDiary={log => { d.setEditDiary(log); setShowDiary(true); }}
+                  onAddDiary={handleAddDiary}
+                  onMarkLessonOff={handleMarkLessonOff}
+                  onApproveLeave={d.handleApproveLeave} onRejectLeave={d.handleRejectLeave}
+                  onViewStudent={s => setVStudent(s)}
+                />
               </TabBoundary>
             )}
 
@@ -956,10 +920,6 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                   tuitionPeriods={tuitionPeriods}
                   canRebuildTuitionSnapshot={financeCanReconcile}
                   onRebuildTuitionSnapshot={rebuildTuitionMonthlySnapshot}
-                  rentalPayments={rental.payments}
-                  rentalMonth={rental.month}
-                  rentalLoading={rental.loading}
-                  onRentalMonthChange={rental.setMonth}
                 />
               </TabBoundary>
             )}

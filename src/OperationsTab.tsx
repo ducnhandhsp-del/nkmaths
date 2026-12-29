@@ -905,7 +905,6 @@ export default function OperationsTab({
   const opsTabs: { id: OperationsSub; label: string }[] = [
     { id: 'schedule', label: 'Lịch dạy' },
     { id: 'lessons', label: 'Buổi học' },
-    { id: 'rental', label: 'Thuê phòng' },
   ];
   const currentMonth = monthKey(new Date());
   const [scheduleMonthNumber, scheduleYear] = scheduleMonth.split('/');

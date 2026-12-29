@@ -39,7 +39,6 @@ import type {
   CoreIntegritySummary,
   Expense,
   Payment,
-  RentalPayment,
   ReportsSub,
   Student,
   SummaryData,
@@ -68,10 +67,6 @@ interface Props {
   onRebuildTuitionSnapshot?: (monthKey: string) => Promise<any>;
   tuitionAgreements?: TuitionAgreementRecord[];
   tuitionPeriods?: TuitionPeriodRecord[];
-  rentalPayments?: RentalPayment[];
-  rentalMonth?: string;
-  rentalLoading?: boolean;
-  onRentalMonthChange?: (monthKey: string) => void;
 }
 
 interface MonthlyCashRow {
@@ -120,10 +115,6 @@ export default function ReportsTab({
   curYr,
   tuitionAgreements = [],
   tuitionPeriods = [],
-  rentalPayments = [],
-  rentalMonth,
-  rentalLoading = false,
-  onRentalMonthChange,
 }: Props) {
   const [filterMo, setFilterMo] = useState(curMo);
   const [filterYr, setFilterYr] = useState(curYr);
@@ -143,14 +134,6 @@ export default function ReportsTab({
       prevCurYrRef.current = curYr;
     }
   }, [curMo, curYr, filterMo, filterYr]);
-
-  const reportMonthKey = `${filterYr}-${String(filterMo).padStart(2, '0')}`;
-
-  useEffect(() => {
-    if (onRentalMonthChange && rentalMonth && rentalMonth !== reportMonthKey) {
-      onRentalMonthChange(reportMonthKey);
-    }
-  }, [onRentalMonthChange, rentalMonth, reportMonthKey]);
 
   const prevMonth = () => {
     if (filterMo === 1) {
@@ -245,25 +228,7 @@ export default function ReportsTab({
   );
   const monthExpenseCount = monthExpenses.length;
 
-  const validRentalPayments = useMemo(() => {
-    if (rentalMonth && rentalMonth !== reportMonthKey) return [];
-    return rentalPayments.filter(payment => {
-      const typed = payment as RentalPayment & { status?: string };
-      const txType = String(payment.transactionType || '');
-      return typed.status !== 'voided'
-        && txType !== 'refund'
-        && txType !== 'reversal'
-        && Number(payment.amount) > 0;
-    });
-  }, [rentalMonth, reportMonthKey, rentalPayments]);
-
-  const monthRentalRevenue = useMemo(
-    () => validRentalPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
-    [validRentalPayments],
-  );
-  const monthRentalCount = validRentalPayments.length;
-  const rentalSyncing = rentalLoading && rentalMonth !== reportMonthKey;
-  const monthNetCash = monthTuitionRevenue + monthRentalRevenue - monthExpenseAmount;
+  const monthNetCash = monthTuitionRevenue - monthExpenseAmount;
   const maxRevenue = Math.max(...monthlyCash.map(row => row.revenue), 0);
 
   /* ── Nhóm 2: Công nợ học phí hiện tại (100% cùng nguồn buildFinanceDebtScope với Tổng quan & Tài chính) ── */
@@ -389,9 +354,8 @@ export default function ReportsTab({
       ['Nhóm', 'Chỉ tiêu', 'Giá trị', 'Ghi chú'],
       [
         [`Tài chính T${filterMo}/${filterYr}`, 'Thu học phí tháng', monthTuitionRevenue, `${monthPayments.length} phiếu thu`],
-        [`Tài chính T${filterMo}/${filterYr}`, 'Thu thuê phòng tháng', monthRentalRevenue, `${monthRentalCount} phiếu thu`],
         [`Tài chính T${filterMo}/${filterYr}`, 'Tổng chi tháng', monthExpenseAmount, `${monthExpenseCount} phiếu chi`],
-        [`Tài chính T${filterMo}/${filterYr}`, 'Thu ròng (Thu - Chi)', monthNetCash, 'Học phí + Thuê phòng - Chi'],
+        [`Tài chính T${filterMo}/${filterYr}`, 'Thu ròng (Thu - Chi)', monthNetCash, 'Học phí - Chi'],
         [`Tài chính T${filterMo}/${filterYr}`, `Thực thu học phí năm ${filterYr}`, yearRevenue, `${yearlyReceiptCount} phiếu thu`],
         [`Tài chính T${filterMo}/${filterYr}`, `Tổng chi năm ${filterYr}`, yearExpense, 'Các phiếu chi đã xác nhận'],
         ...monthlyCash.map(row => [
@@ -432,6 +396,7 @@ export default function ReportsTab({
         .report-section-title{margin:0;font-size:13.5px;font-weight:900;color:#1e293b;text-transform:uppercase;letter-spacing:.04em}
         .report-section-sub{font-size:12px;font-weight:800;color:#64748b}
         .report-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px}
+        .report-cash-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
         .report-kpi-card{border:1px solid #eef2f7;border-radius:12px;padding:12px 13px;background:#fbfdff;min-width:0;display:flex;flex-direction:column;gap:4px}
         .report-kpi-label{margin:0;font-size:11px;font-weight:900;color:#64748b;text-transform:uppercase;letter-spacing:.05em;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
         .report-kpi-val{font-size:19px;font-weight:950;color:#0f172a;line-height:1.2;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -464,6 +429,7 @@ export default function ReportsTab({
           .report-period-picker{justify-self:start;flex-wrap:wrap;min-width:0;max-width:100%}
           .report-toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
           .report-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+          .report-cash-grid > :last-child{grid-column:1/-1}
           .report-kpi-val{font-size:16.5px}
           .report-revenue-grid{grid-template-columns:1fr;padding:10px}
           .report-class-grid{grid-template-columns:1fr;padding:0 10px 10px}
@@ -513,22 +479,13 @@ export default function ReportsTab({
             Năm {filterYr}: {fmtCompactVNDVi(yearRevenue)} ({yearlyReceiptCount} phiếu thu học phí)
           </span>
         </div>
-        <div className="report-summary-grid">
+        <div className="report-summary-grid report-cash-grid">
           <div className="report-kpi-card">
             <p className="report-kpi-label">Thu học phí T{filterMo}</p>
             <div className="report-kpi-val" style={{ color: '#047857' }}>
               <MoneyText value={monthTuitionRevenue} compact tone="success" />
             </div>
             <div className="report-kpi-sub">{monthPayments.length} phiếu thu xác nhận</div>
-          </div>
-          <div className="report-kpi-card">
-            <p className="report-kpi-label">Thu thuê phòng T{filterMo}</p>
-            <div className="report-kpi-val" style={{ color: '#4f46e5' }}>
-              {rentalSyncing ? 'Đang tải…' : <MoneyText value={monthRentalRevenue} compact tone="primary" />}
-            </div>
-            <div className="report-kpi-sub">
-              {rentalSyncing ? `Đồng bộ T${filterMo}/${filterYr}` : `${monthRentalCount} phiếu thu thuê phòng`}
-            </div>
           </div>
           <div className="report-kpi-card">
             <p className="report-kpi-label">Tổng chi T{filterMo}</p>
@@ -540,9 +497,9 @@ export default function ReportsTab({
           <div className="report-kpi-card">
             <p className="report-kpi-label">Thu ròng (Thu − Chi)</p>
             <div className="report-kpi-val" style={{ color: monthNetCash >= 0 ? '#047857' : '#dc2626' }}>
-              {rentalSyncing ? 'Đang tải…' : <MoneyText value={monthNetCash} compact tone={monthNetCash >= 0 ? 'success' : 'danger'} />}
+              <MoneyText value={monthNetCash} compact tone={monthNetCash >= 0 ? 'success' : 'danger'} />
             </div>
-            <div className="report-kpi-sub">Học phí + Thuê phòng − Chi</div>
+            <div className="report-kpi-sub">Học phí − Chi</div>
           </div>
         </div>
 

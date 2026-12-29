@@ -48,7 +48,7 @@ assert.equal(ui.payments[0].monthlyPeriodId, ui.monthlyPeriods[0].id);
 assert.equal(ui.payments[0].amount, ui.monthlyPeriods[0].paid);
 assert.equal(ui.pricePlans[0].amount, ui.slots[0].unitPrice);
 
-const rentalUiSource = readFileSync(new URL('../../../src/RoomRentalTab.tsx', import.meta.url), 'utf8');
+const rentalUiSource = readFileSync(new URL('../../../legacy/room-rental/RoomRentalTab.tsx', import.meta.url), 'utf8');
 assert.match(rentalUiSource, /RentalReceiptImageTemplate/, 'rental receipt uses a dedicated export template');
 assert.match(rentalUiSource, /Lưu ảnh biên lai/, 'rental receipt exposes the PNG save action');
 assert.doesNotMatch(rentalUiSource, /window\.print\(\)|Tải PDF|In biên lai/, 'rental receipt no longer exposes misleading print/PDF actions');

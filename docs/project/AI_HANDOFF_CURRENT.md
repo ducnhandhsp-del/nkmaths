@@ -242,7 +242,7 @@ Tong quan | Dao tao | Diem so | Van hanh | Tai chinh | Bao cao
 ```
 
 - `Cai dat` thuoc He thong, khong phai bottom-nav item.
-- `RoomRentalTab` nam trong Van hanh.
+- Thue phong da tach vao legacy/room-rental, ngoai ban build. Giu du lieu lich su, Firestore Rules va Cloud Functions. Audit mac dinh bo qua, them --include-rental de kiem tra ca du lieu cu.
 - Hoc lieu/bai tap ve nha khong thuoc app quan ly hien tai; neu phat trien thi tach thanh app hoc tap rieng.
 - Diem so hien dung cho bai khao sat chat luong/danh gia dinh ky; bai tap hoc sinh lam truc tuyen la domain sau.
 

@@ -37,7 +37,11 @@ jobs:
         env:
           VITE_BACKEND_PROFILE: firebase
           VITE_FIREBASE_ENV: prod
+      - name: Check all Admin bundles for retired rental code
+        run: node tests/firebase/checkBundle.mjs
       - run: npm run build:portal
+      - name: Check Portal bundle for retired rental code
+        run: node tests/firebase/checkBundle.mjs
 
   firestore-rules:
     runs-on: ubuntu-latest

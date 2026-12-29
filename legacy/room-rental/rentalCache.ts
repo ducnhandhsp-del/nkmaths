@@ -1,4 +1,4 @@
-import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from '../../types';
+import type { RentalMonthlyPeriod, RentalPayment, RentalPricePlan, RentalSlot } from './types';
 
 export type RentalSnapshot = {
   month: string;
