@@ -1,4 +1,47 @@
 # AI Handoff - Current Project State
+
+## 29/12/2026 · Chốt đợt tối ưu tháng 12 trên `release/student-360-v1-2`
+
+**Chưa deploy bản tháng 12. Chưa đủ điều kiện phát hành Production.** Mốc mã ứng dụng là `f6c504d`. [Đối soát Production ngày 29/12](../audits/PROD_HEALTH_TRIAGE_2026_12_29.md) trên `ltnk-prod-20260728` trả **52 CRITICAL và 13 WARNING** ngoài Thuê phòng. Student 360 và phiếu tháng có thể bỏ sót điểm danh không khớp đăng ký. Chưa sửa dữ liệu thật. Các ghi chú phát hành và cảnh báo bundle phía dưới mục tháng 12 là lịch sử.
+
+### Ba bước trước và khi phát hành Production
+
+1. **Chủ lớp duyệt [17 hồ sơ cần đối soát](../audits/ROSTER_REPAIR_REVIEW_2026_12_29.md).** Có **15 học sinh với 52 lỗi CORE** (16 trong/sau đợt nghỉ, 28 quanh ngày chuyển lớp, 8 ngoài đăng ký). Hai hồ sơ còn lại có 7 cảnh báo lịch sử nhập và 1 cảnh báo kỳ phí. Đối chiếu sổ gốc, xác nhận ngày hiệu lực và buổi học bù. Nếu cần sửa thật, phải có phê duyệt riêng, khóa ghi, backup đã xác minh và đối soát sau sửa. `repair-roster-from-manifest.ts` chỉ diễn tập trên Emulator, đã đạt 10/10.
+2. **Chạy lại kiểm tra chỉ đọc** bằng `npm.cmd run audit:health -- --project production` sau xử lý. Chỉ đi tiếp khi sạch (mã 0, không còn CRITICAL hoặc WARNING). Mã 1 là cảnh báo, 2 là lỗi nghiêm trọng, 3 là lỗi chạy. Kiểm tra đủ 13 cảnh báo, kể cả 2 chênh mức phí và 3 thiếu lịch sử điều chỉnh ngoài nhóm 17. Nếu xuất JSON, lưu riêng dưới `output/`, không đưa vào Git.
+3. **Phát hành qua [deploy-safe.mjs](../../scripts/firebase-ready/deploy-safe.mjs)** sau khi chủ dự án duyệt commit và phạm vi. Dùng worktree sạch, build `npm.cmd run build:admin:production`, chạy hai lệnh dưới đây. Khi được phép phát hành, chạy wrapper riêng từng target đã duyệt với `--approval` tương ứng, rồi xác minh bản phát hành. Không dùng Firebase CLI trực tiếp. Preflight chỉ kiểm tra mã, môi trường và artifact, không đọc sức khỏe Production hay cấp phép phát hành.
+
+```powershell
+node scripts/firebase-ready/deploy-safe.mjs production functions --preflight-only
+node scripts/firebase-ready/deploy-safe.mjs production hosting:production-admin --preflight-only
+```
+
+### Hạng mục đã hoàn tất và bằng chứng cục bộ
+
+| Mốc | Phạm vi và kết quả |
+|---|---|
+| [Student 360](../audits/STUDENT_360_PHASE_0_2026_12_16.md) · đợt 0–8 | Bộ tính chỉ số dùng chung, hồ sơ và lịch sử, ghi nhận giáo viên, Attention và chốt tuần, lập nháp, duyệt, xuất và [tự động hóa phiếu tháng](../audits/STUDENT_360_PHASE_8_2026_12_16.md). Lịch chạy thật cần xác minh riêng. Admin dùng IndexedDB cho điểm danh, tải lịch sử muộn ở nền và thống nhất bộ lọc công nợ. |
+| [Bảo mật và ghi đồng thời](../audits/SECURITY_CONCURRENCY_AUDIT_2026_12.md) · `27450ef` | Kiểm tra đầu vào, vai trò, phiên bản và UUID khi gửi lại. Transaction bảo vệ thu/hủy, lịch thuê, ghi buổi và cài đặt. Emulator kiểm tra Rules, ghi cạnh tranh và 20/20 callable quản trị từ chối yêu cầu chưa đăng nhập. Chưa xác nhận IAM và App Check trên thiết bị thật. |
+| [Firestore, hai vòng](../audits/FIREBASE_COST_PERF_AUDIT_2026_12.md) · `e803493`, `932f536`, `497cd27` | Vòng 1 gom đọc nguồn 360, Attention, phiếu tháng, giới hạn truy vấn đồng thời và dùng lại điểm danh đúng phiên bản. Vòng 2 tái sử dụng lịch sử điều chỉnh học phí đủ điều kiện. Mẫu 5×, mở chi tiết sau Tổng quan theo tháng với cache hợp lệ, số trang truy vấn con giảm 6.015 → 3.230 → 915. Vòng 2 giảm 71,7% số trang ở cả 1×, 3×, 5×. Đây là phép đo dữ liệu giả, chưa đo chi phí Production. |
+| [Bảy lỗi tài chính](../audits/FINANCE_RENTAL_EDGE_AUDIT_2026_12.md) · `5ca3374` | A08-1/2/3 sửa phạm vi thỏa thuận, tạo kỳ và trạng thái quá hạn/thu ròng. A09-1/2 sửa hủy sau đảo hoàn và tổng nợ theo kỳ. A10-1/2 sửa giao lịch thuê và tính lại kỳ/tổng tháng. Đạt 5/5 ca tích hợp mới trên Emulator. |
+| Thuê phòng · `c12ffd6` | Đã bỏ khỏi Admin và điều hướng, chuyển UI sang [legacy/room-rental](../../legacy/room-rental/). Giữ dữ liệu lịch sử, Rules, Functions và kiểm thử. `audit:health` chỉ kiểm tra phần này khi thêm `--include-rental`. |
+| Tách bundle · `4d24041` | Tách vendor và tải tab khi cần. Bản dựng Admin, Firebase Admin staging và Portal tại mốc ứng dụng có **0 chunk JS > 500 kB**, lớn nhất 464.308 byte. |
+| Kiểm tra dữ liệu · `04b5484`, `cef947c`, `f538c14` | `audit:health` chỉ đọc. Sửa phân loại trạng thái kỳ, ưu tiên tổng tháng đang dùng và đối chiếu roster theo ngày. Số CRITICAL giảm từ 76 xuống 52 và WARNING từ 48 xuống 13 do sửa cách kiểm tra. `test:audit:health` đạt 20/20 trên dữ liệu giả. |
+| [GitHub Actions](../../.github/workflows/ci.yml) và deploy an toàn · `6dbd723` | Push/PR chạy Node 22, lint, build Functions, offline, test health, build Admin theo môi trường, Portal và kiểm tra bundle không chứa Thuê phòng. Job riêng chạy Rules với Firestore Emulator và Java 21. Wrapper kiểm tra commit sạch trước/sau, đúng project và artifact. CI không tự deploy, không chạy audit thật hoặc Playwright E2E. |
+| [SSOT và chống trùng](../audits/SSOT_UNIQUENESS_AUDIT_2026_12.md) · `39f895b` | Kiểm tra mã, tên và điện thoại, khoảng đăng ký, buổi và điểm danh, bài và điểm, số chứng từ. Phiếu tháng khóa theo tháng + lớp + HS để giữ lịch sử chuyển lớp. Đồng nhất chỉ số cùng phạm vi giữa các màn hình. [Test đối chiếu](../../tests/crossScreenConsistency.test.ts) và test Functions đã vào bộ offline. |
+| [Khôi phục giao diện và Playwright](../../tests/e2e/README.md) · `f6c504d` | AppErrorBoundary ở cấp ứng dụng và tab. Lỗi render hoặc tải chunk cho phép **Thử lại** và **Tải lại trang**, không tự reload. `npm.cmd run test:e2e:emulator` đạt 13/13 nhóm trên 390×844 và 1366×900 gồm đăng nhập owner, điều hướng, điểm danh/F5/IndexedDB, thu và hủy, 360/phiếu tháng, Portal và lỗi có chủ đích. Dùng Auth, Firestore, Functions Emulator và Vite preview. |
+
+Tại mốc ứng dụng, lint và build đạt. Offline đạt 36/36, hai script kiểm tra đọc Firebase và 26/26 Functions. Xem [lệnh kiểm chứng](../../AGENTS.md) và [đề xuất dọn dẹp chờ duyệt](CLEANUP_PROPOSAL_2026_12.md).
+
+### Việc còn mở
+
+- **Parent Portal.** `lookupStudentPortal` qua `scriptUrl` còn trả chu kỳ cũ, thiếu kỳ phí, thỏa thuận, điều chỉnh và điểm chính thức. Cần thống nhất hợp đồng mới trước khi xác nhận nợ Portal khớp Admin. E2E dùng endpoint cục bộ đọc Emulator và đăng nhập owner bằng email/mật khẩu, chưa kiểm thử dịch vụ tra cứu thật hay OAuth Google.
+- **Hai quyết định tài chính cần chủ lớp chốt.** (1) Khi lớp hẹn đổi mức nhưng HS chưa có thỏa thuận, lấy mức cũ nào và khởi tạo từ ngày nào? (2) Khi hủy phiếu sau chốt phí, có đảo cả điều chỉnh mức phí không? Hiện giữ mức đã chốt, một phiếu gắn một kỳ. Chưa tự chia phiếu nhiều kỳ, chia phí theo ngày/buổi hoặc miễn kỳ cắt ngang ngày nghỉ.
+- **Phạm vi lịch sử.** Sĩ số tháng trong Reports vẫn dựa vào lớp hiện tại trên hồ sơ. Không suy diễn rằng kiểm tra chống trùng mới đã xử lý dữ liệu cũ thiếu khóa chuẩn hóa.
+
+---
+
+## Các mốc trước tháng 12/2026
+
 > 18/10/2026: [checklist sửa 2 lỗi chức năng + 9 UI và xác minh hướng dẫn](../audits/UI_AUDIT_FIX_CHECKLIST_2026_10_18.md) đã hoàn tất local trên branch cô lập `codex/ui-audit-fixes-20261018`, worktree phase3-finance-only nền `a61600e`; không trộn main dirty. Giữ giờ thực, review-only nhật ký nghi lệch; giữ teacherId và fallback loại trừ theo phiếu lịch sử; nhãn/phạm vi, mobile search/filter/report header, mã HS, hệ số, đếm nghỉ, hướng dẫn legacy/cảnh báo đã sửa. RED4→GREEN8, presentation/domain/contracts/lint/build/admin build PASS; browser fixture component thật320/390/1280 và Diary callback9h30 PASS. Chưa deploy/ghi Prod, chưa parity dữ liệu thật với code mới; không sửa kỳ nộp vượt/HS074. Bước sau owner review bản vá Hosting, đọc lại đối soát sau phát hành; bố cục modal hiện có vẫn là nhóm cải tiến kế tiếp.
 
 > Chỉ đạo owner 04/10/2026: giữ giao diện production; chỉ sửa thuật ngữ và cơ chế Học phí. [Spec hiện hành](../specs/FINANCE_PRODUCTION_UI_PRESERVATION_AND_WORKFLOW_FIX_SPEC_2026_10_04.md) thay phần redesign staging trước. Hosting staging đã deploy, audit dữ liệu staging đạt có điều kiện; Hosting production đã deploy từ release `092aa44`, bundle `app-CndfY04L.js`, remote hash khớp. Functions production đã deploy từ release `d089218`, artifact SHA-256 `f1592f6e9bc9994cd4c340a53b35c883b57d9e569e0bdf7eae8308b54e0a35c3`.

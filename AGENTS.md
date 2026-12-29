@@ -90,7 +90,7 @@ Khong dua lai cac muc demo/cu vao navigation chinh:
 - `LearningTab` la wrapper cho `StudentsTab`, `ClassesTab`, `TeachersTab`.
 - `ScoresTab` la man chinh cho diem so.
 - `OperationsTab` la mot man gop: `Lich day & Van hanh`.
-- Thue phong da tach vao legacy/room-rental. Giu du lieu lich su, Firestore Rules va Cloud Functions cu. Chi audit khi them --include-rental.
+- Thue phong da tach khoi Admin sang `legacy/room-rental/`. Giu du lieu lich su, Firestore Rules va Cloud Functions cu. Chi audit khi them `--include-rental`.
 - `FinanceTab` la mot man gop: `Hoc phi & Thu chi`.
 - `ReportsTab` la mot man gop: `Bao cao & Thong ke`.
 - Cac key noi bo van duoc giu de tranh doi rong:
@@ -251,11 +251,29 @@ Sau khi on dinh, co the tach dan theo module nho.
 5. Understand the specific task.
 6. Create a short plan before coding.
 7. Modify only the required files.
-8. Run:
+8. Run local verification (Node 22, Java 21):
 
-```bash
+```powershell
 npm.cmd run lint
 npm.cmd run build
+npm.cmd run functions:build
+npm.cmd run test:offline
+npm.cmd run test:audit:health
+npm.cmd run test:e2e:emulator
+```
+
+   Kiem tra du lieu chi doc khi duoc phep, chon dung moi truong. Lenh Production khong thuoc bo test local. Khong commit JSON trong `output/`.
+
+```powershell
+npm.cmd run audit:health -- --project production
+```
+
+   Kiem tra truoc phat hanh tren worktree sach, khong deploy:
+
+```powershell
+npm.cmd run build:admin:production
+node scripts/firebase-ready/deploy-safe.mjs production functions --preflight-only
+node scripts/firebase-ready/deploy-safe.mjs production hosting:production-admin --preflight-only
 ```
 
 9. Report:
