@@ -27,8 +27,27 @@ const HOSTING_RELEASES = Object.freeze({
 
 const STUDENT_360_CALLABLES = 'functions:studentHistory,functions:studentAttentionSettings,functions:studentAttentionWorkflow,functions:studentMonthlyDrafts,functions:studentReportAction,functions:studentMonthlyRun';
 const STUDENT_360_FUNCTIONS = 'functions:studentHistory,functions:studentAttentionSettings,functions:studentAttentionWorkflow,functions:studentAttentionWeekly,functions:studentMonthlyDrafts,functions:studentReportAction,functions:studentMonthlyRun,functions:studentMonthlyAutoDrafts';
+// Fixed Manager scope. Do not expand to a codebase wildcard or include paused schedules.
+export const MANAGER_FUNCTIONS = [
+  'functions:systemGetCapabilities',
+  'functions:trainingWrite', 'functions:operationsWrite', 'functions:scoresWrite',
+  'functions:financeWrite', 'functions:reportsWrite',
+  STUDENT_360_CALLABLES,
+  'functions:tuitionPeriodSweep', 'functions:tuitionMonthEndSnapshot',
+].join(',');
+
+export function managerFunctionNames(entrySource) {
+  const names = MANAGER_FUNCTIONS.split(',').map(item => item.slice('functions:'.length));
+  const exports = new Set(Array.from(entrySource.matchAll(/^exports\.(\w+) = \(0, \w+\.on(?:Call|Schedule)\)\(/gm), m => m[1]));
+  if (names.length !== 14 || new Set(names).size !== 14 || names.some(name =>
+    !exports.has(name) || /^rental/i.test(name) || ['studentAttentionWeekly', 'studentMonthlyAutoDrafts'].includes(name))) {
+    fail('Phạm vi Manager phải có đúng 14 Functions đang dùng và khớp bản dựng.');
+  }
+  return names;
+}
 const ALLOWED_TARGETS = new Set([
   'functions',
+  MANAGER_FUNCTIONS,
   'functions:financeWrite',
   'functions:trainingWrite',
   'functions:financeWrite,functions:reportsWrite',
@@ -49,6 +68,7 @@ const PRODUCTION_APPROVAL = Object.freeze({
   'firestore:indexes': 'CONFIRM-PRODUCTION-FIRESTORE-INDEXES-ltnk-prod-20260728',
   'firestore:rules': 'CONFIRM-PRODUCTION-FIRESTORE-RULES-ltnk-prod-20260728',
   functions: 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
+  [MANAGER_FUNCTIONS]: 'CONFIRM-PRODUCTION-MANAGER-14-ltnk-prod-20260728',
   'functions:financeWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:trainingWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
   'functions:financeWrite,functions:reportsWrite': 'CONFIRM-PRODUCTION-FUNCTIONS-ltnk-prod-20260728',
@@ -422,6 +442,8 @@ async function main() {
       : target === 'firestore:rules'
         ? inspectFirestoreRulesArtifact(projectId)
         : null;
+  const selectedFunctions = target === MANAGER_FUNCTIONS
+    ? managerFunctionNames(readFileSync(artifact.entryPath, 'utf8')) : undefined;
   if (verifyOnly && !hostingTarget) {
     fail('--verify-only chỉ áp dụng cho hosting target.');
   }
@@ -458,6 +480,7 @@ async function main() {
     environment,
     projectId,
     target,
+    selectedFunctions,
     releaseSource,
     artifact: artifact ? {
       ...(hostingTarget ? { urls: artifact.urls, cliTarget, bundleUrl: artifact.bundleUrl } : { entryPath: artifact.entryPath }),
