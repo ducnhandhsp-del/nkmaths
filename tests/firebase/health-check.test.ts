@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { outputReport, parseOptions, runHealthCheck } from '../../scripts/firebase-ready/health-check';
-import type { HealthReader } from '../../scripts/firebase-ready/health-data';
+import { classifyHistory, evidenceHash } from '../../scripts/firebase-ready/health-history';
+import { reviewed } from '../../scripts/firebase-ready/health-reviewed-20261229';
+import type { Data, Issue, HealthReader } from '../../scripts/firebase-ready/health-data';
 
 type Docs = Record<string, Record<string, any>>;
 const today = '2026-10-20';
@@ -391,4 +393,80 @@ test('CLI guard, local JSON, terminal levels and exit codes', async () => {
     if (existsSync(out)) unlinkSync(out);
     rmdirSync(dir);
   }
+});
+
+const production = { projectId: 'ltnk-prod-20260728', emulator: false };
+test('review registry is finite and has no duplicates or wildcards', () => {
+  const hashes = Object.values(reviewed).flat();
+  assert.equal(hashes.length, 65);
+  assert.equal(new Set(hashes).size, 65);
+  assert.ok(hashes.every(h => /^[0-9a-f]{64}$/.test(h)));
+  assert.equal(reviewed.STUDENT_360_TRANSFER_DATE_MISMATCH.length, 28);
+  assert.equal(reviewed.STUDENT_360_ROSTER_MISMATCH.length, 24);
+  assert.equal(reviewed.STUDENT_360_HISTORICAL_CLASS_DRIFT.length, 7);
+});
+
+test('history matches one exact Production occurrence only and strict always exposes it', () => {
+  const issue: Issue = { group: 'CORE', severity: 'CRITICAL', code: 'STUDENT_360_ROSTER_MISMATCH',
+    path: 'lessonSessions/L/attendance/S', field: 'enrollments', expected: 1, actual: 0 };
+  const data = {
+    attendance: [{ id: 'S', path: issue.path, studentId: 'S', attendanceType: 'regular', status: 'present' }],
+    lessonSessions: [{ id: 'L', path: 'lessonSessions/L', businessDate: '2026-06-14', classId: 'C' }],
+    enrollments: [{ ...entry, id: 'E', path: 'enrollments/E' }],
+  } as unknown as Data;
+  const registry = { [issue.code]: [evidenceHash(issue, data)!] };
+  const classify = (options: Parameters<typeof classifyHistory>[2], rows = data) =>
+    classifyHistory([issue], rows, options, registry);
+  assert.equal(classify(production).exceptions.length, 1);
+  const strict = parseOptions(['--project', 'production', '--strict'], {})!;
+  for (const options of [strict, {}, { projectId: 'ltnk-staging-20260715' }, { ...production, emulator: true }]) {
+    assert.deepEqual(classify(options).pending, [issue]);
+  }
+  const other = { ...issue, path: 'lessonSessions/N/attendance/S' };
+  data.attendance.push({ ...data.attendance[0], path: other.path });
+  data.lessonSessions.push({ ...data.lessonSessions[0], id: 'N', path: 'lessonSessions/N' });
+  assert.deepEqual(classifyHistory([issue, issue, other], data, production, registry).pending, [issue, other]);
+  for (const mutate of [
+    (d: Data) => d.attendance[0].status = 'absent',
+    (d: Data) => d.lessonSessions[0].businessDate = '2026-06-13',
+    (d: Data) => d.lessonSessions[0].classId = 'D',
+    (d: Data) => d.enrollments[0].startDate = '2026-06-17',
+  ]) {
+    const changed = structuredClone(data);
+    mutate(changed);
+    assert.deepEqual(classify(production, changed).pending, [issue]);
+  }
+});
+
+test('reviewed fee anomaly does not waive changes to money, agreement, receipts or severity', () => {
+  const issue: Issue = { group: 'A09-2', severity: 'WARNING', code: 'MISSING_FEE_HISTORY', path };
+  const data = { periods: [{ ...period, id: 'P', path, adjustments: [] }],
+    tuitionAgreements: [{ ...agreement, id: 'RATE-abc', path: 'tuitionAgreements/RATE-abc' }],
+    payments: [{ ...payment, id: 'P1', path: 'payments/P1' }], financeAdjustments: [] } as unknown as Data;
+  const registry = { [issue.code]: [evidenceHash(issue, data)!] };
+  const pending = (d: Data, finding = issue) => classifyHistory([finding], d, production, registry).pending.length;
+  assert.equal(pending(data), 0);
+  assert.equal(pending(data, { ...issue, severity: 'CRITICAL' }), 1);
+  for (const mutate of [
+    (d: Data) => d.periods[0].balance = 1,
+    (d: Data) => d.tuitionAgreements[0].amount = 123,
+    (d: Data) => d.payments[0].amount = 456,
+    (d: Data) => d.financeAdjustments.push({ ...refund, id: 'R', path: 'financeAdjustments/R' }),
+  ]) {
+    const changed = structuredClone(data);
+    mutate(changed);
+    assert.equal(pending(changed), 1);
+  }
+});
+
+test('new Production issue remains actionable in JSON and exit status', async () => {
+  const options = parseOptions(['--project', 'production'], {})!;
+  const r = await runHealthCheck(mockFirestore({ ...base,
+    'lessonSessions/new': { classId: 'C', status: 'recorded', businessDate: '2026-06-14' },
+    'lessonSessions/new/attendance/S': { studentId: 'S', attendanceType: 'regular', status: 'present' },
+  }).db, today, options);
+  assert.deepEqual(r.exceptions, []);
+  assert.equal(r.raw.critical, 1);
+  assert.equal(r.critical, 1);
+  assert.equal(outputReport(r, options, () => {}), 2);
 });

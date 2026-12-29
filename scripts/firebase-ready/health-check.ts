@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import periodState from '../../functions/src/finance/tuitionPeriodState';
 import { checks, readHealthData, rentalFields, type Emit, type Group, type HealthReader, type Issue } from './health-data';
 import { auditCore, normalizeData } from './health-core';
+import { classifyHistory } from './health-history';
 import { auditFinance } from './health-finance';
 
 const help = [
@@ -14,11 +15,13 @@ const help = [
   'Firestore chỉ đọc. Dự án thật dùng Application Default Credentials, nên dùng quyền Viewer.',
   'Emulator dùng FIRESTORE_EMULATOR_HOST hoặc 127.0.0.1:8080. Mặc định bỏ qua thuê phòng.',
   'Thêm --include-rental để kiểm tra cả lịch, công nợ, tổng tháng và SĐT thuê phòng.',
+  '--strict hiển thị mọi phát hiện gốc. Mặc định chỉ Production tách các ngoại lệ đã đối chiếu ngày 29/12/2026.',
   'Mã thoát 0 OK, 1 WARNING, 2 CRITICAL, 3 lỗi chạy hoặc không đọc đủ dữ liệu.',
 ].join('\n');
 
 export function parseOptions(args: string[], env = process.env) {
   const { values } = parseArgs({ args, options: {
+    strict: { type: 'boolean', default: false },
     emulator: { type: 'boolean', default: false }, project: { type: 'string' },
     'include-rental': { type: 'boolean', default: false },
     out: { type: 'string' }, help: { type: 'boolean', short: 'h' },
@@ -39,10 +42,11 @@ export function parseOptions(args: string[], env = process.env) {
   } else if (env.FIRESTORE_EMULATOR_HOST || projectId.startsWith('demo-')) {
     throw new Error('Phát hiện cấu hình Emulator. Hãy dùng --emulator hoặc kiểm tra lại môi trường.');
   }
-  return { projectId, emulator, host, out, includeRental: values['include-rental'] };
+  return { projectId, emulator, host, out, strict: values.strict, includeRental: values['include-rental'] };
 }
 
-export async function runHealthCheck(db: HealthReader, today = periodState.tuitionDay(), { includeRental = false } = {}) {
+export async function runHealthCheck(db: HealthReader, today = periodState.tuitionDay(), options: { includeRental?: boolean; projectId?: string; emulator?: boolean; strict?: boolean } = {}) {
+  const { includeRental = false } = options;
   const issues: Issue[] = [];
   const emit: Emit = (group, code, path, details, severity = 'CRITICAL') =>
     issues.push({ group, severity, code, path, ...details });
@@ -62,11 +66,14 @@ export async function runHealthCheck(db: HealthReader, today = periodState.tuiti
     const warnings = items.length - critical;
     return { status: critical ? 'CRITICAL' : warnings ? 'WARNING' : 'OK', critical, warnings };
   }
+  const { pending, exceptions } = classifyHistory(issues, data, options);
   const activeGroups = (Object.keys(checks) as Group[]).filter(group => includeRental || !group.startsWith('A10-'));
   const groups = activeGroups.map(group => ({
-    group, label: checks[group], ...summarize(issues.filter(item => item.group === group)),
+    group, label: checks[group], ...summarize(pending.filter(item => item.group === group)),
+    exceptions: exceptions.filter(item => item.group === group).length,
   }));
-  return { readOnly: true, includeRental, today, ...summarize(issues), counts, groups, monthlyDebt, issues };
+  return { readOnly: true, includeRental, today, ...summarize(pending), counts, groups, monthlyDebt, issues: pending,
+    raw: summarize(issues), exceptions, strict: !!options.strict };
 }
 
 export function outputReport(report: Awaited<ReturnType<typeof runHealthCheck>>,
@@ -75,11 +82,16 @@ export function outputReport(report: Awaited<ReturnType<typeof runHealthCheck>>,
   const result = { projectId, emulator, ...report };
   log('[' + result.status + '] Firestore READ-ONLY | ' + projectId + (emulator ? ' (Emulator)' : '') + ' | ' + result.today + ' VN');
   log(Object.values(result.counts).reduce((sum, n) => sum + n, 0) + ' tài liệu | WARNING ' + result.warnings + ' | CRITICAL ' + result.critical);
+  log('Gốc | WARNING ' + result.raw.warnings + ' | CRITICAL ' + result.raw.critical
+    + ' | Ngoại lệ lịch sử ' + result.exceptions.length + (result.strict ? ' (strict)' : ''));
   for (const g of result.groups) {
-    log('[' + g.status + '] ' + g.group + ' ' + g.label + ' | WARNING ' + g.warnings + ' | CRITICAL ' + g.critical);
+    log('[' + g.status + '] ' + g.group + ' ' + g.label + ' | WARNING ' + g.warnings + ' | CRITICAL ' + g.critical + ' | Ngoại lệ ' + g.exceptions);
   }
   for (const { severity, group, code, path, ...details } of result.issues) {
     log('[' + severity + '] ' + group + ' ' + code + ' ' + path + ' ' + JSON.stringify(details));
+  }
+  for (const item of result.exceptions) {
+    log('[HISTORY] ' + item.severity + ' ' + item.code + ' ' + item.path + ' ' + item.reason);
   }
   if (out) {
     mkdirSync(dirname(out), { recursive: true });

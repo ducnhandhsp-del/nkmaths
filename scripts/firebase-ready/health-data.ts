@@ -5,7 +5,7 @@ const fields = {
   classes: 'status startDate endDate',
   enrollments: 'studentId classId status startDate endDate source previousEnrollmentId updatedAt',
   lessonSessions: 'classId status businessDate startTime migrationBatchId updatedAt',
-  attendance: 'studentId attendanceType enrollmentId migrationBatchId updatedAt',
+  attendance: 'studentId status attendanceType enrollmentId migrationBatchId updatedAt',
   events: 'classId date',
   tuitionAgreements: 'studentId status effectiveFrom effectiveUntil anchorDay amount version',
   periods: 'studentId agreementId agreementVersion agreementSnapshot.id agreementSnapshot.version agreementSnapshot.anchorDay agreementSnapshot.amount periodStart periodEndExclusive dueDate tuitionMonth tuitionYear originalAmountDue adjustmentTotal adjustmentReason amountDue amountPaid refundedAmount balance status reviewRequired version createdAt updatedAt',
