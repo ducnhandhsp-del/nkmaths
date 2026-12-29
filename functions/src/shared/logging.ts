@@ -1,5 +1,6 @@
 import { logger } from 'firebase-functions';
 import { createHash } from 'node:crypto';
+import { isUuid } from './mutations';
 
 const BLOCKED_KEYS = /token|secret|password|phone|cccd|identity|email|address|payload/i;
 
@@ -38,10 +39,13 @@ export function safeErrorMetadata(error: unknown): Record<string, unknown> {
 }
 
 export function logEvent(eventName: string, metadata: Record<string, unknown> = {}) {
+  const safe = sanitizeMetadata(metadata);
+  if (typeof safe.requestId !== 'string' || !isUuid(safe.requestId)) delete safe.requestId;
+  if (safe.outcome === 'rejected') delete safe.action;
   logger.info(eventName, {
     eventName,
     environment: process.env.FUNCTIONS_EMULATOR === 'true' ? 'local' : process.env.LTN_FIREBASE_ENV || 'unknown',
     service: 'function',
-    ...sanitizeMetadata(metadata),
+    ...safe,
   });
 }

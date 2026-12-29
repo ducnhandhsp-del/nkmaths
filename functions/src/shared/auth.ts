@@ -20,6 +20,11 @@ export async function requireAdminActor(request: CallableRequest<unknown>, db: F
   ) {
     throw new HttpsError('permission-denied', 'Tài khoản chưa được cấp quyền ứng dụng.');
   }
+  const data = request.data;
+  if (data != null && (typeof data !== 'object' || Array.isArray(data)
+    || ('action' in data && typeof data.action !== 'string'))) {
+    throw new HttpsError('invalid-argument', 'Dữ liệu yêu cầu không hợp lệ.');
+  }
   return {
     uid: request.auth.uid,
     role,

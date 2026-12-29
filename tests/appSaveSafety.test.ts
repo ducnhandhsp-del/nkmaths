@@ -7,11 +7,10 @@ import { createRequestId } from '../src/data/contracts/common';
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: webcrypto });
 const requestIds = new Set<string>();
-const serverSource = readFileSync(new URL('../functions/src/shared/mutations.ts', import.meta.url), 'utf8');
-const serverUuidPattern = new RegExp(serverSource.match(/const isUuid = .*?=> \/(.+)\/i\.test/)![1], 'i');
+const { isUuid } = await import('../functions/src/shared/mutations');
 for (let i = 0; i < 100; i++) {
   const requestId = createRequestId();
-  assert.ok(serverUuidPattern.test(requestId), 'request identity must pass the server UUID contract');
+  assert.ok(isUuid(requestId), 'request identity must pass the server UUID contract');
   requestIds.add(requestId);
 }
 assert.equal(requestIds.size, 100);

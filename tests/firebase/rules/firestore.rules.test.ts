@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, documentId, getDoc, getDocs, getDocsFromServer, limit, orderBy, query, setDoc, startAfter } from 'firebase/firestore';
+import { collection, deleteDoc, doc, documentId, getDoc, getDocs, getDocsFromServer, limit, orderBy, query, setDoc, startAfter, updateDoc } from 'firebase/firestore';
 
 const projectId = 'demo-nk-local';
 const testEnv = await initializeTestEnvironment({
@@ -21,6 +21,8 @@ try {
     await setDoc(doc(db, 'users/admin-1'), { role: 'admin', status: 'active' });
     await setDoc(doc(db, 'users/disabled-1'), { role: 'admin', status: 'disabled' });
     await setDoc(doc(db, 'students/HS001'), { name: 'Fixture Student' });
+    await setDoc(doc(db, 'lessonSessions/L1/attendance/HS001'), { status: 'present' });
+    await setDoc(doc(db, 'teachers/T1'), { name: 'Fixture Teacher' });
     await setDoc(doc(db, 'leaveRequests/LEAVE-1'), { studentId: 'HS001', status: 'pending' });
     await setDoc(doc(db, 'assessments/KT001'), { title: 'Fixture Assessment', status: 'finalized' });
     await setDoc(doc(db, 'assessments/KT001/scores/HS001'), { studentId: 'HS001', status: 'scored', score: 8 });
@@ -149,7 +151,27 @@ try {
   await assertSucceeds(getDocs(query(collection(ownerDb, 'users'), limit(20))));
   await assertFails(getDocs(query(collection(adminDb, 'users'), limit(20))));
 
-  assert.equal(true, true);
+  const noAccess = testEnv.authenticatedContext('admin-1', { role: 'admin', appAccess: false }).firestore();
+  const noProfile = testEnv.authenticatedContext('missing', { role: 'admin', appAccess: true }).firestore();
+  for (const client of [anonymousDb, disabledDb, noAccess, noProfile, missingClaimsDb, mismatchedClaimsDb]) {
+    for (const path of ['teachers/T1', 'lessonSessions/L1/attendance/HS001', 'payments/PT001', 'assessments/KT001/scores/HS001']) {
+      await assertFails(getDoc(doc(client, path)));
+    }
+    await assertFails(getDocs(query(collection(client, 'students'), limit(1))));
+  }
+  for (const client of [ownerDb, adminDb]) {
+    for (const name of ['auditLogs', 'idempotencyKeys', 'uniqueKeys', 'portalLookups', 'rentalPrivateProfiles', 'rateLimits', 'migrationBatches']) {
+      await assertFails(getDoc(doc(client, name, 'fixture')));
+      await assertFails(getDocs(query(collection(client, name), limit(1))));
+      await assertFails(setDoc(doc(client, name, 'fixture'), { version: 1 }));
+    }
+    for (const path of ['users/admin-1', 'settings/backendRouting', 'payments/PT001', 'lessonSessions/L1/attendance/HS001']) {
+      await assertSucceeds(getDoc(doc(client, path)));
+      await assertFails(updateDoc(doc(client, path), { version: 2 }));
+      await assertFails(deleteDoc(doc(client, path)));
+    }
+  }
+  await assertFails(getDocs(query(collection(ownerDb, 'users'), limit(21))));
   console.log('firebase firestore rules tests ok');
 } finally {
   await testEnv.clearFirestore();

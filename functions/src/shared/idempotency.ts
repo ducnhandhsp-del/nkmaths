@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor } from './contracts';
+import { isUuid } from './mutations';
 
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -46,15 +48,15 @@ export function normalizeAuditMetadata(audit: Record<string, unknown> = {}): Rec
 }
 
 export async function runIdempotentCommand<T>(options: IdempotentCommandOptions<T>): Promise<T> {
-  if (!/^[0-9a-f-]{36}$/i.test(options.requestId)) throw new Error('requestId không hợp lệ.');
+  if (!isUuid(options.requestId)) throw new HttpsError('invalid-argument', 'requestId không hợp lệ.');
   const hash = payloadHash({ actorUid: options.actor.uid, action: options.action, payload: options.payload });
   const idempotencyRef = options.db.doc(`idempotencyKeys/${options.requestId}`);
 
   return options.db.runTransaction(async transaction => {
     const existing = await transaction.get(idempotencyRef);
     if (existing.exists) {
-      if (existing.get('payloadHash') !== hash) throw new Error('IDEMPOTENCY_CONFLICT');
-      if (existing.get('status') !== 'completed') throw new Error('COMMAND_IN_PROGRESS');
+      if (existing.get('payloadHash') !== hash) throw new HttpsError('already-exists', 'requestId đã được dùng cho payload khác.');
+      if (existing.get('status') !== 'completed') throw new HttpsError('aborted', 'Yêu cầu đang được xử lý.');
       return existing.get('result') as T;
     }
 

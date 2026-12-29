@@ -2,6 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import type { Actor, DomainKey } from './contracts';
+import { checkWriteFields, invalidInput } from './writeValidation';
 
 export const WRITE_COMMAND_CONTRACT = 'write-command-v1' as const;
 
@@ -18,7 +19,7 @@ export type WriteAccessDecision = {
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+export const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
 const timestampMillis = (value: unknown): number | null => {
   if (typeof value === 'string') {
@@ -36,6 +37,8 @@ export function parseWriteCommand<T extends Record<string, unknown>>(value: unkn
   const requestId = typeof value.requestId === 'string' ? value.requestId.trim() : '';
   if (!isUuid(requestId)) throw new HttpsError('invalid-argument', 'requestId phải là UUID hợp lệ.');
   if (!isRecord(value.payload)) throw new HttpsError('invalid-argument', 'payload ghi không hợp lệ.');
+  checkWriteFields(value.payload);
+  if (value.reason != null && typeof value.reason !== 'string') invalidInput('Lý do');
 
   const expectedVersion = value.expectedVersion;
   if (expectedVersion != null && (!Number.isSafeInteger(expectedVersion) || Number(expectedVersion) < 1)) {
