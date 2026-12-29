@@ -24,6 +24,9 @@ export function getFirebaseClientApp(
     }, appName);
   });
   appPromises.set(appName, promise);
+  void promise.catch(() => {
+    if (appPromises.get(appName) === promise) appPromises.delete(appName);
+  });
   return promise;
 }
 

@@ -1,4 +1,5 @@
-import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
+import { StrictMode, Suspense, useEffect, useState } from 'react';
+import { AppErrorBoundary, isChunkLoadError, retryableLazy as lazy } from '../AppErrorBoundary';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import type { User } from 'firebase/auth';
@@ -8,9 +9,6 @@ import { getAdminFirebaseAuth, signInAdminWithGoogle, signOutAdmin } from './aut
 import { assertStandaloneAdminConfig, readFirebaseClientConfig } from './config';
 
 const App = lazy(() => import('../App'));
-
-const config = readFirebaseClientConfig();
-assertStandaloneAdminConfig(config);
 
 const verifyingSession = (
   <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 20, background: '#f1f5f9', color: '#0f172a' }}>
@@ -23,8 +21,14 @@ const verifyingSession = (
 );
 
 function FirebaseAdminGate() {
+  const [config] = useState(() => {
+    const config = readFirebaseClientConfig();
+    assertStandaloneAdminConfig(config);
+    return config;
+  });
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [role, setRole] = useState<'owner' | 'admin' | undefined>();
+  const [chunkError, setChunkError] = useState<unknown>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -51,6 +55,7 @@ function FirebaseAdminGate() {
               setError('');
             }).catch(err => {
               if (!active) return;
+              if (isChunkLoadError(err)) return setChunkError(err);
               setError(err instanceof Error ? err.message : 'Không xác minh được phiên Firebase.');
               setUser(null);
               setRole(undefined);
@@ -59,12 +64,14 @@ function FirebaseAdminGate() {
       })
       .catch(err => {
         if (!active) return;
+        if (isChunkLoadError(err)) return setChunkError(err);
         setError(err instanceof Error ? err.message : 'Không khởi tạo được Firebase.');
         setUser(null);
       });
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [config]);
 
+  if (chunkError) throw chunkError;
   if (user === undefined) return verifyingSession;
 
   if (!user) return (
@@ -85,4 +92,9 @@ function FirebaseAdminGate() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Toaster position="top-center" /><FirebaseAdminGate /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  <AppErrorBoundary>
+    <Toaster position="top-center" />
+    <FirebaseAdminGate />
+  </AppErrorBoundary>
+</StrictMode>);

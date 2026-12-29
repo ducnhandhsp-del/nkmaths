@@ -21,5 +21,8 @@ export function initializeFirebaseAppCheck(
       isTokenAutoRefreshEnabled: true,
     }));
   instances.set(key, promise);
+  void promise.catch(() => {
+    if (instances.get(key) === promise) instances.delete(key);
+  });
   return promise;
 }

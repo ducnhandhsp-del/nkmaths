@@ -27,6 +27,7 @@
     "test:firebase:rules": "tsx tests/firebase/rules/firestore.rules.test.ts && tsx tests/firebase/integration/adminDataBridge.rules.integration.test.ts",
     "test:firebase:integration": "tsx tests/firebase/integration/functions.integration.test.ts && node tests/firebase/integration/writeGuards.cjs && node functions/lib/rental/recoveryEmulatorDrill.js && node functions/lib/training/monthlyAutomation.emulator.js && node tests/firebase/integration/financeRentalEdges.cjs",
     "test:firebase:emulated": "npm run test:firebase:rules && npm run test:firebase:integration",
+    "test:e2e:emulator": "npm run functions:build && npm exec --yes --prefer-offline --package=playwright@1.66.1 -- npm exec --yes --prefer-offline --package=node@22.24.0 -- node scripts/run-firebase-emulator-tests.mjs --e2e",
     "test:firebase:local": "npm run functions:build && npm run test:firebase:contracts && node scripts/run-firebase-emulator-tests.mjs",
     "firebase:emulators": "firebase emulators:start --project demo-nk-local --only auth,firestore,functions",
     "functions:build": "npm --prefix functions run build",

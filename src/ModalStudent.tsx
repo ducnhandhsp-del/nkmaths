@@ -1,3 +1,4 @@
+import { retryableLazy } from './AppErrorBoundary';
 import React, { useState, useEffect, useRef } from 'react';
 import { Save, UserCheck, Activity, UserX, ExternalLink, ArrowRightLeft } from 'lucide-react';
 import { fmtVND, formatDate, capitalizeName, compareClassCode, isValidPhone, isValidDateDMY, toInputDate } from './helpers';
@@ -184,6 +185,6 @@ export function StudentModal({
   );
 }
 
-export const StudentDetailModal = React.lazy(() =>
+export const StudentDetailModal = retryableLazy(() =>
   import('./StudentProfileDetail').then(m => ({ default: m.StudentProfileDetail }))
 );

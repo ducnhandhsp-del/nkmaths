@@ -12,7 +12,7 @@
  * Aggregations   → aggregations.ts
  */
 
-import React, { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { BookOpenCheck, CircleDollarSign, LockKeyhole, ReceiptText, School, UserPlus } from 'lucide-react';
 
@@ -21,7 +21,8 @@ import { RULES } from './rules';
 import type { Screen, Student, DeleteTarget, TrainingSub, OperationsSub, FinanceSub, ReportsSub, TechnicalIssueTarget } from './types';
 
 import { Sidebar, MobileHeader, BottomNav, useIsDesktop } from './Layout';
-import { ErrorBoundary, MobileActionFab } from './AppComponents';
+import { AppErrorBoundary as ErrorBoundary, retryableLazy as lazy } from './AppErrorBoundary';
+import { MobileActionFab } from './AppComponents';
 import CommandPalette from './CommandPalette';
 import { useCommands } from './useCommands';
 import { useAppData } from './useAppData';
@@ -753,7 +754,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
               <ErrorBoundary fallbackLabel="Tổng quan">
                 <OverviewTab
                   attention={attentionError && backendConfig.profile === 'firebase' ? retryAttention :
-                    tracking?.snapshot.version ? <Suspense fallback={<div role="status">Đang tải…</div>}><AttentionList {...tracking} open={setVStudent}
+                    tracking?.snapshot.version ? <TabBoundary fallbackLabel="Cần chú ý"><AttentionList {...tracking} open={setVStudent}
                       updated={cacheMeta?.cachedAt ? new Date(cacheMeta.cachedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''}
                       showSource={(student, code, id) => {
                         const log = code === 'CC01' ? tlogs.find(l => (l.id || l.maBuoi) === id && l.classId === student.classId) : null;
@@ -762,7 +763,7 @@ function AdminApp({ adminToken, onChangeAdminAccess, firebaseAccount, onFirebase
                           setFinanceSource(code === 'HP01' ? student.id : '');
                           setVStudent(student);
                         }
-                      }} /></Suspense> : null}
+                      }} /></TabBoundary> : null}
                   students={students} payments={payments} expenses={expenses} tuitionAgreements={tuitionAgreements} tuitionPeriods={tuitionPeriods}
                   tlogs={tlogs} uClasses={uClasses}
                   curMo={d.curMo} curYr={d.curYr} baseTuition={baseTuition}

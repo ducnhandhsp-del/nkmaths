@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useMemo, useState, type FormEvent } from 'react';
+import { AppErrorBoundary, retryableLazy as lazy } from './AppErrorBoundary';
+import React, { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Loader2, Phone, Search, ShieldCheck } from 'lucide-react';
 
 import { digitsOnlyPhone, fetchWithTimeout } from './helpers';
@@ -42,20 +43,17 @@ export default function ParentPortal({ scriptUrl, centerName, baseTuition, phone
     setLoading(true);
     setError('');
     try {
-      const [res] = await Promise.all([
-        fetchWithTimeout(scriptUrl, {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify({
-            action: 'lookupStudentPortal',
-            studentId: cleanId,
-            parentPhone: cleanPhone,
-          }),
-          timeout: 20000,
+      const res = await fetchWithTimeout(scriptUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          action: 'lookupStudentPortal',
+          studentId: cleanId,
+          parentPhone: cleanPhone,
         }),
-        loadResults(),
-      ]);
+        timeout: 20000,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json().catch(() => null);
       if (!data || data.ok === false) throw new Error(data?.error || 'Không tra cứu được dữ liệu.');
@@ -166,9 +164,11 @@ export default function ParentPortal({ scriptUrl, centerName, baseTuition, phone
         )}
 
         {result && (
-          <Suspense fallback={null}>
-            <PortalResults result={result} period={period} baseTuition={baseTuition} />
-          </Suspense>
+          <AppErrorBoundary key={result.student?.id}>
+            <Suspense fallback={null}>
+              <PortalResults result={result} period={period} baseTuition={baseTuition} />
+            </Suspense>
+          </AppErrorBoundary>
         )}
       </div>
     </div>
