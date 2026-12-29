@@ -5,9 +5,11 @@ import type { Actor } from '../shared/contracts'
 import { defaults } from '../shared/attention'
 import { payloadHash } from '../shared/idempotency'
 import { monday, shift } from '../shared/attentionFlow'
+import { reference } from '../shared/monthlyPublication'
+import { drafts } from '../shared/monthlyDrafts'
 import { closeAttentionWeek } from './attentionWorkflow'
 import { executeMonthlyDraftRun, monthlyRunAction, runScheduledMonthlyDrafts } from './monthlyAutomation'
-import { readMonthlyDrafts } from './monthlyDrafts'
+import { loadMonthlyDraftSources, readMonthlyDrafts } from './monthlyDrafts'
 import { reportAction } from './reportActions'
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -185,6 +187,14 @@ async function run() {
   assert.equal(retryRun.counts.total, 1)
   assert.equal(retryRun.counts.updated, 1)
   assert.equal(retryRun.counts.failed, 0)
+  const options = { month: '2026-05', today: '2026-06-01', allowedClasses: null }
+  const all = await loadMonthlyDraftSources(db, options)
+  const selected = await loadMonthlyDraftSources(db, { ...options, selectedStudents: ['HS_B1', 'HS_B1'] })
+  assert.deepEqual([...selected.input.names.keys()], ['HS_B1'])
+  assert.deepEqual(drafts(options.month, options.today, selected.input),
+    drafts(options.month, options.today, all.input).filter(d => d.key === failKey))
+  assert.deepEqual((await db.doc('monthlyReportRuns/2026-05').get()).get('latest.counts'), retryRun.counts)
+  assert.equal((await db.collection(`monthlyReportRuns/2026-05/runs/${retryRun.runId}/items`).get()).size, 1)
 
   // 4. Interrupted run recovery (stale expired lock -> resumedFromRunId)
   await db.doc('monthlyReportRuns/2026-05').set(
@@ -328,7 +338,20 @@ async function run() {
     assert.equal(a2After.workflow?.message.comment, 'Giáo viên lưu song song')
   }
 
-  console.log('Monthly automation emulator drill passed: Monday-1st coexistence, idempotency, partial retry, lock recovery, protection & concurrency')
+  // Multi-row export must follow request order and reject a stale member.
+  const month = '2025-11'
+  const readClass = async () => (await readMonthlyDrafts(db, ownerActor, {month})).rows
+    .filter(r => r.classId === '12A' && r.metrics.length).map(reference)
+  for (const ref of await readClass()) {
+    await reportAction(db, ownerActor, {action:'approve', ref, requestId:crypto.randomUUID()})
+  }
+  const refs = (await readClass()).reverse()
+  assert.equal(refs.length, 2)
+  const exported = await reportAction(db, ownerActor, { action:'batch', refs })
+  assert.deepEqual(exported.sheets.map(s => s.studentId), refs.map(r => r.studentId))
+  await assert.rejects(reportAction(db, ownerActor, { action:'batch', refs:[refs[0], {...refs[1],revision:0}] }),
+    (error: {code:string}) => error.code === 'aborted')
+  console.log('Monthly automation emulator drill passed: Monday-1st coexistence, idempotency, partial retry, lock recovery, protection, concurrency & batch export')
 }
 
 run().catch(error => {

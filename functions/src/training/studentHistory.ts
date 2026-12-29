@@ -56,7 +56,14 @@ export async function studentHistoryRequest(db: Firestore, actor: Actor, input: 
       if (!scope.classes.length) return { writable: [], privateClasses: [], entries: [] }
       const snapshot = await tx.get(student)
       if (!snapshot.exists) throw denied()
-      const docs = await tx.get(events(db, studentId))
+      const [docs, reportDocs] = await Promise.all([
+        tx.get(events(db, studentId).select('financeOnly', 'kind', 'classId', 'date', 'content', 'author', 'internal',
+          'evidence', 'channel', 'followUp', 'previous', 'createdAt')),
+        hasCapability(actor,'reports.view')
+          ? tx.get(db.collection('monthlyReports').where('studentId','==',studentId)
+            .select('number', 'classId', 'month', 'lastApproval', 'lastSent'))
+          : null,
+      ])
       const entries = docs.docs.flatMap(doc => {
         const r = doc.data()
         if (r.financeOnly && !hasCapability(actor,'finance.view')) return []
@@ -66,14 +73,13 @@ export async function studentHistoryRequest(db: Firestore, actor: Actor, input: 
           author: r.author || 'Chưa ghi nhận', internal: r.internal===true, evidence: r.evidence || '', channel: r.channel || '', followUp: r.followUp || '',
           previous: r.kind === 'goal' ? r.previous || '' : '', created: r.createdAt?.toMillis?.() ?? 0 }]
       })
-      const reports=hasCapability(actor,'reports.view')?
-        (await tx.get(db.collection('monthlyReports').where('studentId','==',studentId))).docs
+      const reports=reportDocs ? reportDocs.docs
           .filter(d=>d.get('number')>0&&scope.classes.includes(d.get('classId')))
           .map(d=>({studentId,classId:d.get('classId'),month:d.get('month'),number:d.get('number'),
             date:d.get('lastApproval'),sent:!!d.get('lastSent')})):[]
       return { writable: scope.writable, privateClasses: scope.privateClasses, entries,reports,
         version: snapshot.get('version'), currentClassId: snapshot.get('currentClassId') || '' }
-    })
+    }, { readOnly: true })
   }
   if (input.action !== 'add') throw new HttpsError('invalid-argument', 'Thao tác không hợp lệ.')
   await requireDomainWritesEnabled(db, 'training', TRAINING_CONTRACT_VERSION)

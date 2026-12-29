@@ -133,6 +133,31 @@ try {
     return { response, body };
   };
 
+  // Keep access checks ahead of validation, routing and all domain work.
+  const adminEndpoints = [
+    'systemGetCapabilities', 'studentReportAction', 'studentMonthlyDrafts', 'studentMonthlyRun',
+    'studentAttentionWorkflow', 'studentAttentionSettings', 'studentHistory', 'trainingWrite',
+    'operationsWrite', 'scoresWrite', 'financeWrite', 'reportsWrite', 'rentalGetMonth',
+    'rentalCreateSlot', 'rentalUpdateSlot', 'rentalEndSlot', 'rentalCollectPeriod',
+    'rentalVoidPayment', 'rentalRebuildPeriods', 'rentalReconcileMonth',
+  ];
+  for (const name of adminEndpoints) {
+    const response = await fetch(callableBase + '/' + name, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: {} }),
+    });
+    assert.equal(response.status, 401, name);
+    assert.equal((await response.json()).error.status, 'UNAUTHENTICATED', name);
+  }
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const user = doc(context.firestore(), 'users/' + adminAuthData.localId);
+    for (const profile of [{ role: 'admin', status: 'disabled' }, { role: 'owner', status: 'active' }]) {
+      await setDoc(user, profile);
+      const denied = await call('systemGetCapabilities', {}, renewedAdminData.idToken);
+      assert.equal(denied.response.status, 403);
+    }
+    await setDoc(user, { role: 'admin', status: 'active', capabilities: [] });
+  });
+
   await testEnv.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), 'settings/backendRouting'), {
       globalWriteLocked: false,
@@ -288,8 +313,8 @@ try {
   const financeReconciliation=await call('financeWrite',{action:'reconcileFinance',command:{requestId:'00000000-0000-4000-8000-000000000519',payload:{id:'DSTS_001'},reason:'T06 emulator reconciliation'}});
   assert.equal(financeReconciliation.response.status,200,JSON.stringify(financeReconciliation.body));
   const tuitionSnapshotWrite=await call('reportsWrite',{action:'rebuildTuitionMonthlySnapshot',command:{requestId:'00000000-0000-4000-8000-000000000520',payload:{monthKey:'2026-07'},reason:'T06 historical tuition snapshot'}});
-  assert.equal(tuitionSnapshotWrite.response.status,200,JSON.stringify(tuitionSnapshotWrite.body));
-  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),original=await getDoc(doc(db,'financeAdjustments/DC_REFUND_001')),reversal=await getDoc(doc(db,'financeAdjustments/DAO_REFUND_001')),target=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002-r001')),snapshot=await getDoc(doc(db,'tuitionMonthlySnapshots/2026-07')),reconciliationDoc=await getDoc(doc(db,'financeReconciliations/DSTS_001'));assert.equal(original.data()?.status,'confirmed');assert.equal(reversal.data()?.type,'reversal');assert.equal(reversal.data()?.reversesAdjustmentId,'DC_REFUND_001');assert.equal(target.data()?.refundedAmount,0);assert.equal(snapshot.data()?.domain,'tuition_debt');assert.equal(snapshot.data()?.quality,'exact');assert.ok(snapshot.data()?.rows.every((row:{snapshotVersion:string;targetSessions:number})=>row.snapshotVersion==='tuition-cycle-snapshot-v1'&&row.targetSessions===8));assert.ok(reconciliationDoc.exists());});
+  assert.equal(tuitionSnapshotWrite.response.status,400,JSON.stringify(tuitionSnapshotWrite.body));
+  await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),original=await getDoc(doc(db,'financeAdjustments/DC_REFUND_001')),reversal=await getDoc(doc(db,'financeAdjustments/DAO_REFUND_001')),target=await getDoc(doc(db,'tuitionAccounts/HS0001/cycles/cycle-002-r001')),snapshot=await getDoc(doc(db,'tuitionMonthlySnapshots/2026-07')),reconciliationDoc=await getDoc(doc(db,'financeReconciliations/DSTS_001'));assert.equal(original.data()?.status,'confirmed');assert.equal(reversal.data()?.type,'reversal');assert.equal(reversal.data()?.reversesAdjustmentId,'DC_REFUND_001');assert.equal(target.data()?.refundedAmount,0);assert.equal(snapshot.exists(),false,'historical snapshot rebuild without as-of ledger must be blocked');assert.ok(reconciliationDoc.exists());});
   const reportCommand={action:'rebuildMonthlySummaries',command:{requestId:'00000000-0000-4000-8000-000000000601',payload:{monthKey:'2026-07'},reason:'Emulator aggregate'}};const reportWrite=await call('reportsWrite',reportCommand);assert.equal(reportWrite.response.status,200,JSON.stringify(reportWrite.body));assert.equal((reportWrite.body.result?.data as {summaryCount:number}).summaryCount,4);const reportReplay=await call('reportsWrite',reportCommand);assert.deepEqual(reportReplay.body.result?.data,reportWrite.body.result?.data);
   const settingsWrite=await call('reportsWrite',{action:'saveAppSettings',command:{requestId:'00000000-0000-4000-8000-000000000602',payload:{defaultTuition:600000,schoolYear:'2026-2027',tuitionDueDay:15}}});assert.equal(settingsWrite.response.status,200,JSON.stringify(settingsWrite.body));
   await testEnv.withSecurityRulesDisabled(async context=>{const db=context.firestore(),financeSummary=await getDoc(doc(db,'monthlySummaries/2026-07-finance')),settings=await getDoc(doc(db,'settings/app'));assert.equal(financeSummary.data()?.paymentCount,2);assert.equal(financeSummary.data()?.paymentTotal,1200000);assert.equal(financeSummary.data()?.expenseTotal,300000);assert.equal(financeSummary.data()?.refundTotal,0);assert.equal(financeSummary.data()?.refundReversalCount,1);assert.equal(settings.data()?.tuitionDueDay,15);});
@@ -467,6 +492,18 @@ try {
       return r.body.result as unknown as {rows:{studentId:string;episodes:{id:string;closed:string;updates:unknown[]}[]}[];adjusted:string[]}
     }
     assert.equal((await call(fn,queryBoard,adminToken)).response.status,403)
+    const candidates = Array.from({ length: 575 }, (_, i) => ({ classId: 'FLOW', studentId: 'LIMIT' + i }))
+    candidates[499] = pair
+    for (const received of [501, 575]) {
+      const rejected = await call(fn, { action: 'read', candidates: candidates.slice(0, received) })
+      assert.equal(rejected.response.status, 400)
+      assert.deepEqual((rejected.body.error as { details: unknown }).details,
+        { reason: 'ATTENTION_CANDIDATE_LIMIT', limit: 500, received })
+    }
+    const atLimit = await call(fn, { action: 'read', candidates: candidates.slice(0, 500) })
+    assert.equal(atLimit.response.status, 200, JSON.stringify(atLimit.body))
+    assert.ok((atLimit.body.result as unknown as { rows: typeof pair[] }).rows.some(r => r.studentId === pair.studentId))
+    console.log('Attention candidate boundary 500 / 501 / 575 passed')
     assert.equal((await board()).rows[0].episodes[0].id,'CC01-1')
     const command={...pair,ids:['CC01-1'],requestId:crypto.randomUUID(),note:'support',action:'student',due:'',assigned:''}
     const save=(patch={},token=renewedAuthData.idToken)=>call(fn,{action:'save',command:{...command,...patch}},token)

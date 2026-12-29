@@ -8,6 +8,7 @@ import { isBusinessDay360, type Lesson360 } from '../shared/student360'
 import { isOffSession } from './attentionSources'
 import { permissionReader, withPublication } from './monthlyPublication'
 import { historyToday } from './studentHistory'
+import { enrollmentFields, readDocuments, readStudents, studentFields } from './sourceReads'
 
 export type RunDocData = {
   month?: string
@@ -51,6 +52,8 @@ export type SourceLoadOptions = {
   month: string
   today: string
   studentId?: string
+  /** Internal retry/export selection. Keep full-list mark semantics (studentId field). */
+  selectedStudents?: string[]
   classId?: string
   allowedClasses: string[] | null
   tx?: Transaction
@@ -67,9 +70,14 @@ export async function loadMonthlyDraftSources(
   const canRead = (id: string) =>
     !!id && (!classId || id === classId) && (allowedClasses === null || allowedClasses.includes(id))
 
-  const source = db.collection('enrollments')
-  const roster = await getQuery(studentId ? source.where('studentId', '==', studentId) : source)
-  const enrollments: MonthlyInput['enrollments'] = roster.docs
+  const selected = studentId ? [studentId] : opts.selectedStudents
+  const { roster, students } = selected
+    ? await readStudents(db, tx, selected)
+    : await Promise.all([
+        getQuery(db.collection('enrollments').select(...enrollmentFields)),
+        getQuery(db.collection('students').select(...studentFields)),
+      ]).then(([r, s]) => ({ roster: r.docs, students: s.docs }))
+  const enrollments: MonthlyInput['enrollments'] = roster
     .map(d => ({
       studentId: String(d.get('studentId') || ''),
       classId: String(d.get('classId') || ''),
@@ -86,11 +94,8 @@ export async function loadMonthlyDraftSources(
         (!e.endDate || !isBusinessDay360(e.endDate) || e.endDate >= previous.start),
     )
 
-  const students = studentId
-    ? [await getDoc(db.collection('students').doc(studentId))]
-    : (await getQuery(db.collection('students'))).docs
   // A current class can identify a missing registration for review, never a period to count.
-  const registered = new Set(roster.docs.map(d => d.get('studentId')))
+  const registered = new Set(roster.map(d => d.get('studentId')))
   for (const s of students) {
     const cls = s.get('currentClassId')
     const start = s.get('startDate')
@@ -124,16 +129,22 @@ export async function loadMonthlyDraftSources(
   if (ids.length) {
     for (const s of students) if (s.exists && s.get('name')) names.set(s.id, String(s.get('name')))
     const sessions = await getQuery(
-      db.collection('lessonSessions').where('businessDate', '>=', previous.start).where('businessDate', '<=', current.end),
+      db.collection('lessonSessions').where('businessDate', '>=', previous.start).where('businessDate', '<=', current.end)
+        .select('classId', 'businessDate', 'teacherNote', 'content', 'status', 'attendanceState'),
     )
     const eligible = sessions.docs.filter(
       d => classes.has(d.get('classId')) && !isOffSession(d) && !['planned', 'voided'].includes(d.get('status')),
     )
+    const markFields = ['studentId', 'status', 'attendanceType']
+    const personalMarks = studentId
+      ? await readDocuments(db, tx, eligible.map(d => d.ref.collection('attendance').doc(studentId)), markFields)
+      : null
     for (let i = 0; i < eligible.length; i += 10) {
       await Promise.all(
-        eligible.slice(i, i + 10).map(async d => {
+        eligible.slice(i, i + 10).map(async (d, index) => {
           const ref = d.ref.collection('attendance')
-          const marks = studentId ? [await getDoc(ref.doc(studentId))] : (await getQuery(ref)).docs
+          const query = selected && ids.length <= 30 ? ref.where('studentId', 'in', ids) : ref
+          const marks = personalMarks ? [personalMarks[i + index]] : (await getQuery(query.select(...markFields))).docs
           lessons.push({
             id: d.id,
             classId: d.get('classId'),
@@ -157,7 +168,8 @@ export async function loadMonthlyDraftSources(
       await Promise.all(
         ids.slice(i, i + 10).map(async sid => {
           const events = await getQuery(
-            db.collection('studentHistory').doc(sid).collection('events').where('kind', '==', 'praise'),
+            db.collection('studentHistory').doc(sid).collection('events').where('kind', '==', 'praise')
+              .select('classId', 'date', 'internal', 'evidence'),
           )
           for (const e of events.docs) {
             const cId = e.get('classId')
@@ -182,7 +194,7 @@ export async function readMonthlyDrafts(
   db: Firestore,
   actor: Actor,
   params: Params,
-  transaction?: Transaction,
+  context?: { tx: Transaction; access: Awaited<ReturnType<typeof permissionReader>>; selectedStudents?: string[] },
 ): Promise<MonthlyResult> {
   requireCapability(actor, 'reports.view')
   const month = params.month
@@ -201,7 +213,7 @@ export async function readMonthlyDrafts(
   }
   const { previous } = bounds(month, today)
   const read = async (tx: Transaction): Promise<MonthlyResult> => {
-    const access = await permissionReader(db, tx, actor)
+    const access = context?.access ?? await permissionReader(db, tx, actor)
     if (access.readClasses !== null && !access.readClasses.length) {
       throw new HttpsError('permission-denied', 'Chưa được cấp quyền xem lớp.')
     }
@@ -209,12 +221,13 @@ export async function readMonthlyDrafts(
       month,
       today,
       studentId,
+      selectedStudents: context?.selectedStudents,
       allowedClasses: access.readClasses,
       tx,
     })
     // A manual assessment is not proof of a verified NK exam. Never infer scores or check results from notes.
     const sourceRows = drafts(month, today, input)
-    if (transaction) {
+    if (context) {
       return {
         rows: sourceRows,
         month,
@@ -223,7 +236,7 @@ export async function readMonthlyDrafts(
         version: sourceVersion,
       }
     }
-    const rows = await withPublication(db, tx, actor, sourceRows, sourceVersion)
+    const rows = await withPublication(db, tx, access.permissions, sourceRows, sourceVersion)
     let runState: PeriodRunState | undefined
     if (!studentId) {
       const runSnap = await tx.get(db.collection('monthlyReportRuns').doc(month))
@@ -244,5 +257,5 @@ export async function readMonthlyDrafts(
       ...(runState ? { runState } : {}),
     }
   }
-  return transaction ? read(transaction) : db.runTransaction(read, { readOnly: true })
+  return context ? read(context.tx) : db.runTransaction(read, { readOnly: true })
 }

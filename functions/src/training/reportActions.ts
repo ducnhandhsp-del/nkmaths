@@ -1,4 +1,4 @@
-import {Timestamp,type Firestore} from 'firebase-admin/firestore'
+import {Timestamp,type DocumentReference,type Firestore} from 'firebase-admin/firestore'
 import {HttpsError} from 'firebase-functions/v2/https'
 import {payloadHash} from '../shared/idempotency'
 import {evaluateDomainWriteAccess} from '../shared/mutations'
@@ -9,6 +9,7 @@ import {channels,familySheet,suggested,type ReportRequest,type ReportResponse,ty
 import {denied,fingerprint,permissionReader,reportRef,type RecordData} from './monthlyPublication'
 import {readMonthlyDrafts} from './monthlyDrafts'
 import {historyToday} from './studentHistory'
+import {readDocuments} from './sourceReads'
 
 const invalid=()=>new HttpsError('invalid-argument','Kiểm tra kỳ, nội dung và thông tin gửi.')
 const stale=()=>new HttpsError('aborted','Số liệu hoặc phiên bản đã thay đổi. Tải lại để kiểm tra.')
@@ -28,7 +29,8 @@ export async function reportAction(db:Firestore,actor:Actor,p:ReportRequest):Pro
       r.classId!==refs[0].classId||r.month!==refs[0].month)||new Set(refs.map(r=>r.studentId)).size!==refs.length)throw invalid()
   const first=refs[0],ref=reportRef(db,first)
   return db.runTransaction(async tx=>{
-    const {permissions,author}=await permissionReader(db,tx,actor)
+    const access=await permissionReader(db,tx,actor)
+    const {permissions,author}=access
     const rights=permissions(first.classId)
     if(p.action==='history'){
       const versions=await tx.get(ref.collection('versions'))
@@ -52,11 +54,14 @@ export async function reportAction(db:Firestore,actor:Actor,p:ReportRequest):Pro
         throw new HttpsError('failed-precondition','Ghi báo cáo đang khóa.')
     }
     const today=historyToday()
-    const result=await readMonthlyDrafts(db,actor,{month:first.month,studentId:refs.length===1?first.studentId:''},tx)
-    const docs=await tx.getAll(...refs.map(r=>reportRef(db,r)))
+    const result=await readMonthlyDrafts(db,actor,{month:first.month,studentId:refs.length===1?first.studentId:''},
+      {tx,access,selectedStudents:refs.map(r=>r.studentId)})
+    const sources=new Map(result.rows.filter(d=>d.classId===first.classId).map(d=>[d.studentId,d]))
+    const docs=await readDocuments(db,tx,refs.map(r=>reportRef(db,r)))
     const sheets:Sheet[]=[]
+    const exports:DocumentReference[]=[]
     for(const [i,r] of refs.entries()){
-      const source=result.rows.find(d=>d.classId===r.classId&&d.studentId===r.studentId)
+      const source=sources.get(r.studentId)
       const prev=docs[i].data() as RecordData|undefined
       if(!source||!('revision' in r)||r.revision!==(prev?.revision||0)||r.fingerprint!==fingerprint(source,result.version))throw stale()
       if(!source.metrics.length||source.provisional&&p.action!=='save')throw new HttpsError('failed-precondition','Chỉ duyệt phiếu đủ dữ liệu sau khi hết tháng.')
@@ -65,9 +70,9 @@ export async function reportAction(db:Firestore,actor:Actor,p:ReportRequest):Pro
       let sheet:Sheet|undefined
       if(exporting||p.action==='send'){
         if(!prev?.approved||prev.fingerprint!==r.fingerprint)throw stale()
+        if(exporting){exports.push(version);continue}
         sheet=(await tx.get(version)).get('sheet') as Sheet
         if(!sheet)throw stale()
-        if(exporting){sheets.push(sheet);continue}
       }
       if(!command)throw invalid()
       const now=Timestamp.now(),at=now.toMillis()
@@ -99,6 +104,11 @@ export async function reportAction(db:Firestore,actor:Actor,p:ReportRequest):Pro
       tx.create(db.collection('auditLogs').doc(),{actorUid:actor.uid,actorRole:actor.role,schemaVersion:2,occurredAt:now,
         entityType:'monthlyReport',entityId:ref.id,action:'monthlyReport.'+command.action,requestId:command.requestId,
         resultCode:'SUCCESS',source:'admin-web'})
+    }
+    for(const doc of await readDocuments(db,tx,exports,['sheet'])){
+      const sheet=doc.get('sheet') as Sheet
+      if(!sheet)throw stale()
+      sheets.push(sheet)
     }
     return {sheets}
   })

@@ -4,6 +4,7 @@ import type {Actor} from '../shared/contracts'
 import {payloadHash} from '../shared/idempotency'
 import type {Draft} from '../shared/monthlyDrafts'
 import {suggested,type Message,type Permissions,type Sheet} from '../shared/monthlyPublication'
+import {readDocuments} from './sourceReads'
 
 export type RecordData={
   source:Draft;message:Message;number:number;revision:number;fingerprint:string;approved:boolean
@@ -37,10 +38,9 @@ export async function permissionReader(db:Firestore,tx:Transaction,actor:Actor) 
     author:String(account.get('displayName')||(owner?'Chủ lớp':'Giáo viên')),
   }
 }
-export async function withPublication(db:Firestore,tx:Transaction,actor:Actor,rows:Draft[],version:number):Promise<Draft[]> {
+export async function withPublication(db:Firestore,tx:Transaction,permissions:(cls:string)=>Permissions,rows:Draft[],version:number):Promise<Draft[]> {
   if(!rows.length)return []
-  const {permissions}=await permissionReader(db,tx,actor)
-  const docs=await tx.getAll(...rows.map(r=>reportRef(db,r)))
+  const docs=await readDocuments(db,tx,rows.map(r=>reportRef(db,r)))
   return rows.map((row,i)=>{
     const saved=docs[i].data() as RecordData|undefined
     const hash=fingerprint(row,version)

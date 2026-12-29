@@ -10,9 +10,11 @@ import { actions, atWeek, last, monday, pending, shift, visible, type Command, t
 import { TRAINING_CONTRACT_VERSION } from './contracts'
 import { historyToday } from './studentHistory'
 import { sourceReader } from './attentionSources'
+import { enrollmentFields } from './sourceReads'
 
 const reject = () => new HttpsError('permission-denied','Chưa được phân công hoặc không có quyền với lớp này.')
 const invalid = () => new HttpsError('invalid-argument','Kiểm tra lý do, nội dung, người phụ trách và ngày hẹn.')
+const candidateLimit = 500
 const key = (v:unknown):v is string => typeof v==='string' && !!v.trim() && v.length<=120 && !/[/\u0000-\u001f]/.test(v) && !['.','..'].includes(v)
 const strings = (v:unknown):string[] => Array.isArray(v)?v.filter(key):[]
 const id = (r:Pick<RecordSet,'classId'|'studentId'>)=>payloadHash([r.classId,r.studentId])
@@ -28,10 +30,14 @@ async function batches(rows:RecordSet[],resolve:(row:RecordSet)=>Promise<RecordS
 
 async function rights(db:Firestore,tx:Transaction,actor:Actor) {
   const owner=actor.role==='owner'
-  const [accounts,grants]=await Promise.all([tx.get(db.collection('users')),tx.get(db.collection('studentHistoryGrants'))])
+  const [accounts,grants]=await Promise.all([
+    tx.get(db.collection('users').where('status','==','active').select('status','role','displayName')),
+    tx.get(db.collection('studentHistoryGrants').select('writeClasses','readClasses')),
+  ])
   const self=accounts.docs.find(d=>d.id===actor.uid)
   if (!self || self.get('status')!=='active' || self.get('role')!==actor.role) throw reject()
-  const grant=(uid:string)=>grants.docs.find(d=>d.id===uid)
+  const byUid=new Map(grants.docs.map(d=>[d.id,d]))
+  const grant=(uid:string)=>byUid.get(uid)
   const read=owner?null:strings(grant(actor.uid)?.get('readClasses'))
   const people:Person[]=[]
   for (const d of accounts.docs) {
@@ -75,13 +81,14 @@ async function save(db:Firestore,tx:Transaction,actor:Actor,c:Command,today:stri
   const prev=(await tx.get(ref)).data() as RecordSet|undefined
   const cfg=(await tx.get(db.doc('attentionSettings/current'))).get('config') as Config
   if (!prev||!cfg) throw invalid()
-  const row=await sourceReader(db,tx,today,cfg,a.finance)(prev)
+  const {resolve,students}=await sourceReader(db,tx,today,cfg,a.finance,false,[prev])
+  const row=await resolve(prev)
   const selected=row.episodes.filter(e=>c.ids.includes(e.id))
   if (selected.length!==c.ids.length || selected.some(e=>!visible(e,a.finance) ||
     (!a.owner && pending(e) && last(e)?.assigned!==a.uid))) throw reject()
   if (selected.some(e=>e.closed&&!pending(e))) throw new HttpsError('aborted','Lý do đã thay đổi. Hãy tải lại.')
-  const student=await tx.get(db.collection('students').doc(c.studentId))
-  if (student.get('currentClassId')!==c.classId || student.get('status')!=='active' ||
+  const student=students.get(c.studentId)
+  if (!student || student.get('currentClassId')!==c.classId || student.get('status')!=='active' ||
     selected.some(e=>e.why==='Kết thúc đăng ký')) throw reject()
   const u:Update={id:eventId,action:c.action,date:today,by:a.uid,author:a.people.find(p=>p.uid===a.uid)!.name,
     assigned:c.assigned,person:person?.name||'',due:c.due}
@@ -112,17 +119,18 @@ export async function closeAttentionWeek(db:Firestore,start:string,actor?:Actor)
     await gate(db,tx)
     const end=shift(start,6)
     const config=settings.get('config') as Config
-    const read=sourceReader(db,tx,end,config,true,true)
     const inputs=new Map<string,RecordSet>()
     for (const row of await recorded(db,tx)) inputs.set(id(row),row)
-    const roster=await tx.get(db.collection('enrollments'))
+    const roster=await tx.get(db.collection('enrollments').select(...enrollmentFields))
     for (const doc of roster.docs) {
       const r=doc.data()
       if (!key(r.classId)||!key(r.studentId)||r.startDate>end || (r.endDate && r.endDate<start)) continue
       const row=empty(r.classId,r.studentId)
       if (!inputs.has(id(row))) inputs.set(id(row),row)
     }
-    const rows=(await batches([...inputs.values()],row=>read({...row,episodes:atWeek(row.episodes,start)})))
+    const candidates=[...inputs.values()]
+    const {resolve}=await sourceReader(db,tx,end,config,true,true,candidates,roster.docs)
+    const rows=(await batches(candidates,row=>resolve({...row,episodes:atWeek(row.episodes,start)})))
       .filter(row=>row.episodes.length)
     tx.create(ref,{start,end,version:settings.get('version'),config,closedAt:Timestamp.now(),by:actor?.uid||'scheduler'})
     for (const row of rows) tx.create(ref.collection('rows').doc(id(row)),row)
@@ -138,14 +146,14 @@ export async function attentionWorkflow(db:Firestore,actor:Actor,input:Record<st
   return db.runTransaction(async tx=>{
     const a=await rights(db,tx,actor)
     const {read,finance,...permissions}=a
-    const weeks=(await tx.get(db.collection('attentionWeeks'))).docs.map(d=>d.id).sort().reverse()
     const week=String(input.week||'')
+    const manifests=await tx.get(db.collection('attentionWeeks').select(...(week?['config','version','closedAt']:[])))
+    const weeks=manifests.docs.map(d=>d.id).sort().reverse()
     if (week && !weeks.includes(week)) throw invalid()
     const ref=week?weekRef(db,week):db.doc('attentionSettings/current')
-    const settings=await tx.get(ref)
+    const settings=week?manifests.docs.find(d=>d.id===week)!:await tx.get(ref)
     if (!settings.exists) throw invalid()
     const config=settings.get('config') as Config
-    const resolve=sourceReader(db,tx,week?shift(week,6):today,config,finance,!!week)
     const rows:RecordSet[]=[], adjusted:string[]=[]
     const result={...permissions,weeks,rows,version:settings.get('version'),adjusted,
       closedAt:week?settings.get('closedAt').toMillis():0}
@@ -156,12 +164,17 @@ export async function attentionWorkflow(db:Firestore,actor:Actor,input:Record<st
         if (!allowed(read,row.classId)||!row.episodes.length) continue
         rows.push(row)
       }
+      const {resolve}=await sourceReader(db,tx,shift(week,6),config,finance,true,rows)
       const checked=await batches(rows,resolve)
       rows.forEach((row,i)=>{if(signature(row)!==signature(checked[i]))adjusted.push(row.studentId)})
       return result
     }
     const candidates=new Map<string,RecordSet>()
-    if (!Array.isArray(input.candidates)||input.candidates.length>500) throw invalid()
+    if (!Array.isArray(input.candidates)) throw invalid()
+    // A live read can write reconciled cases. Never truncate or commit a partial board.
+    if (input.candidates.length>candidateLimit) throw new HttpsError('invalid-argument',
+      `Danh sách hỗ trợ vượt giới hạn ${candidateLimit} ứng viên. Chưa cập nhật hồ sơ nào.`,
+      {reason:'ATTENTION_CANDIDATE_LIMIT',limit:candidateLimit,received:input.candidates.length})
     for (const c of input.candidates) {
       if (!c||!key(c.studentId)||!key(c.classId)||!allowed(read,c.classId)) throw reject()
       const row=empty(c.classId,c.studentId)
@@ -170,7 +183,9 @@ export async function attentionWorkflow(db:Firestore,actor:Actor,input:Record<st
     for (const row of await recorded(db,tx)) if (allowed(read,row.classId) &&
         (candidates.has(id(row)) || row.episodes.some(e=>visible(e,finance)&&(!e.closed||pending(e))))) candidates.set(id(row),row)
     const writes:RecordSet[]=[]
-    for (const row of await batches([...candidates.values()],resolve)) {
+    const inputs=[...candidates.values()]
+    const {resolve}=await sourceReader(db,tx,today,config,finance,false,inputs)
+    for (const row of await batches(inputs,resolve)) {
       const prev=candidates.get(id(row))!
       if (row.episodes.length && payloadHash(prev)!==payloadHash(row)) writes.push(row)
       const filtered=scope(row,finance)

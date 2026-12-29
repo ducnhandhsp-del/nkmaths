@@ -179,6 +179,7 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
   const receiptRef = requestId ? periodRef.collection('requests').doc(payloadHash([actor.uid, requestId])) : null
 
   let targetKeys: Set<string> | null = null
+  let selectedStudents: string[] | undefined
   if (trigger === 'retry') {
     if (!key(retryRunId)) throw new HttpsError('invalid-argument', 'Thiếu mã lần chạy cần thử lại.')
     const prevRunSnap = await periodRef.collection('runs').doc(retryRunId).get()
@@ -194,6 +195,9 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
       throw new HttpsError('invalid-argument', 'Không có mục lỗi nào thuộc phạm vi để thử lại.')
     }
     targetKeys = new Set(eligibleErrors.map(e => e.key))
+    // Run-level failures have no student. Preserve the original fallback
+    // for those errors and keep the final key filter for multi-class pupils.
+    if (eligibleErrors.every(e => key(e.studentId))) selectedStudents = eligibleErrors.map(e => e.studentId)
   }
 
   const startMs = Date.now()
@@ -289,6 +293,7 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
       today,
       classId: scopeClassId,
       allowedClasses: actor.allowedClasses,
+      selectedStudents,
     })
     sourceVersion = loaded.sourceVersion
     let rows = drafts(month, today, loaded.input)
@@ -298,7 +303,8 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
     counts.total = rows.length
 
     const checkpointUpdate = async (now: number) => {
-      await runRef.set(
+      const batch = db.batch()
+      batch.set(runRef,
         {
           sourceVersion,
           counts: { ...counts },
@@ -307,7 +313,7 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
         },
         { merge: true },
       )
-      await periodRef.set(
+      batch.set(periodRef,
         {
           lock: {
             runId: generatedRunId,
@@ -338,9 +344,10 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
         },
         { merge: true },
       )
+      await batch.commit()
     }
 
-    await checkpointUpdate(Date.now())
+    if (rows.length) await checkpointUpdate(Date.now())
 
     for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
       const chunk = rows.slice(i, i + CHUNK_SIZE)
@@ -386,7 +393,8 @@ export async function executeMonthlyDraftRun(db: Firestore, opts: ExecuteRunOpti
         applyOutcome(counts, r.outcome)
         if (r.error) errors.push(r.error)
       }
-      await checkpointUpdate(Date.now())
+      // The final transaction already writes both summaries with the final counts.
+      if (i + CHUNK_SIZE < rows.length) await checkpointUpdate(Date.now())
     }
   } catch (error) {
     fatalError = true

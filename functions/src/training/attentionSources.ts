@@ -2,26 +2,42 @@ import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import { calculateStudent360, isBusinessDay360, type Lesson360 } from '../shared/student360'
 import { effective, evaluate, type Config, type Sources } from '../shared/attention'
 import { reconcile, type RecordSet } from '../shared/attentionFlow'
+import { readDocuments, readStudents } from './sourceReads'
 
 type Doc = FirebaseFirestore.QueryDocumentSnapshot
 export const isOffSession = (d:Doc) => String(d.get('teacherNote')||'').includes('[NGHI_BUOI]') ||
   ['lop nghi','nghi buoi'].includes(String(d.get('content')||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase())
 
 // Never accept evidence, dates, enrollment or status from a support command.
-export function sourceReader(db:Firestore,tx:Transaction,day:string,config:Config,finance:boolean,historical=false) {
+export async function sourceReader(db:Firestore,tx:Transaction,day:string,config:Config,finance:boolean,
+  historical:boolean,rows:RecordSet[],existingRoster?:Doc[]) {
+  const data=await readStudents(db,tx,rows.map(r=>r.studentId),existingRoster)
+  const students=new Map(data.students.map(d=>[d.id,d]))
+  const rosters=new Map<string,Doc[]>()
+  for (const doc of data.roster) {
+    const id=doc.get('studentId')
+    if (!rosters.has(id)) rosters.set(id,[])
+    rosters.get(id)!.push(doc)
+  }
   const sessions = new Map<string,Promise<Doc[]>>()
+  const agreements = new Map<string,Promise<string>>()
+  const agreementClass = (id:string) => {
+    if (!agreements.has(id)) agreements.set(id,tx.get(db.collection('tuitionAgreements').doc(id)).then(d=>d.get('classId')))
+    return agreements.get(id)!
+  }
   let refunds:Promise<Doc[]>|undefined
-  const refundDocs=()=>refunds??=tx.get(db.collection('financeAdjustments').where('type','in',['refund','reversal'])).then(q=>q.docs)
+  const refundDocs=()=>refunds??=tx.get(db.collection('financeAdjustments').where('type','in',['refund','reversal'])
+    .select('status','effectiveDate','paymentId','type','originalType','amount')).then(q=>q.docs)
   const forClass = (id:string) => {
-    if (!sessions.has(id)) sessions.set(id,tx.get(db.collection('lessonSessions').where('classId','==',id)).then(q=>q.docs))
+    if (!sessions.has(id)) sessions.set(id,tx.get(db.collection('lessonSessions').where('classId','==',id)
+      .select('businessDate','teacherNote','content','status','attendanceState','startTime')).then(q=>q.docs))
     return sessions.get(id)!
   }
-  return async (row:RecordSet) => {
+  const resolve = async (row:RecordSet) => {
     const {studentId,classId}=row
     const rules=effective(config,classId)
-    const [student,roster]=await Promise.all([tx.get(db.collection('students').doc(studentId)),
-      tx.get(db.collection('enrollments').where('studentId','==',studentId))])
-    const enrollments=roster.docs.map(d=>({studentId,classId:String(d.get('classId')||''),startDate:String(d.get('startDate')||''),
+    const student=students.get(studentId)!
+    const enrollments=(rosters.get(studentId)||[]).map(d=>({studentId,classId:String(d.get('classId')||''),startDate:String(d.get('startDate')||''),
       endDate:String(d.get('endDate')||''),status:String(d.get('status')||'')}))
     const active=enrollments.filter(e=>isBusinessDay360(e.startDate) && e.startDate<=day &&
       (e.status==='active'||(e.status==='closed' && e.endDate)) && (!e.endDate||isBusinessDay360(e.endDate)&&e.endDate>=day))
@@ -32,7 +48,8 @@ export function sourceReader(db:Firestore,tx:Transaction,day:string,config:Confi
       const from=active[0].startDate
       const docs=(await forClass(classId)).filter(d=>d.get('businessDate')>=from && d.get('businessDate')<=day &&
         !isOffSession(d) && !['planned','voided'].includes(d.get('status')))
-      const marks=docs.length ? await tx.getAll(...docs.map(d=>d.ref.collection('attendance').doc(studentId))) : []
+      const marks=await readDocuments(db,tx,docs.map(d=>d.ref.collection('attendance').doc(studentId)),
+        ['studentId','status','attendanceType'])
       const lessons:Lesson360[]=docs.map((d,i)=>({id:d.id,classId,businessDate:d.get('businessDate'),off:false,
         status:d.get('status'),confirmed:d.get('status')==='recorded' && d.get('attendanceState')==='complete',
         attendanceState:d.get('attendanceState'),attendance:marks[i].exists ? [{studentId:marks[i].get('studentId'),
@@ -52,14 +69,15 @@ export function sourceReader(db:Firestore,tx:Transaction,day:string,config:Confi
       facts.overdue=[]
       const periods=await tx.get(db.collection('tuitionAccounts').doc(studentId).collection('periods'))
       // The stored balance can already include a Monday receipt when Sunday's week closes.
-      const receipts=periods.empty?[]:(await tx.get(db.collection('payments').where('studentId','==',studentId))).docs
+      const receipts=periods.empty?[]:(await tx.get(db.collection('payments').where('studentId','==',studentId)
+        .select('tuitionPeriodId','status','paidDate','amount'))).docs
       const adjustments=receipts.length?await refundDocs():[]
       for (const p of periods.docs) {
         const r=p.data(),date=r.dueDate || r.periodEndExclusive
         if (!isBusinessDay360(date)||date>day || !isBusinessDay360(r.periodStart) || r.periodStart>day ||
           ['reviewRequired','cancelled'].includes(r.status) || r.requiresReview ||
           r.periodStart<student.get('startDate') || (student.get('endDate') && r.periodEndExclusive>student.get('endDate'))) continue
-        const id=r.classId || (r.agreementId && (await tx.get(db.collection('tuitionAgreements').doc(r.agreementId))).get('classId'))
+        const id=r.classId || (r.agreementId && await agreementClass(r.agreementId))
         if (id!==classId) continue
         const history=(await tx.get(p.ref.collection('adjustments'))).docs
         const valid=history.filter(d=>!d.get('status')||d.get('status')==='confirmed')
@@ -82,4 +100,5 @@ export function sourceReader(db:Firestore,tx:Transaction,day:string,config:Confi
     const episodes=reconcile(prior,evaluate(rules,facts,finance),rules,day,enrolled)
     return {...row,name:String(student.get('name')||row.name||studentId),episodes:[...episodes,...hidden]}
   }
+  return { resolve, students }
 }
