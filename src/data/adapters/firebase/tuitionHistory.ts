@@ -18,16 +18,19 @@ function unmarkedPeriod(studentId: string, p: Row) {
 // Owned by the mounted account; not shared between tabs or persisted.
 export class TuitionHistory {
   private empty = new Map<string, string>();
+  private fromOverview = false;
   private epoch = 0;
   private unexpectedHistory = false;
 
   clear() {
     this.epoch++;
     this.empty.clear();
+    this.fromOverview = false;
   }
 
-  begin(reason: string) {
+  begin(reason: string, overview = false) {
     const epoch = this.epoch;
+    const enteringDetail = reason === 'screen' && !overview && this.fromOverview;
     const next = new Map<string, string>();
     const counts = { queried: 0, byVersion: 0, verifiedEmpty: 0, documents: 0 };
     return {
@@ -38,12 +41,18 @@ export class TuitionHistory {
         const stamp = JSON.stringify([p.version, p.updatedAt, p.periodStart, p.originalAmountDue]);
         const canSkip = eligible && !this.unexpectedHistory && epoch === this.epoch;
         if (canSkip && (reason === 'boot' || reason === 'interval') && p.version <= 2) {
+          // Only a completed overview can carry this inference into detail.
+          // The detail read still fetches every parent from the server.
+          if (overview) next.set(key, stamp);
           counts.byVersion++;
           return [];
         }
-        if (canSkip && reason === 'interval' && this.empty.get(key) === stamp) {
-          next.set(key, stamp);
-          counts.verifiedEmpty++;
+        if (canSkip && (reason === 'interval' || enteringDetail) && this.empty.get(key) === stamp) {
+          if (p.version <= 2) counts.byVersion++;
+          else {
+            next.set(key, stamp);
+            counts.verifiedEmpty++;
+          }
           return [];
         }
         counts.queried++;
@@ -57,6 +66,7 @@ export class TuitionHistory {
       },
       finish: (ok: boolean) => {
         if (epoch !== this.epoch) return;
+        this.fromOverview = ok && overview && !this.unexpectedHistory;
         this.empty = ok && !this.unexpectedHistory ? next : new Map();
       },
     };

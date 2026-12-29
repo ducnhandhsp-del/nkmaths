@@ -202,15 +202,15 @@ export class CoreRefresh {
     }
   }
 
-  begin(reason: string) {
+  begin(reason: string, overview = false, reuseAttendance = true) {
     // Deferred history runs after finish has published next. Compare against the prior snapshot.
     const previous = this.previous;
     const next = new Map<string, Entry>();
     const epoch = this.generation;
-    const history = this.tuition.begin(reason);
+    const history = this.tuition.begin(reuseAttendance ? reason : 'baseline', overview);
     const start = performance.now();
     const counts = { pages: 0, serverDocs: 0, cacheDocs: 0, reusedDocs: 0, skippedQueries: 0 };
-    const allowReuse = reason === 'boot' || reason === 'interval' || reason === 'mutation';
+    const allowReuse = reuseAttendance && ['boot', 'interval', 'mutation', 'screen'].includes(reason);
     const persist = () => {
       if (this.generation !== epoch || !this.cacheKey) return;
       this.savePersisted(this.previous);
@@ -229,7 +229,7 @@ export class CoreRefresh {
         return previous.get(lesson.id)?.revision === revision;
       },
       attendance: async (lesson: Row, read: () => Promise<Row[]>) => {
-        const revision = lessonRevision(lesson);
+        const revision = reuseAttendance ? lessonRevision(lesson) : null;
         if (!revision) return read();
         // The operations transaction updates the parent with every attendance edit.
         const last = previous.get(lesson.id);
@@ -246,13 +246,13 @@ export class CoreRefresh {
         return rows;
       },
       persist,
-      finish: (ok: boolean) => {
+      finish: (ok: boolean, metrics: Record<string, unknown> = {}) => {
         if (this.generation !== epoch) return;
         history.finish(ok);
         this.previous = ok ? next : new Map();
         if (ok && this.cacheKey) this.savePersisted(this.previous);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nk:core-read', {
-          detail: { history: history.counts, reason, ok, ...counts, ms: performance.now() - start },
+          detail: { history: history.counts, reason, ok, ...metrics, ...counts, ms: performance.now() - start },
         }));
       },
     };

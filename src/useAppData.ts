@@ -23,7 +23,7 @@ import { readFirebaseClientConfig } from './firebase/config';
 import { getFirebaseCachePolicy } from './firebase/persistence';
 import { summaryLessonIds } from './attendanceReadScope';
 import { overviewMonth } from './data/adapters/firebase/attendanceWindow';
-import { CoreRefresh } from './data/adapters/firebase/coreRefresh';
+import { AdminReadSession } from './data/adapters/firebase/adminReadSession';
 import { loadFirebaseAdminCore } from './data/adapters/firebase/adminDataBridge';
 import { compareAdminSnapshots } from './data/shadow/adminShadow';
 
@@ -463,7 +463,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
   const attendanceCacheKey = backendConfig.profile === 'firebase' && firebaseUid
     ? `ltn-att-cache-firebase-${backendConfig.projectId}:${backendConfig.environment}:${firebaseUid}:v2`
     : '';
-  const [session] = useState(() => new CoreRefresh(attendanceCacheKey ? { cacheKey: attendanceCacheKey } : undefined));
+  const [session] = useState(() => new AdminReadSession(attendanceCacheKey ? { cacheKey: attendanceCacheKey } : undefined));
   const [history, setHistory] = useState<{ month: number; summaryReady: boolean; load: (full: boolean) => Promise<void> } | null>(null);
   const historyToken = useRef(0);
   const mounted = useRef(true);
@@ -557,7 +557,8 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
     loadingRef.current = true;
     const startedAt = revision.current;
     if (backendConfig.profile === 'firebase' && firebaseUid) await session.hydrate();
-    const run = backendConfig.profile === 'firebase' && firebaseUid ? session.begin(reason) : undefined;
+    const month = reason === 'boot' || reason === 'mutation' ? overviewMonth(new Date()) : undefined;
+    const run = backendConfig.profile === 'firebase' && firebaseUid ? session.begin(reason, month) : undefined;
     let accepted = false;
     const legacySilent = options.silent ?? silentRef.current;
     const mode = options.mode ?? ((legacySilent || dataReadyRef.current) ? 'background' : 'foreground');
@@ -590,8 +591,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
         raw = firebase;
         source = shadow.matched ? 'shadow' : 'firebase';
       } else {
-        raw = await loadFirebaseAdminCore(backendConfig, run,
-          run && (reason === 'boot' || reason === 'mutation') ? overviewMonth(new Date()) : undefined);
+        raw = await loadFirebaseAdminCore(backendConfig, run);
         source = 'firebase';
       }
       if (!mounted.current || startedAt !== revision.current || isSavingRef.current) return;
@@ -756,7 +756,7 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
       mounted.current = false;
       revision.current++;
       historyToken.current++;
-      session.clear();
+      session.reset();
     };
   }, [loadData, session]);
 
@@ -796,9 +796,9 @@ export function useAppData({ scriptUrl, teacherList, adminToken, firebaseUid = '
       void loadData({ mode: 'background', reason: 'visibility' });
       lastLoadTimeRef.current = Date.now();
     };
-    const handleOffline = () => session.clear();
+    const handleOffline = () => session.reset();
     const handleVis = () => {
-      if (document.visibilityState !== 'visible') session.clear();
+      if (document.visibilityState !== 'visible') session.reset();
       if (document.visibilityState === 'visible' && navigator.onLine) reload();
     };
     window.addEventListener('offline', handleOffline);

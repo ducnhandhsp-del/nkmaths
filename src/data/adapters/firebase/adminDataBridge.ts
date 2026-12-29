@@ -1,5 +1,5 @@
 import { olderLesson, loadLessonWindow, validAttendanceCounts } from './attendanceWindow';
-import type { RefreshRun } from './coreRefresh';
+import type { AdminReadRun } from './adminReadSession';
 import type { Firestore } from 'firebase/firestore';
 import { getAdminFirestore } from '../../../firebase/firestore';
 import { initializeFirebaseAppCheck } from '../../../firebase/appCheck';
@@ -58,6 +58,40 @@ export const toPlain = (value: any): any => {
   return value;
 };
 
+export function measureCoreIntegrity(students: Row[], lessons: Row[], enrollments: Row[]) {
+  const duplicateLessonGroups = new Map<string, number>();
+  lessons.filter(item => item.status !== 'voided').forEach(item => {
+    const parts = [item.classId, item.businessDate, item.startTime].map(value => String(value || '').trim());
+    if (parts.every(Boolean)) {
+      const key = parts.join('|');
+      duplicateLessonGroups.set(key, (duplicateLessonGroups.get(key) || 0) + 1);
+    }
+  });
+  const inactiveIds = new Set(students.filter(item => item.status === 'inactive').map(item => String(item.id)));
+  const byStudent = new Map<string, Row[]>();
+  enrollments.forEach(item => {
+    const id = String(item.studentId || '').trim();
+    if (!id) return;
+    const group = byStudent.get(id);
+    if (group) group.push(item);
+    else byStudent.set(id, [item]);
+  });
+  let overlappingEnrollments = 0;
+  byStudent.forEach(items => {
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      const aStart = String(a.startDate || ''), aEnd = String(a.endDate || '9999-12-31');
+      const bStart = String(b.startDate || ''), bEnd = String(b.endDate || '9999-12-31');
+      if (aStart <= bEnd && bStart <= aEnd) overlappingEnrollments += 1;
+    }
+  });
+  return {
+    duplicateLessonGroups: [...duplicateLessonGroups.values()].filter(count => count > 1).length,
+    overlappingEnrollments,
+    inactiveOpenEnrollments: enrollments.filter(item => item.status === 'active' && inactiveIds.has(String(item.studentId || ''))).length,
+  };
+}
+
 /**
  * Reads a complete collection in bounded pages. Every query carries an explicit
  * limit so it also satisfies the Firestore Rules list-query contract.
@@ -66,17 +100,20 @@ export async function readCollectionPages(
   db: Firestore,
   collectionPath: string,
   requestedPageSize = PAGE_SIZES[collectionPath.split('/').at(-1) || ''] || DEFAULT_PAGE_SIZE,
-  run?: Pick<RefreshRun, 'page'>,
+  run?: Pick<AdminReadRun, 'page'> & Partial<Pick<AdminReadRun, 'pin'>>,
 ): Promise<Row[]> {
-  const { collection, documentId, getDocs, getDocsFromServer, limit, orderBy, query, startAfter } = await import('firebase/firestore');
+  const { collection, documentId, getDocs, getDocsFromServer, onSnapshot, limit, orderBy, query, startAfter } = await import('firebase/firestore');
   const pageSize = Math.max(1, Math.min(DEFAULT_PAGE_SIZE, requestedPageSize));
   const result: Row[] = [];
   let cursor: any | undefined;
 
   while (true) {
     const constraints = [orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize)];
-    const snapshot = await (run ? getDocsFromServer : getDocs)(query(collection(db, collectionPath), ...constraints));
-    run?.page(snapshot.size, snapshot.metadata.fromCache);
+    const page = query(collection(db, collectionPath), ...constraints);
+    const shared = run?.pin?.(collectionPath, [collectionPath, pageSize, cursor?.id].join('/'),
+      fail => onSnapshot(page, () => {}, fail));
+    const snapshot = await (run ? getDocsFromServer(page) : getDocs(page));
+    run?.page(collectionPath, snapshot.size, snapshot.metadata.fromCache, shared);
     result.push(...snapshot.docs.map(item => ({ id: item.id, ...toPlain(item.data()) })));
     if (snapshot.size < pageSize) break;
     cursor = snapshot.docs.at(-1);
@@ -89,10 +126,10 @@ async function rows(collectionName: string, config: FirebaseClientConfig, pageSi
   return readCollectionPages(await getAdminFirestore(config), collectionName, pageSize);
 }
 
-async function readAppSettings(db: Firestore, run?: RefreshRun): Promise<FirebaseAppSettings | null> {
+async function readAppSettings(db: Firestore, run?: AdminReadRun): Promise<FirebaseAppSettings | null> {
   const { doc, getDoc, getDocFromServer } = await import('firebase/firestore');
   const snapshot = await (run ? getDocFromServer : getDoc)(doc(db, 'settings/app'));
-  run?.page(Number(snapshot.exists()), snapshot.metadata.fromCache);
+  run?.page('settings', Number(snapshot.exists()), snapshot.metadata.fromCache);
   if (!snapshot.exists()) return null;
   const data = toPlain(snapshot.data());
   return { id: 'app', ...data, version: Number(data.version || 0) };
@@ -204,17 +241,57 @@ export function mapFirebaseFinanceAdjustment(item: Row): Row {
 
 export async function loadFirebaseAdminCore(
   config: FirebaseClientConfig = readFirebaseClientConfig(),
-  run?: RefreshRun,
-  month?: number,
+  run?: AdminReadRun,
 ): Promise<FirebaseAdminCoreSnapshot> {
   await initializeFirebaseAppCheck('admin', config);
   const db = await getAdminFirestore(config);
-  const read = (path: string, size?: number) => readCollectionPages(db, path, size, run);
+  return readAdminSnapshot((path, size) => readCollectionPages(db, path, size, run), () => readAppSettings(db, run), run,
+    (path, page) => readCollectionPages(db, path, undefined, { page: (_, size) => page(size) }));
+}
+
+// Bound concurrent child queries without changing Promise.all result order.
+// After a failed page, do not send the remaining queued reads to Firestore.
+function childReader(
+  read: (path: string, size?: number) => Promise<Row[]>,
+  concurrency: number,
+  state: { failure?: { error: unknown } } = {},
+  stopOnError = true,
+) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  return async (path: string, size?: number) => {
+    if (active >= concurrency) await new Promise<void>(resolve => queue.push(resolve));
+    else active++;
+    try {
+      if (state.failure) throw state.failure.error;
+      return await read(path, size);
+    } catch (error) {
+      if (stopOnError) state.failure ??= { error };
+      throw error;
+    } finally {
+      const next = queue.shift();
+      if (next) next();
+      else active--;
+    }
+  };
+}
+
+export async function readAdminSnapshot(
+  read: (path: string, size?: number) => Promise<Row[]>,
+  settings: () => Promise<FirebaseAppSettings | null>,
+  run?: AdminReadRun,
+  deferredRead?: (path: string, page: (size: number) => void) => Promise<Row[]>,
+): Promise<FirebaseAdminCoreSnapshot> {
+  const month = run?.month;
+  const start = performance.now();
+  const childState = {};
+  const readTuition = childReader(read, 24, childState);
+  const readMarks = childReader(read, 32, childState);
   const studentsRead = read('students');
   const periodsRead = studentsRead.then(rows => Promise.all(rows.map(async student => {
-    const periods = await read(`tuitionAccounts/${student.id}/periods`, 100);
+    const periods = await readTuition(`tuitionAccounts/${student.id}/periods`, 100);
     return Promise.all(periods.map(async (item: Row) => {
-      const fetchHistory = () => read(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100);
+      const fetchHistory = () => readTuition(`tuitionAccounts/${student.id}/periods/${item.id}/adjustments`, 100);
       const adjustments = run ? await run.history.load(student.id, item, fetchHistory) : await fetchHistory();
       return { ...item, studentId: item.studentId || student.id, adjustments };
     }));
@@ -225,29 +302,33 @@ export async function loadFirebaseAdminCore(
     const initial = new Map<Row, Row[]>();
     await Promise.all(lessons.map(async lesson => {
       if (lesson.status === 'voided' || (month !== undefined && olderLesson(lesson.businessDate, month) && !run?.hasCached(lesson))) return;
-      const fetchRows = () => read(`lessonSessions/${lesson.id}/attendance`);
+      const fetchRows = () => readMarks(`lessonSessions/${lesson.id}/attendance`);
       initial.set(lesson, run ? await run.attendance(lesson, fetchRows) : await fetchRows());
     }));
     return initial;
   });
-  const [studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs, tuitionPeriodGroups, initialAttendance] =
+  const roots = Promise.all([
+    studentsRead,
+    read('teachers'),
+    read('classes'),
+    lessonsRead,
+    read('payments'),
+    read('expenses'),
+    read('financeAdjustments'),
+    read('financeReconciliations', 20),
+    read('tuitionMonthlySnapshots', 50),
+    read('leaveRequests'),
+    read('monthlySummaries', 50),
+    settings(),
+    read('tuitionAgreements'),
+    read('tuitionAccounts'),
+    read('enrollments'),
+  ] as const);
+  const [[studentDocs, teacherDocs, classDocs, lessonDocs, paymentDocs, expenseDocs, adjustmentDocs, reconciliationDocs, tuitionSnapshots, leaveDocs, monthlySummaries, appSettings, agreementDocs, accountDocs, enrollmentDocs], tuitionPeriodGroups, initialAttendance] =
     await Promise.all([
-      studentsRead,
-      read('teachers'),
-      read('classes'),
-      lessonsRead,
-      read('payments'),
-      read('expenses'),
-      read('financeAdjustments'),
-      read('financeReconciliations', 20),
-      read('tuitionMonthlySnapshots', 50),
-      read('leaveRequests'),
-      read('monthlySummaries', 50),
-      readAppSettings(db, run),
-      read('tuitionAgreements'),
-      read('tuitionAccounts'),
-      periodsRead,
-      initialRead,
+      roots.then(value => { run?.phase('root', performance.now() - start); return value; }),
+      periodsRead.then(value => { run?.phase('tuition', performance.now() - start); return value; }),
+      initialRead.then(value => { run?.phase('attendance', performance.now() - start); return value; }),
     ]);
 
   const tuitionPeriods: Row[] = tuitionPeriodGroups.flat();
@@ -281,26 +362,43 @@ export async function loadFirebaseAdminCore(
     };
   });
   const classTeachers = new Map(classes.map(item => [normalizeClassCode(item), String(item.GiaoVien)]));
+  const byStudent = (rows: Row[]) => {
+    const index = new Map<string, Row[]>();
+    for (const row of rows) {
+      const group = index.get(row.studentId);
+      if (group) group.push(row);
+      else index.set(row.studentId, [row]);
+    }
+    return index;
+  };
+  const periodsByStudent = byStudent(tuitionPeriods);
+  const agreementsByStudent = byStudent(agreementDocs);
+  const receiptsByStudent = byStudent(paymentDocs);
+  const reviews = new Map(accountDocs.map(account => [account.id, account.review]));
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const students = studentDocs
     .filter(item => item.legacyTombstone !== true)
     .map((item): Row => {
-      const periods = tuitionPeriods.filter(period => period.studentId === item.id);
-      const agreements = agreementDocs.filter(agreement => agreement.studentId === item.id);
-      const receipts = paymentDocs.filter(payment => payment.studentId === item.id);
+      const periods = periodsByStudent.get(item.id) || [];
+      const agreements = agreementsByStudent.get(item.id) || [];
+      const receipts = receiptsByStudent.get(item.id) || [];
       const snapshotKey = tuitionReviewSnapshot(item, periods, agreements, receipts);
-      const review = accountDocs.find(account => account.id === item.id)?.review;
+      const review = reviews.get(item.id);
       return { ...mapFirebaseStudent(item, classTeachers), tuitionReview: { ...review, version: Number(review?.version || 1), snapshotKey,
-        valid: tuitionReviewIsValid(review, snapshotKey, periods, today), eligible: !hasConfirmedTuitionDebt(periods, today) } };
+        valid: tuitionReviewIsValid(review, snapshotKey, periods, today, item, agreements),
+        eligible: !hasConfirmedTuitionDebt(periods, today, item, agreements) } };
     });
+
   const studentNames = new Map(students.map(item => [String(item.id), String(item.name || '')]));
 
   const historyCounts = { pages: 0, serverDocs: 0 };
+  // Deferred loads are separately retryable after an accepted snapshot.
+  const readHistory = childReader(path => deferredRead
+    ? deferredRead(path, size => { historyCounts.pages++; historyCounts.serverDocs += size; })
+    : read(path), 32, undefined, false);
   const { logs, history } = await loadLessonWindow(lessonDocs, async (lesson, phase) => {
     const path = `lessonSessions/${lesson.id}/attendance`;
-    const fetchAttendance = async () => await readCollectionPages(db, path, undefined, {
-      page(size) { historyCounts.pages++; historyCounts.serverDocs += size; },
-    });
+    const fetchAttendance = () => readHistory(path);
     const attendance = phase === 'header' ? [] : phase === 'initial' ? initialAttendance.get(lesson)!
       : run ? await run.attendance(lesson, fetchAttendance) : await fetchAttendance();
     const attendanceList = attendance.map(item => ({
@@ -512,7 +610,7 @@ export async function loadFirebaseAdminCore(
       amountPaid: Number(item.amountPaid || 0),
       refundedAmount: Number(item.refundedAmount || 0),
       balance: Number(item.balance ?? item.amountDue ?? 0),
-      status: item.status || 'unpaid',
+      status: item.reviewRequired && !['waived', 'cancelled'].includes(item.status) ? 'reviewRequired' : item.status || 'unpaid',
       classId: item.classId || '',
       className: item.className || '',
       version: Number(item.version || 0),
@@ -523,11 +621,7 @@ export async function loadFirebaseAdminCore(
     monthlySummaries: [...monthlySummaries, ...tuitionSnapshots],
     appSettings,
     integrity: {
-      counts: {
-        duplicateLessonGroups: 0,
-        overlappingEnrollments: 0,
-        inactiveOpenEnrollments: 0,
-      },
+      counts: measureCoreIntegrity(studentDocs, lessonDocs, enrollmentDocs),
       // Keep inactive/tombstoned identities available for historical-reference
       // validation without exposing them again in the current student roster.
       knownStudentIds: studentDocs.map(item => String(item.id || '').trim()).filter(Boolean),
