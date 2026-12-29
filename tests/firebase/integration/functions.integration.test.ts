@@ -522,7 +522,7 @@ try {
     await testEnv.withSecurityRulesDisabled(async ctx=>{
       const store=ctx.firestore()
       await setDoc(doc(store,'tuitionAccounts/FLOW1/periods/sunday'),{...pair,status:'paid',amountDue:500000,
-        balance:0,periodStart:'2024-01-01',periodEndExclusive:'2024-02-01',dueDate:'2024-01-07'})
+        balance:0,periodStart:'2024-01-01',periodEndExclusive:'2024-01-07',dueDate:'2024-01-07'})
       await setDoc(doc(store,'payments/monday'),{...pair,tuitionPeriodId:'sunday',status:'confirmed',paidDate:'2024-01-08',amount:500000})
     })
     const close={action:'close',week:'2024-01-01'}
